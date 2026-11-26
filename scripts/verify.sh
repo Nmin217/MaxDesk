@@ -84,7 +84,7 @@ if node tests/sim/run.js boxed > /tmp/bx.log 2>&1 && grep -q "BOXED PASS" /tmp/b
 else
   no "boxed in"; grep '"ok":false' /tmp/bx.log | head -6
 fi
-python3 -B -m unittest discover -s tests/pi_python > /tmp/pipy.log 2>&1 && ok "pi python: lidar safety monitor; SPARK CAN helper (firmware 24 frames, heartbeat rules, steering/drive loops, runaway guard)" || { no "pi lidar python"; tail -8 /tmp/pipy.log; }
+python3 -B -m unittest discover -s tests/pi_python > /tmp/pipy.log 2>&1 && ok "pi python: lidar safety monitor; SPARK CAN helper (firmware 24 frames, firmware 25 vs the 2026-11-25 capture, heartbeat rules, roboRIO lockout, steering/drive loops, runaway guard)" || { no "pi lidar python"; tail -8 /tmp/pipy.log; }
 python3 -B tests/hardware/app-drive-test/test_app_link.py > /tmp/adt.log 2>&1 && ok "bench drive test link: deadman seq, stop beats late drive, key" || { no "bench drive test link"; tail -8 /tmp/adt.log; }
 if bash tests/bridge/run.sh > /tmp/br.log 2>&1; then
   ok "bridge: dup poll, restart epoch handling"

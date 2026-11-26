@@ -199,6 +199,36 @@ The Pi talks to the SPARK MAXes itself, over CAN, and reads the Xbox controller 
 say position is a 32-bit float, first in the frame), the loop gains (`TURN_KP`, `DRIVE_KP` in `spark_can.py`), and
 the CANivore. Readout is the first check: if the angles look wrong or never change, stop there and report.
 
+### SPARK firmware 25 (`--firmware 25`, experimental)
+
+Our SPARKs are on firmware 25, and REV doesn't publish its CAN format. On 2026-11-25 the Pi + CANivore listened
+while the roboRIO ran Readout and Self test (`docs/captures/capture-fw25-2026-11-25-NOTES.md`). What it showed, and
+what `spark_can.py --firmware 25` now does:
+
+| | Firmware 24 (sparkcan) | Firmware 25 (from the capture) |
+|---|---|---|
+| Enable | REV heartbeat `0x02052C80` | The roboRIO's FRC heartbeat `0x01011840`, byte 4 = `0x13` (enabled) |
+| Duty-cycle command | class 0 / index 2, float | Unchanged |
+| Status | class 6 | class 46: 0 = duty, volts, amps, temp; 2 = motor velocity + position; 5 = absolute encoder velocity + position |
+| Units | set by the helper (rotations, rpm) | what `firmware/module-test` saved: drive metres and m/s, absolute encoder radians. The helper converts back. |
+| Parameters | written at start | **not written** (format unknown): current limits, brake mode and encoder inversion stay as the roboRIO saved them |
+
+Checked so far: every status layout decodes the real capture correctly (tests replay 5 s of it), and a listen-only
+run on the real bus read all 8 SPARKs (13.1 V, 24 °C, all wheels at 0° robot after the self test).
+**Not checked yet: that the SPARKs move for the Pi.** First supervised test, frame on blocks:
+1. Run `firmware/module-test` on the roboRIO once (it saves the units and limits), then **unplug the roboRIO from
+   CAN** (the helper refuses to enable while it hears a roboRIO heartbeat).
+2. `node tools/pi_bench.js --firmware 25`, Readout first: hand-turned wheels should change the angles.
+3. Self test, holding RB, hand near the E-stop. If nothing moves, the SPARKs want more of the roboRIO's heartbeat
+   than byte 4 (or the Pi's adapter isn't transmitting cleanly): stop and report; downgrading to firmware 24 is
+   the proven fallback.
+
+CANivore notes (tested 2026-11-16 and 11-25): spliced into the chain with Wagos next to a running roboRIO, its own
+terminator off (`caniv --any --termination false`), it listened with zero bus errors. With the roboRIO unplugged
+(the CANivore the only controller, which is how the Pi would drive) it logged bus errors and SPARKs flashed orange,
+whatever its terminator or sample point. It is CAN-FD-only (CTRE: classic CAN is not supported), so a first driving
+test on it may misbehave for that reason alone; the MCP2518FD HAT or a CANable is the real fix.
+
 ## Safety around the open front: bumpers and the bay watch
 
 The frame is open on the side you sit at, so a chair rolls in. In the software's frame that side is the desk's

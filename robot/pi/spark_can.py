@@ -27,8 +27,22 @@ Safety, in order of importance:
 The CAN message format comes from sparkcan (MIT, github.com/grayson-arendt/sparkcan), plus status frame 5
 (absolute encoder position, float32 in bytes 0-3, REV's documented layout), which sparkcan does not read.
 
-Usage:  python3 spark_can.py --iface can0        (real bus)
-        python3 spark_can.py --sim               (built-in pretend SPARKs: try everything with no hardware)
+Firmware 25 (--firmware 25, EXPERIMENTAL until tested driving real SPARKs): worked out from a capture of the
+roboRIO driving our firmware-25 SPARKs (docs/captures/capture-fw25-2026-11-25-NOTES.md). What changes:
+  - enable: firmware 25 SPARKs follow the roboRIO's FRC universal heartbeat (0x01011840, "enabled" bit), not
+    REV's old heartbeat, so that is what this helper sends. If a real roboRIO is heard on the bus, the helper
+    refuses to enable (two masters on one bus is never safe).
+  - status frames moved to API class 46 and report in the units the roboRIO program saved into each SPARK
+    (drive: metres, m/s; turn absolute encoder: radians). The helper converts back to motor rotations / rpm and
+    absolute-encoder rotations, so nothing above it changes.
+  - parameters are NOT written (their firmware-25 format is not worked out): current limits, idle mode, encoder
+    inversion and units stay as the roboRIO program saved them. Run firmware/module-test once on a SPARK that
+    was replaced or reset before using the Pi on it.
+  - duty-cycle commands are unchanged.
+
+Usage:  python3 spark_can.py --iface can0        (real bus, firmware 24)
+        python3 spark_can.py --iface can0 --firmware 25
+        python3 spark_can.py --sim [--firmware 25] (built-in pretend SPARKs: try everything with no hardware)
 """
 
 import argparse
@@ -125,6 +139,43 @@ def decode_status(can_id, data):
     return dev, api_index, {}
 
 
+# ---------------------------------------------------------------------------------------------------------
+# Firmware 25 (see the module docstring). Every layout here was checked against the 2026-11-25 capture.
+# ---------------------------------------------------------------------------------------------------------
+FRC_HEARTBEAT_ID = 0x01011840     # roboRIO universal heartbeat (device type 1, NI); 20 ms apart on the capture
+# Byte 4 read 0x13 while the Driver Station had the robot enabled and 0x01 while disabled (bit 1 = enabled,
+# bit 4 = system watchdog, bit 0 = red alliance). Bytes 0-3 (match time and number) are left at 0.
+FRC_HEARTBEAT_ENABLED = bytes([0, 0, 0, 0, 0x13, 0, 0, 0xFF])
+STATUS25_CLASS = 46
+ROBORIO_GONE_S = 1.0              # no roboRIO heartbeat heard for this long = no roboRIO on the bus
+# Units firmware/module-test (TestModule.java) saves into the SPARKs: drive position in metres
+# (wheel circumference / MAXSwerve reduction per motor rotation), velocity per second; turn motor encoder
+# untouched (rotations, rpm); turn absolute encoder in radians. Override per device with posFactor / absFactor.
+MAXSWERVE_DRIVE_M_PER_ROT = 0.0762 * math.pi / ((45.0 * 22) / (13 * 15))
+FW25_POS_FACTOR = {'drive': MAXSWERVE_DRIVE_M_PER_ROT, 'turn': 1.0}
+FW25_ABS_FACTOR = 2 * math.pi
+
+
+def decode_status25(can_id, data):
+    """(device id, status number, raw fields) for a firmware-25 SPARK status frame (class 46), else None.
+    Units are whatever the SPARK has saved: the Helper converts them."""
+    if (can_id >> 16) != ((DEVICE_TYPE << 8) | MANUFACTURER) or len(data) < 8:
+        return None
+    api_class, api_index, dev = (can_id >> 10) & 0x3F, (can_id >> 6) & 0x0F, can_id & 0x3F
+    if api_class != STATUS25_CLASS:
+        return None
+    if api_index == 0:   # applied duty, bus volts, current, temperature (same packing as firmware 24 status 0+1)
+        return dev, 0, {'duty': struct.unpack_from('<h', data, 0)[0] / 32768.0,
+                        'volts': (struct.unpack_from('<H', data, 2)[0] & 0x0FFF) / 128.0,
+                        'amps': (struct.unpack_from('<H', data, 3)[0] >> 4) / 32.0,
+                        'temp': data[5]}
+    if api_index == 2:   # motor encoder: velocity, position (float32 each)
+        return dev, 2, {'vel_u': struct.unpack_from('<f', data, 0)[0], 'pos_u': struct.unpack_from('<f', data, 4)[0]}
+    if api_index == 5:   # absolute encoder: velocity, position (float32 each)
+        return dev, 5, {'abs_u': struct.unpack_from('<f', data, 4)[0]}
+    return dev, api_index, {}
+
+
 def fault_names(bits):
     return [n for i, n in enumerate(FAULT_BITS) if bits & (1 << i) and n not in IGNORED_FAULTS]
 
@@ -175,16 +226,19 @@ class Device:
 class Helper:
     """All the logic, with the socket, the clock and the Node pipe passed in, so tests can drive it."""
 
-    def __init__(self, send_frame, emit, now):
+    def __init__(self, send_frame, emit, now, firmware=24):
         self.send_frame = send_frame   # (can_id_without_flag, data_bytes) -> None
         self.emit = emit               # (dict) -> None, one JSON line to Node
         self.now = now
+        self.fw25 = int(firmware) == 25
         self.devs = {}
         self.enabled_at = -1e9
         self.last_status_out = -1e9
         self.last_reassert = -1e9
         self.closed = False
         self.was_enabled = False
+        self.roborio_at = -1e9         # last roboRIO heartbeat heard (we never hear our own frames)
+        self.told_roborio = False
 
     # ---- from Node ----
     def command(self, msg):
@@ -214,6 +268,9 @@ class Helper:
             self.close()
 
     def configure(self, d):
+        if self.fw25:   # parameters stay as the roboRIO program saved them (see the docstring)
+            d.configured_at = self.now()
+            return
         c, dev = d.cfg, d.dev
         limit = int(c.get('currentLimitA', 40 if d.kind == 'drive' else 20))
         for frame in (
@@ -232,6 +289,8 @@ class Helper:
         d.configured_at = self.now()
 
     def set_periods(self, d):
+        if self.fw25:   # firmware 25 already sends status 0 and the absolute encoder every 20 ms
+            return
         self.send_frame(*enc_status_period(d.dev, 1, 20))
         self.send_frame(*enc_status_period(d.dev, 2, 20))
         if d.kind == 'turn':
@@ -239,13 +298,19 @@ class Helper:
 
     # ---- from CAN ----
     def frame(self, can_id, data):
-        r = decode_status(can_id & EFF_MASK, data)
+        can_id &= EFF_MASK
+        if can_id == FRC_HEARTBEAT_ID:
+            self.roborio_at = self.now()
+            return
+        r = decode_status25(can_id, data) if self.fw25 else decode_status(can_id, data)
         if not r:
             return
         dev, n, fields = r
         d = self.devs.get(dev)
         if d is None:
             return
+        if self.fw25:
+            fields = self.convert25(d, fields)
         t = self.now()
         if d.seen is not None and t - d.seen > SILENT_REBOOT_S:
             self.configure(d)   # it went quiet and came back: probably rebooted, settings lost
@@ -254,15 +319,35 @@ class Helper:
         if n == 5:
             d.abs_seq += 1
 
+    def convert25(self, d, f):
+        """Firmware-25 saved units -> the units the rest of the helper uses (motor rotations / rpm, abs rotations)."""
+        out = {k: v for k, v in f.items() if not k.endswith('_u')}
+        pf = float(d.cfg.get('posFactor', FW25_POS_FACTOR.get(d.kind, 1.0)))
+        if 'pos_u' in f:
+            out['pos'] = f['pos_u'] / pf
+            out['vel'] = f['vel_u'] / (pf / 60.0)
+        if 'abs_u' in f:
+            out['abs'] = (f['abs_u'] / float(d.cfg.get('absFactor', FW25_ABS_FACTOR))) % 1.0
+        return out
+
     # ---- every tick ----
     def tick(self):
         t = self.now()
         enabled = t - self.enabled_at <= ENABLE_FRESH_S
+        if enabled and t - self.roborio_at < ROBORIO_GONE_S:
+            enabled = False   # a roboRIO is driving this bus: never fight it
+            if not self.told_roborio:
+                self.told_roborio = True
+                self.emit({'error': 'a roboRIO is on the CAN bus (its heartbeat is being heard), so the Pi will '
+                                    'not enable the SPARKs. Unplug the roboRIO from CAN first.'})
         if enabled:
             for d in self.devs.values():
                 self.control(d, t)
             # Commands first, then the heartbeat: a SPARK never gets enabled with a stale command still loaded.
-            self.send_frame(HEARTBEAT_ID, HEARTBEAT_DATA)
+            if self.fw25:
+                self.send_frame(FRC_HEARTBEAT_ID, FRC_HEARTBEAT_ENABLED)
+            else:
+                self.send_frame(HEARTBEAT_ID, HEARTBEAT_DATA)
         elif self.was_enabled:
             self.stop_outputs()   # "enabled" went stale (Node froze?): zero everything, no more heartbeats
         self.was_enabled = enabled
@@ -341,6 +426,8 @@ class Helper:
         return r
 
     def stop_outputs(self):
+        if self.now() - self.roborio_at < ROBORIO_GONE_S:
+            return   # the roboRIO is commanding these SPARKs: send nothing at all, not even zeros
         for d in self.devs.values():
             d.duty_out = 0.0
             self.send_frame(*enc_duty(d.dev, 0.0))
@@ -358,20 +445,28 @@ class Helper:
 class SimBus:
     """Fake SPARK MAXes answering on a pretend CAN bus. Firmware-like rules: no heartbeat for 100 ms -> output 0."""
 
-    def __init__(self, ids=(), angles=None, backwards=()):
+    def __init__(self, ids=(), angles=None, backwards=(), firmware=24, pos_factors=None):
         self.t = 0.0
         self.hb_at = -1e9
+        self.fw25 = int(firmware) == 25
         self.out = []      # frames from the SPARKs, waiting to be read
+        # Firmware 25 reports in saved units: pos_factors {id: units per motor rotation} (default: odd = drive,
+        # even = turn, the bench's numbering); the absolute encoder in radians.
+        pf = pos_factors or {}
         self.devs = {i: {'duty': 0.0, 'rpm': 0.0, 'rot': 0.0, 'angle': (angles or {}).get(i, 0.0),
-                         'p5': 0.2, 'last5': -1e9, 'last1': -1e9, 'last0': -1e9, 'last2': -1e9,
-                         'backwards': i in backwards, 'params': {}} for i in ids}
+                         'p5': 0.02 if self.fw25 else 0.2, 'last5': -1e9, 'last1': -1e9, 'last0': -1e9, 'last2': -1e9,
+                         'backwards': i in backwards, 'params': {},
+                         'pf': pf.get(i, FW25_POS_FACTOR['drive' if i % 2 else 'turn'])} for i in ids}
         self.sent = []     # every frame the helper sent, for tests
 
     def send(self, can_id, data):
         self.sent.append((self.t, can_id, bytes(data)))
-        if can_id == HEARTBEAT_ID:
-            self.hb_at = self.t
+        if can_id == (FRC_HEARTBEAT_ID if self.fw25 else HEARTBEAT_ID):
+            if not self.fw25 or (len(data) > 4 and data[4] & 0x02):   # firmware 25: the "enabled" bit
+                self.hb_at = self.t
             return
+        if self.fw25 and can_id != arb_id(API_DUTY_CYCLE, can_id & 0x3F):
+            return   # firmware 25 pretend SPARKs only take duty cycle (anything else would be a helper bug)
         dev = can_id & 0x3F
         d = self.devs.get(dev)
         if d is None:
@@ -394,6 +489,9 @@ class SimBus:
             d['rot'] += d['rpm'] / 60.0 * dt
             rate = duty * 25.0 * (-1 if d['backwards'] else 1)        # rad/s at full duty
             d['angle'] = (d['angle'] + rate * dt) % (2 * math.pi)
+            if self.fw25:
+                self.status25(i, d, duty)
+                continue
             if self.t - d['last0'] >= 0.01:
                 d['last0'] = self.t
                 self.out.append((arb_id(API_STATUS[0], i), struct.pack('<hHHBB', int(duty * 32767), 0, 0, 0, 2)))
@@ -410,6 +508,23 @@ class SimBus:
                 d['last5'] = self.t
                 self.out.append((arb_id(API_STATUS[5], i), struct.pack('<fH2x', d['angle'] / (2 * math.pi), 0)))
 
+    def status25(self, i, d, duty):
+        """Firmware-25 status frames, packed like the ones in the capture."""
+        def sid(n):
+            return (DEVICE_TYPE << 24) | (MANUFACTURER << 16) | (STATUS25_CLASS << 10) | (n << 6) | i
+        if self.t - d['last0'] >= 0.02:
+            d['last0'] = self.t
+            v = int(12.4 * 128) & 0x0FFF
+            amps = int(min(80, 1.5 + abs(duty) * 10) * 32) & 0x0FFF
+            body = struct.pack('<h', int(duty * 32767)) + bytes([v & 0xFF, (v >> 8) | ((amps & 0x0F) << 4), amps >> 4, 30, 0x20, 0])
+            self.out.append((sid(0), body))
+        if self.t - d['last2'] >= 0.02:
+            d['last2'] = self.t
+            self.out.append((sid(2), struct.pack('<ff', d['rpm'] * d['pf'] / 60.0, d['rot'] * d['pf'])))
+        if self.t - d['last5'] >= d['p5']:
+            d['last5'] = self.t
+            self.out.append((sid(5), struct.pack('<ff', 0.0, d['angle'])))
+
     def read_all(self):
         frames, self.out = self.out, []
         return frames
@@ -423,6 +538,8 @@ def main(argv=None):
     ap.add_argument('--iface', default='can0')
     ap.add_argument('--sim', action='store_true', help='pretend SPARKs, no CAN hardware')
     ap.add_argument('--sim-ids', default='1,2,3,4,5,6,7,8')
+    ap.add_argument('--firmware', type=int, choices=(24, 25), default=24,
+                    help='SPARK firmware: 24 (proven) or 25 (experimental, from the 2026-11-25 capture)')
     args = ap.parse_args(argv)
 
     out = sys.stdout
@@ -434,7 +551,7 @@ def main(argv=None):
     sim = None
     sock = None
     if args.sim:
-        sim = SimBus(ids=[int(x) for x in args.sim_ids.split(',') if x])
+        sim = SimBus(ids=[int(x) for x in args.sim_ids.split(',') if x], firmware=args.firmware)
         send = sim.send
     else:
         try:
@@ -452,12 +569,12 @@ def main(argv=None):
             except OSError:
                 pass   # TX buffer full / bus off: the next tick tries again; silence also stops the motors
 
-    h = Helper(send, emit, time.monotonic)
+    h = Helper(send, emit, time.monotonic, firmware=args.firmware)
     stdin = sys.stdin.buffer.raw if hasattr(sys.stdin.buffer, 'raw') else sys.stdin.buffer
     os.set_blocking(stdin.fileno(), False)
     pending = b''
     next_tick = time.monotonic()
-    emit({'ready': True, 'sim': bool(sim)})
+    emit({'ready': True, 'sim': bool(sim), 'firmware': args.firmware})
     while not h.closed:
         wait = max(0.0, next_tick - time.monotonic())
         watch = [stdin] + ([sock] if sock else [])

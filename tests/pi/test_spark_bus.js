@@ -98,6 +98,23 @@ async function runFor(ms, fn) { const end = Date.now() + ms; while (Date.now() <
     bus.close(); await sleep(100);
   });
 
+  await test('firmware 25 (pretend SPARKs): pi_bench self test PASSES on every module, same units as firmware 24', async () => {
+    const bus = track(createSparkBus({ sim: true, firmware: 25 }));
+    const p = pad(); const lines = [];
+    const t0 = Date.now();
+    const bench = createBench({ bus, pad: p, now: () => (Date.now() - t0) / 1000, print: m => lines.push(m) });
+    await runFor(300, () => bench.step());
+    p.edges.add('start'); bench.step();
+    assert.equal(bench.mode, 'Self test');
+    p.buttons.rb = true;
+    const end = Date.now() + 15000;
+    const done = () => { const r = bench.results(); return r.length === 4 && r.every(x => x.step === 'pass' || x.step === 'failed'); };
+    while (Date.now() < end && !done()) { bench.step(); await sleep(20); }
+    p.buttons.rb = false; bench.step();
+    assert.deepEqual(bench.results().map(r => r.step), ['pass', 'pass', 'pass', 'pass'], lines.join('\n'));
+    bus.close(); await sleep(100);
+  });
+
   for (const b of buses) b.close();
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exitCode = failed ? 1 : 0;

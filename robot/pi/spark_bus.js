@@ -2,9 +2,11 @@
 
 /**
  * The real SPARK bus for the Pi: implements the "SPARK bus" interface pi_io.js uses (same as fake_spark_bus.js)
- * by running spark_can.py, which talks to SPARK MAXes (firmware 24) over SocketCAN (CANable / CANivore as can0).
+ * by running spark_can.py, which talks to SPARK MAXes (firmware 24, or 25 experimental) over SocketCAN
+ * (CANable / CANivore as can0).
  *
  *   const bus = createSparkBus({ iface: 'can0' });       // or { sim: true } for pretend SPARKs, no hardware
+ *                                                         // add firmware: 25 for firmware-25 SPARKs
  *   bus.configure(1, { kind: 'drive', currentLimitA: 40 });
  *   every tick:  bus.heartbeat(true); bus.setVelocity(1, rpm); bus.setPosition(2, rot);
  *   bus.status(2) -> { ageMs, velocityRpm, positionRot, absRot, currentA, tempC, busV, faults }
@@ -24,8 +26,10 @@ const HELPER = path.join(__dirname, 'spark_can.py');
 const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 
 function createSparkBus({ iface = 'can0', sim = false, simIds = [1, 2, 3, 4, 5, 6, 7, 8], python = 'python3',
-  spawnImpl = spawn, onError = null, log = () => {} } = {}) {
-  const args = ['-B', HELPER, ...(sim ? ['--sim', '--sim-ids', simIds.join(',')] : ['--iface', iface])];
+  firmware = 24, spawnImpl = spawn, onError = null, log = () => {} } = {}) {
+  // firmware: 24 (proven) or 25 (experimental, worked out from a capture: see spark_can.py)
+  const args = ['-B', HELPER, ...(sim ? ['--sim', '--sim-ids', simIds.join(',')] : ['--iface', iface]),
+    ...(+firmware === 25 ? ['--firmware', '25'] : [])];
   const child = spawnImpl(python, args, { stdio: ['pipe', 'pipe', 'inherit'] });
   const latest = new Map();     // id -> { r: report from the helper, at: our clock when it arrived }
   const kinds = new Map();

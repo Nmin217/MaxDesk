@@ -9,6 +9,8 @@
  *   node tools/pi_bench.js                  real SPARKs on can0, controller on /dev/input/js0
  *   node tools/pi_bench.js --sim            pretend SPARKs (try it with no hardware; a controller still helps)
  *   options: --iface can0  --pad /dev/input/js0
+ *            --firmware 25   SPARKs on firmware 25 (EXPERIMENTAL: from the 2026-11-25 capture; the roboRIO must be
+ *                            unplugged from CAN, and firmware/module-test must have configured the SPARKs once)
  *
  * FRAME ON BLOCKS, WHEELS OFF THE GROUND for the first runs.
  *
@@ -243,9 +245,12 @@ function main() {
   const { createXbox } = require(path.join(__dirname, '..', 'robot', 'pi', 'xbox.js'));
   const t0 = performance.now();
   const now = () => (performance.now() - t0) / 1000;
-  const bus = createSparkBus({ iface: opt('--iface', 'can0'), sim, log: m => console.error(m) });
+  const firmware = +opt('--firmware', '24');
+  if (firmware !== 24 && firmware !== 25) { console.error('--firmware must be 24 or 25'); process.exit(2); }
+  const bus = createSparkBus({ iface: opt('--iface', 'can0'), sim, firmware, log: m => console.error(m) });
   const pad = createXbox({ device: opt('--pad', '/dev/input/js0'), log: m => console.log(m) });
-  console.log(`MaxDesk Pi bench ${sim ? '(PRETEND SPARKs)' : `(CAN: ${opt('--iface', 'can0')})`}. FRAME ON BLOCKS.`);
+  console.log(`MaxDesk Pi bench ${sim ? '(PRETEND SPARKs)' : `(CAN: ${opt('--iface', 'can0')})`}, SPARK firmware ${firmware}` +
+    `${firmware === 25 ? ' (EXPERIMENTAL)' : ''}. FRAME ON BLOCKS.`);
   console.log('Start/Back = mode (RB released), hold RB = run. Mode 1/4: Readout. Ctrl+C quits.');
   const bench = createBench({ bus, pad, now });
   let lastAlive = true;
