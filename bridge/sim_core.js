@@ -5,11 +5,14 @@ const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 const ROOM=(()=>{let k='';try{k=globalThis.MAXDESK_ROOM||(typeof process!=='undefined'&&process.env&&process.env.MAXDESK_ROOM)||''}catch(e){}
   if(!k)try{k=new URLSearchParams(location.search).get('room')||''}catch(e){}
   if(!k)try{k=localStorage.getItem('maxdeskRoom')||''}catch(e){}return k==='office'?'office':'home'})();
-const W=ROOM==='office'?1600:800,H=ROOM==='office'?1000:500,CS=10,GW=W/CS,GH=H/CS,TR=34,INF=56,HW=28,HH=18;
+const W=ROOM==='office'?1600:800,H=ROOM==='office'?1000:500,CS=10,GW=W/CS,GH=H/CS,TR=36,INF=58,HW=30.5,HH=19;
 const VMAX=40, VSLOW=14, ABRAKE=60;            // VMAX was 60 px/s (~1.2 m/s); 40 px/s is ~0.8 m/s
 const SAFE_DEC=45, STOP_GAP=5, SAFE_M=2, INF_T=TR+8, EMERG_DEC=120; // emergency brake 120 px/s^2 (2.4 m/s^2), just under SLIP_A // safety supervisor + relaxed re-plan inflation
 const LIDAR_RAYS=90;
-const LIDARS=[[HW*0.85, HH*0.85],[-HW*0.85,-HH*0.85]];
+// The real desk (2026-11): 48 x 30 in top (HW, HH = half width / half depth in px, 1 px = 2 cm). The two low LiDARs sit
+// on opposite corners of the frame, beside the modules: desk frame (forward, left) = (-0.254, +0.572) m and (+0.254, -0.572) m.
+// Local px here: x = right, y = back (forward is -y).
+const LIDARS=[[-28.6,12.7],[28.6,-12.7]];
 const REC_ALIGN_T=1.2, REC_BACKOFF_T=1.2, REC_SPIN_T=2.0;
 const STUCK_TRIGGER=1.0;
 const YAW_RATE_MAX=1.8, YAW_GAIN=3.2;   // swerve: yaw is independent of translation (was 1.1 rad/s)
@@ -364,7 +367,12 @@ function contradiction(pts,px,py,pth){const c=Math.cos(pth),s=Math.sin(pth);let 
 // desk (hardware mode) it does at most GS_BUDGET_MS per control step and carries on next step. In the simulator it
 // runs in one go, as it always has. A step returns undefined while unfinished, then the result (or null).
 const GS_BUDGET_MS=4;let gsJob=null;
-function gsStart(pts){const step=Math.max(1,Math.ceil(pts.length/48));return {pts,P:pts.filter((_,i)=>i%step===0),k:0,top:[],done:[],ri:0}}
+// Also try a fine grid round where it believes it is (+-1 m, +-15 deg), mapped or not: after a slip or in a part of
+// the room not mapped yet, the true spot may not be one of the mapped open cells the room-wide grid tries.
+const GS_MAX_CONTRA=.12;   // a found spot where more of the scan lands on known-open floor than this is a look-alike
+const GS_NEAR_R=50,GS_NEAR_ST=5,GS_NEAR_A=15*Math.PI/180,GS_NEAR_SA=3*Math.PI/180,GS_NEAR_K=5;
+const GS_NEAR_N=(2*GS_NEAR_R/GS_NEAR_ST+1)**2*(2*Math.round(GS_NEAR_A/GS_NEAR_SA)+1);
+function gsStart(pts){const step=Math.max(1,Math.ceil(pts.length/48));return {pts,P:pts.filter((_,i)=>i%step===0),k:0,top:[],done:[],ri:0,nk:0,near:[],at:{x:T.x,y:T.y,th:T.th}}}
 function gsRefine(pts,q){let b={...q,sc:scanScore(pts,q.x,q.y,q.th)};
   const pass=(r,st,ra,sa)=>{const c0=b;for(let a=-ra;a<=ra+1e-9;a+=sa)for(let dx=-r;dx<=r+1e-9;dx+=st)for(let dy=-r;dy<=r+1e-9;dy+=st){
     const sc=scanScore(pts,c0.x+dx,c0.y+dy,c0.th+a);if(sc[0]>b.sc[0])b={x:c0.x+dx,y:c0.y+dy,th:c0.th+a,sc}}};
@@ -376,7 +384,14 @@ function gsStep(budgetMs){const J=gsJob,t0=performance.now(),NT=36,K=20,top=J.to
         for(let t=0;t<NT;t++){const th=t*2*Math.PI/NT,sc=scanScore(J.P,x,y,th,15)[0];   // loose score: the grid is 20 cm, 10 deg
           if(top.length<K||sc>top[top.length-1].sc){top.push({x,y,th,sc});top.sort((a,b)=>b.sc-a.sc);if(top.length>K)top.pop()}}}
     if(performance.now()-t0>budgetMs)return undefined}
-  while(J.ri<top.length){J.done.push(gsRefine(J.pts,top[J.ri++]));if(performance.now()-t0>budgetMs)return undefined}
+  const nS=2*GS_NEAR_R/GS_NEAR_ST+1,nA=2*Math.round(GS_NEAR_A/GS_NEAR_SA)+1;
+  while(J.nk<GS_NEAR_N){const k=J.nk++,ia=k%nA,ix=(k/nA|0)%nS,iy=k/(nA*nS)|0;
+    const x=J.at.x-GS_NEAR_R+ix*GS_NEAR_ST,y=J.at.y-GS_NEAR_R+iy*GS_NEAR_ST,th=J.at.th-GS_NEAR_A+ia*GS_NEAR_SA;
+    if(x>0&&y>0&&x<W&&y<H){const sc=scanScore(J.P,x,y,th,15)[0];const nr=J.near;
+      if(nr.length<GS_NEAR_K||sc>nr[nr.length-1].sc){nr.push({x,y,th,sc});nr.sort((a,b)=>b.sc-a.sc);if(nr.length>GS_NEAR_K)nr.pop()}}
+    if((k&255)===0&&performance.now()-t0>budgetMs)return undefined}
+  const cand=top.concat(J.near);
+  while(J.ri<cand.length){J.done.push(gsRefine(J.pts,cand[J.ri++]));if(performance.now()-t0>budgetMs)return undefined}
   gsJob=null;
   // Mid-room the 5 m LiDAR sees only part of the map, so look-alike spots happen. Prefer ones near where it
   // last believed it was (a bump moves it a metre or two, not across the room).
@@ -393,7 +408,7 @@ function gsStep(budgetMs){const J=gsJob,t0=performance.now(),NT=36,K=20,top=J.to
 function globalSearch(pts){gsJob=gsStart(pts);return gsStep(Infinity)}
 // What to do with a finished search: accept a clear winner, or stay lost.
 function acceptGlobal(g){
-  if(!g||g.inl<.6||g.contra>.2){locCandN=0;return false}
+  if(!g||g.inl<.6||g.contra>GS_MAX_CONTRA){locCandN=0;return false}
   // A clear winner, or the same very clean winner three searches running. Otherwise stay lost: stopped and
   // asking for help is safe, a confident wrong answer is not.
   locCandN=locCand&&Math.hypot(g.x-locCand.x,g.y-locCand.y)<10&&Math.abs(ang(g.th,locCand.th))<.15?locCandN+1:1;locCand=g;
@@ -444,8 +459,15 @@ function locStep(dt){
     // Weak can mean "this part of the room isn't mapped yet" (fine, keep exploring) or "the scan disagrees
     // with the map" (it's lost). Lost = many points land where the map has long known there is open floor.
     locState='weak';
-    if(contraBest>.15){locLost=true;locState='lost';locGlobalT=1;locLostT=0;locCandN=0;
+    // Lost only if where it believes it is ALSO disagrees with the map: in a half-mapped spot the wide search can
+    // pick a look-alike that contradicts the map while the belief itself is fine (keep it, stay weak).
+    const contraHere=(bx===T.x&&by===T.y&&bt===T.th)?contraBest:contradiction(pts,T.x,T.y,T.th);
+    if(contraBest>.15&&contraHere>.15){locLost=true;locState='lost';locGlobalT=1;locLostT=0;locCandN=0;
       setSt('Lost: the LiDAR no longer matches the map. Stopped, searching the whole room','bad')}
+    // Weak but not contradicted (mid-room, only far walls in view): still take a SMALL nudge if it clearly fits
+    // better, so the position doesn't drift for metres between good views. Big jumps still need a strong match.
+    else if(locInliers>=.3&&contraBest<.05&&Math.hypot(bx-T.x,by-T.y)<=4&&Math.abs(bt-T.th)<=2*Math.PI/180&&bestE-here[0]>=N*.02){
+      T.x+=.3*(bx-T.x);T.y+=.3*(by-T.y);T.th+=.3*(bt-T.th);return true}
     return false}
   locState=locInliers>=.7?'locked':'weak';
   if(bestE-here[0]<N*.01)return false;              // not clearly better than where it thinks it is

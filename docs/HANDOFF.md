@@ -76,12 +76,17 @@ avoids people and obstacles, and is controlled from a phone app.
   the T-feet are **about 43 in apart, centre to centre** (hole to hole, give or take 1–2 in). That's the left-right
   wheel spacing if the modules mount on the feet. Still needed: foot length (front to back), where on the feet the modules
   mount, weight, height range, LiDAR mount spot.
-  - **Don't just change the brain's desk size.** Tried on 2026-11-17: with `HW=30.5, HH=19, TR=36` (48 x 30 in), the
-    simulator's bump recovery got worse. In 10 seeded shoves, 2 weren't recovered within 8 s; with the old size, 10 of
-    10 recovered within 1.5 s.
-  - Change the size together with the real LiDAR mount positions and a localisation check and retune. Places that
-    must change together: `HW/HH/TR` in the simulator, `DESK_HALF_*` in `robot/pi/runtime.js`, and `HALF_*` in
-    `tests/pi/fake_world.js`.
+  - **Done 2026-11-30: the brain uses the real desk.** Simulator `TR=36, INF=58, HW=30.5, HH=19` (48 x 30 in), the two
+    low LiDARs at their planned spots (desk frame (-0.254, +0.572) and (+0.254, -0.572) m), `DESK_HALF_*` in runtime.js
+    (0.381 / 0.61 m), swerve.js wheelbase 0.665 m x track 1.123 m (wheels ~1.9 in in from the corners), fake_world
+    outline + sensors, bay_watch defaults. The bigger desk exposed three localisation weaknesses, fixed together:
+    (1) declare "lost" only if the current belief itself contradicts the map (not just the wide search's look-alike);
+    (2) the whole-room search also tries a fine grid round the belief (+-1 m, +-15 deg), mapped or not, and accepts
+    only at most 12% contradiction (was 20%); (3) a weak but uncontradicted match (mid-room, far walls only) still
+    takes small nudges (<= 4 px, 2 deg). Results: bump bench 20/20 single shoves back within 4 s; fake-hardware
+    learn + summon 12/12 seeds arrive, worst 11-13 cm learning and 4 cm summoning (gyro); verify.sh --full 40/40.
+    Navdiag "room" flip-back limit 1 (was 0): one false flag, see the note in navdiag.js. Re-measure everything when
+    the frame is built (wheel centres, LiDAR spots) and re-run `verify.sh --full`.
 - **SPARK firmware:** updated to the latest (25+). IDs were reset by the update and have been set again and burned
   to flash. Lesson learned: set IDs with only ONE SPARK on the CAN bus, or duplicates all change together.
 - **roboRIO:** imaged 2026, team 2197. Our program is deployed. Bench test status:

@@ -18,7 +18,8 @@ test('constants: MAXSwerve 13T reduction, wheel free speed, default rectangle', 
   near(S.DRIVE_REDUCTION, 990 / 195);
   near(S.WHEEL_FREE_SPEED, (5676 / 60) * PI * 0.0762 / (990 / 195));
   assert.ok(S.WHEEL_FREE_SPEED > 4.4 && S.WHEEL_FREE_SPEED < 4.5);
-  assert.deepEqual(mods, [{ x: 0.2, y: 0.3 }, { x: 0.2, y: -0.3 }, { x: -0.2, y: 0.3 }, { x: -0.2, y: -0.3 }]);
+  const a = S.WHEELBASE / 2, b = S.TRACK_WIDTH / 2;   // the desk: 0.665 x 1.123 m between wheel centres
+  assert.deepEqual(mods, [{ x: a, y: b }, { x: a, y: -b }, { x: -a, y: b }, { x: -a, y: -b }]);
 });
 
 test('wrapAngle maps to (-pi, pi]', () => {
@@ -37,14 +38,14 @@ test('pure strafe left: all wheels angle +pi/2', () => {
 });
 
 test('pure rotation: wheels tangent, speed r*omega', () => {
-  const w = 1.5, r = Math.hypot(0.2, 0.3);
+  const w = 1.5, r = Math.hypot(S.WHEELBASE / 2, S.TRACK_WIDTH / 2);
   const st = kin.toModuleStates(0, 0, w);
   st.forEach((s, i) => {
     const p = mods[i];
     nearAngle(s.angle, Math.atan2(p.x, -p.y), 1e-12, `module ${i} angle`);   // (-y, x) direction for CCW
     near(s.speed, r * w, 1e-12);
   });
-  near(st[0].angle, Math.atan2(0.2, -0.3));   // FL points back-left-ish: ~146.3 deg
+  near(st[0].angle, Math.atan2(S.WHEELBASE / 2, -S.TRACK_WIDTH / 2));   // FL points back-left-ish
   assert.ok(st[0].angle > PI / 2);
 });
 

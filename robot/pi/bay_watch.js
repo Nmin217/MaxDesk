@@ -24,7 +24,7 @@ const THIN_M = 0.05;              // chair legs, rods: at most this wide
 const MEDIUM_M = 0.09;            // a chair's gas column is at most this wide (a lower leg is often wider)
 
 function createBayWatch({
-  deskHalfFwd = 0.36, deskHalfLeft = 0.56,
+  deskHalfFwd = 0.381, deskHalfLeft = 0.61,
   bayDepth = 0.46,                // from the open edge in to the cross brace / belly pan
   bayHalfWidth = 0.50,            // half the clear width between the leg rails
   rearCheck = 0.6                 // how far past the desk's forward edge must be clear to back away

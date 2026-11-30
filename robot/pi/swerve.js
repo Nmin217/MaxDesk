@@ -30,8 +30,8 @@
 // ---- Geometry (PLACEHOLDERS: measure on the real frame, wheel contact centre to centre) ----
 // The desk is about 2:1 and wider than it is deep, and forward is the monitor back, so the
 // left-right track is the long side.
-const WHEELBASE = 0.40;    // m, front-to-back (robot x) distance between module centres. MEASURE.
-const TRACK_WIDTH = 0.60;  // m, left-to-right (robot y) distance between module centres. MEASURE.
+const WHEELBASE = 0.665;   // m, front-to-back (robot x) distance between module centres: 30 in frame, wheels ~1.9 in in. MEASURE when built.
+const TRACK_WIDTH = 1.123; // m, left-to-right (robot y) distance between module centres: 48 in frame, wheels ~1.9 in in. MEASURE when built.
 
 function rectModules(wheelbase = WHEELBASE, trackWidth = TRACK_WIDTH) {
   const a = wheelbase / 2, b = trackWidth / 2;

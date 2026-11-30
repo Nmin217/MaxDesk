@@ -14,8 +14,8 @@ const PX = 0.02;
 const pxRect = (x, y, w, h) => ({ x0: x * PX, x1: (x + w) * PX, y0: -(y + h) * PX, y1: -y * PX });
 // The simulator's test room (its RECTS0 and CIRCS0), so the same layout the scenarios use.
 const ROOM = { w: 16, h: 10, rects: [pxRect(220, 170, 40, 150), pxRect(450, 60, 150, 40), pxRect(520, 300, 120, 70)], circs: [{ x: 400 * PX, y: -260 * PX, r: 18 * PX }] };
-const HALF_FWD = 0.36, HALF_LEFT = 0.56;                 // the desk's outline
-const SENSORS = [[0.30, 0.50], [-0.30, -0.50]];          // two LiDARs on opposite corners (desk frame)
+const HALF_FWD = 0.381, HALF_LEFT = 0.61;               // the desk's outline: 48 x 30 in top
+const SENSORS = [[-0.254, 0.572], [0.254, -0.572]];     // the two low LiDARs, opposite corners beside the modules (desk frame)
 
 function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -95 * PX, heading: Math.PI / 2 },
   slip = { scale: 0.02, yawPerM: 0.01 }, rays = 180, maxRange = 6, scanHz = 10, noise = 0.01, seed = 1 } = {}) {

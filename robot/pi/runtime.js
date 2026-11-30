@@ -43,7 +43,7 @@ if (!global.document) {
 
 const PX = 0.02; // 1 px = 0.02 m, same as simulator and bridge
 // The desk's own outline in its frame (m): LiDAR returns inside it are its own legs and frame, not obstacles.
-const DESK_HALF_FWD = 0.36 + 0.03, DESK_HALF_LEFT = 0.56 + 0.03;
+const DESK_HALF_FWD = 0.381 + 0.03, DESK_HALF_LEFT = 0.61 + 0.03;   // 48 x 30 in top, plus a margin
 const LIDAR_HOLD_MS = 300, LIDAR_FAULT_MS = 2000;   // older scan: hold the wheels / call it a hardware fault
 const wrapPi = a => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
 // Hard ceiling on anything sent to writeWheels, whatever the planner asks for (sim VMAX is ~0.8 m/s).

@@ -145,5 +145,4 @@ has a blocker, downgrading all eight SPARKs to 24 is the proven fallback.
 - `--firmware 25` mode for `spark_can.py` (then verify with the capture).
 - LiDAR reader for the RPLIDAR C1 (four units, each with its mount position), and the bumper GPIO reader.
 - Pi auto-start on boot; Pi 5 + CAN HAT setup notes.
-- When the desk frame is built: real wheel positions and desk size into the brain, retuned together with the
-  localisation (changing the size alone made bump recovery worse in the simulator).
+- Desk size, wheel layout and LiDAR spots are in the brain (2026-11-30, see HANDOFF). Re-measure when built.
