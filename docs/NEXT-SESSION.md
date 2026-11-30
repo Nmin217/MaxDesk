@@ -1,4 +1,81 @@
-# MaxDesk: summary for the next session (2026-11-25)
+# MaxDesk: summary for the next session (latest: 2026-11-30)
+
+Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
+and the full history is in `docs/HANDOFF.md`.
+
+**Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
+**Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
+Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## Done since 2026-11-25
+
+**Pi 4 (`maxdesk1`, user `maxdesk`, on the shared Wi-Fi, `ssh maxdesk@maxdesk1.local`)**
+- Password login stopped working. Fixed by a one-time script on the SD card's boot partition that added the
+  owner's PC SSH key and set a new password (owner-chosen, never shown in chat). The card is cloud-init style.
+- Code updated to the latest `main`; `node tools/pi_bench.js --sim` works with the Xbox controller on the Pi
+  (all modes, self test steering OK).
+- The Pi can push to GitHub by itself: a repo **deploy key** (`~/.ssh/maxdesk_deploy`, write access, titled
+  `maxdesk-pi` in the repo's Settings > Deploy keys). Plain `git push` in `~/MaxDesk` works. (A fine-grained
+  token gave 403 twice; not needed now.)
+- Still on laptop USB power: `vcgencmd get_throttled` = 0x50000 (under-voltage). Needs a 5 V 3 A supply.
+- The Pi has no Java, so `scripts/verify.sh` shows 1 expected FAIL there (Java core). GitHub CI runs it fine.
+
+**Firmware 25 CAN capture (job 1 of the old handoff: done)**
+- Pi 4 + CANivore spliced into the bench CAN chain with two Wago lever connectors at the roboRIO end
+  (yellow Wago: chain + roboRIO jumper + CANivore CAN H; green the same for CAN L). CANivore terminator off
+  (`caniv --any --termination false`, saved in the CANivore). With the roboRIO on the bus: ERROR-ACTIVE, 0 errors.
+- Recorded `candump -L` while the roboRIO ran Readout and Self test: all four modules PASS. 583k frames, 6 min.
+- Files: repo `docs/captures/capture-fw25-2026-11-25.zip` + `...-NOTES.md` (decode table). A 5 s slice is the
+  test fixture `tests/pi_python/fixtures/fw25_selftest_FL.log`.
+- Gotcha seen: the roboRIO program had booted while it was off the bus, then tried to save SPARK settings while
+  enabled ("Cannot persist parameters while the device is enabled", all modules STOPPED). Restart Robot Code fixed it.
+
+**What firmware 25 does (from the capture)**
+- **Enable = the roboRIO's FRC universal heartbeat `0x01011840`**, byte 4 = `0x13` enabled / `0x01` disabled.
+  REV's old heartbeat `0x02052C80` (what firmware 24 / sparkcan use) was never sent.
+- Duty cycle command unchanged: class 0 / index 2, float32 at byte 0.
+- Status moved to class 46: 46/0 = duty int16, volts, amps, temp (firmware-24 packing); 46/2 = motor encoder
+  [velocity, position] floats; 46/5 = absolute encoder [velocity, position] floats, radians.
+- Status units are what `firmware/module-test` saved: drive metres and m/s, absolute encoder radians.
+- Parameter-write format not worked out (classes 9/12/14/18/19/63 seen during configure).
+
+**Code pushed in 796ac49**
+- `robot/pi/spark_can.py --firmware 25` (EXPERIMENTAL): sends the FRC heartbeat, decodes class 46 and converts
+  back to rotations / rpm, writes NO parameters (relies on what module-test saved), and refuses to enable (sends
+  nothing at all) while it hears a roboRIO heartbeat. Firmware 24 stays the default.
+- `spark_bus.js` (`firmware` option) and `tools/pi_bench.js --firmware 25` pass it through.
+- Tests: `tests/pi_python/test_spark_can_fw25.py` (real captured frames + replay), a firmware-25 pi_bench self
+  test in `tests/pi/test_spark_bus.js`. README section "SPARK firmware 25" in `robot/pi/README.md`.
+- Checked on the real bus, listen-only: the helper read all 8 SPARKs (13.1 V, 24 C, all wheels 0 deg robot).
+- **Not proven yet: that the SPARKs enable / move for the Pi.**
+
+## In progress right now
+
+**Zero-motion enable test through the CANivore** (can the Pi drive the SPARKs before the CAN HAT arrives?).
+Script `~/enable_test.py` on the Pi: counts down, then sends the firmware-25 "enabled" heartbeat with every
+SPARK at 0 % for 8 s through spark_can.py, prints CAN error counters before/after.
+Setup needed (was not ready: CANivore not plugged into the Pi, `can0` missing):
+frame on blocks; CANivore USB in the Pi; CANivore CAN H/L in the Wagos with the SPARK chain; **roboRIO jumper
+pulled out of both Wagos**; battery + PDH on. Run: `ssh -t maxdesk@maxdesk1.local "python3 enable_test.py"`.
+Watch the SPARK lights: blinking -> solid = the Pi's enable works (next: Readout, then Self test with
+`node tools/pi_bench.js --firmware 25`, hand near the E-stop). Orange / no change = CANivore can't transmit
+classic CAN (expected risk: CTRE says it is CAN-FD-only; on 11-16, alone with the SPARKs, it showed ~8 bus
+errors/s and a TX error counter of 128) -> wait for the MCP2518FD CAN HAT.
+
+## Still to do
+1. The enable test above, then (if it works) the first supervised Pi-driven self test.
+2. Bench tidy afterwards: roboRIO jumper back in the Wagos, or the chain wires straight back into the roboRIO.
+3. 5 V 3 A supply for the Pi (Pi 5 needs 5 V 5 A).
+4. roboRIO bench program (`firmware/module-test`) fixes: self test prints "steering motor turned NaN rotations"
+   and "needed 20 % to move" on all four modules (probably reading the steering encoder wrong on firmware 25, not
+   stiff modules); configuration retry tries to persist settings while enabled (only retry while disabled).
+5. From the old list: LiDAR reader (4x RPLIDAR C1), bumper GPIO reader, Pi auto-start (systemd), Pi 5 + CAN HAT
+   setup notes, ordering from `docs/Summon_Desk_BOM.xlsx`.
+6. Owner: delete the unused `maxdesk-pi` fine-grained token at github.com/settings/personal-access-tokens.
+
+---
+
+# Earlier summary (2026-11-25)
 
 Hand this to a new chat. The full history is in `docs/HANDOFF.md`; this page is the short version plus the jobs
 that need someone at the owner's computer.
@@ -7,7 +84,7 @@ that need someone at the owner's computer.
 **Owner preferences:** explain plainly and in depth; one step at a time; don't clutter the app; no pull requests
 unless asked. The owner can do software any time and hardware now and then.
 
-## Where things stand
+### Where things stand
 
 **Bench frame (4 MAXSwerve modules, roboRIO + Driver Station, SPARK firmware 25):** all four modules PASS the
 self test. Front = top of the owner's photo. CAN IDs (drive/turn): FL 1/2, FR 3/4, BL 5/6, BR 7/8. Zeroed with
@@ -42,7 +119,7 @@ Xbox Start/Back while disabled; hold RB to run. Spacebar in the Driver Station =
 - Bay watch (`robot/pi/bay_watch.js`): someone sitting at the desk = no motion; an empty chair = the desk slides
   straight out from over it first. Thresholds need checking with real LiDARs.
 
-## Open decision: keep SPARK firmware 25 (no downgrade)?
+### Open decision: keep SPARK firmware 25 (no downgrade)?
 
 The CAN helper speaks firmware 24. Community work (github.com/orribbie/sparkcan_pybindings, "sparklib-py" on
 Chief Delphi) has reverse-engineered much of firmware 25 (status frames moved to API class 46; absolute encoder in
@@ -50,7 +127,7 @@ status 5 as velocity + position floats; heartbeat and duty-cycle commands look u
 proven. Plan: add a `--firmware 25` mode to `spark_can.py`, then confirm it against a real capture (below). If 25
 has a blocker, downgrading all eight SPARKs to 24 is the proven fallback.
 
-## Jobs that need someone at the owner's computer
+### Jobs that need someone at the owner's computer (2026-11-30: 1-3 done, see above)
 
 1. **CAN capture on firmware 25** (10 minutes, frame on blocks). The roboRIO keeps driving; the Pi only listens.
    - Pi 4 + CANivore on the same CAN wires (CTRE's `canivore-usb` package makes it a Linux CAN interface).
@@ -63,7 +140,7 @@ has a blocker, downgrading all eight SPARKs to 24 is the proven fallback.
    `node tools/pi_bench.js --sim` with the controller plugged into the Pi.
 4. **Ordering** from the BOM: tube, Pi 5 kit, CAN FD HAT, 4 LiDARs + hub, fasteners, belly-pan sheet, wire.
 
-## Next software jobs (no hardware needed)
+### Next software jobs (no hardware needed)
 
 - `--firmware 25` mode for `spark_can.py` (then verify with the capture).
 - LiDAR reader for the RPLIDAR C1 (four units, each with its mount position), and the bumper GPIO reader.
