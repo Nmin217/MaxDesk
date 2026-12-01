@@ -420,7 +420,15 @@ function createRuntime({
         if (!bayAlertShown) { bayAlertShown = true; sim.jamStop("Someone is at the desk, so it won't drive. Summon it again once they've moved away.", 'person'); if (bb) bb.trigger('someone at the desk'); }
         out = 'stop:someone at desk'; io.stopAll(); slew.reset(); return;
       }
-      if (bayV && bayV.state === 'chair' && (moving || s.active)) {
+      // Driving by hand from the app with a chair pushed in: obey only moves straight out away from the chair (desk
+      // forward, no turning, little sideways), so the rails never sweep the chair's base; hold anything else.
+      if (bayV && bayV.state === 'chair' && moving && !s.active) {
+        const v = toField(s.T.vx, s.T.vy, s.T.w), r = S.fieldToRobot(v.vx, v.vy, S.ioThetaToHeading(-s.T.th));
+        if (!(r.vx > 0.02 && Math.abs(r.vy) <= 0.3 * r.vx && Math.abs(v.omega) <= 0.05)) {
+          if (!bayAlertShown) { bayAlertShown = true; sim.jamStop('A chair is under the desk: it can only drive straight away from it until the chair is clear.', 'chair'); }
+          out = 'stop:chair in bay (manual)'; io.stopAll(); slew.reset(); return;
+        }
+      } else if (bayV && bayV.state === 'chair' && (moving || s.active)) {
         // Slide out from over the chair: straight toward the desk's forward (away from the open side), slowly, so
         // the chair leaves through the opening instead of being swept by the rails. Then the trip carries on.
         if (!bayV.rearClear || backOutS > BACK_OUT_MAX_S) {

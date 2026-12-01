@@ -152,6 +152,29 @@ async function rig(worldOpts = {}, { gyro = !!process.env.GYRO } = {}) {
     } finally { await r.done(); }
   });
 
+  await test('bay: chair pushed in and driving by hand: only moves straight away from the chair happen', async () => {
+    const r = await rig(withThings([COLUMN]));
+    try {
+      await r.tick(120);
+      const h = START.heading, c = Math.cos(h), sn = Math.sin(h);
+      let away = 0, movedOn = 0;
+      for (const [x, y, turn] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1]]) {
+        const p0 = r.world.pose;
+        for (let i = 0; i < 60; i++) { r.queue({ type: 'drive', x, y, turn, speed: 0.4, epoch: 1 }); await r.tick(); }
+        const dx = r.world.pose.x - p0.x, dy = r.world.pose.y - p0.y;
+        const fwd = c * dx + sn * dy, side = -sn * dx + c * dy, dth = Math.abs(SW.wrapAngle(r.world.pose.heading - p0.heading));
+        assert.ok(fwd > -0.01, `moved toward the chair (${fwd.toFixed(3)} m) on command ${[x, y, turn]}`);
+        assert.ok(Math.abs(side) < 0.02 + 0.3 * Math.max(0, fwd), `swept sideways (${side.toFixed(3)} m) on command ${[x, y, turn]}`);
+        assert.ok(dth < 0.03, `turned (${dth.toFixed(3)} rad) on command ${[x, y, turn]}`);
+        if (fwd > 0.05) away++;
+        if (Math.hypot(dx, dy) > 0.01 || dth > 0.01) movedOn++;
+        for (let i = 0; i < 30; i++) { r.queue({ type: 'drive', x: 0, y: 0, turn: 0, speed: 0.4, epoch: 1 }); await r.tick(); }
+      }
+      assert.ok(away >= 1, 'driving straight away from the chair must still work');
+      assert.equal(movedOn, 1, 'only the straight-away command moves it; the other four hold (no automatic back-out while driving by hand)');
+    } finally { await r.done(); }
+  });
+
   await test('bay: chair pushed in and something right behind the desk: stays put and asks for the chair to be pulled out', async () => {
     const f = SW.robotToField(0.36 + 0.25, 0, START.heading);
     const box = { x0: START.x + f.vx - 0.5, x1: START.x + f.vx + 0.5, y0: START.y + f.vy - 0.05, y1: START.y + f.vy + 0.05 };
