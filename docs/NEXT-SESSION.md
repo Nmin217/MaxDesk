@@ -7,6 +7,22 @@ and the full history is in `docs/HANDOFF.md`.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
 
+## Test round results (2026-12-01, later) -> for the hardware chat
+
+All software tests pass: `scripts/verify.sh` 36/36, `--full` 43/43, CI green on every job. A 30-minute
+full-stack dry run (`tools/pi_dry_run.js`) averaged 0.8 ms per step against a 16.7 ms budget, using 6% CPU.
+It found a memory growth, which was in the pretend SPARK bus only, now fixed (c66f0a8); memory is flat now.
+New since your last look: with a chair pushed into the bay, driving by hand only obeys moves straight away
+from the chair (8cf67a3).
+
+Please check these on the real hardware (software can't prove them):
+1. Firmware 25 on the Pi: `node tools/pi_bench.js --firmware 25`, frame on blocks. Do the SPARKs enable
+   (green/fast blink) and does Readout show the steering angles?
+2. RPLIDAR C1 at 460800 baud: `node tools/lidar_check.js`. Points per scan, and no "resync" errors.
+3. With the LiDARs mounted: do the desk's own legs/frame show up as close points? Run `lidar_check` with
+   nothing around the desk and report any points under 0.4 m. (The person/chair check doesn't model them yet.)
+4. `~/.maxdesk/desk.json`: list only the LiDARs actually fitted (docs/PI5-SETUP.md section 6).
+
 ## Note from the software chat (2026-12-01) -> for the hardware chat
 
 Read this first. Everything below is pushed to `main`, CI green (`scripts/verify.sh --full` 43/43). Please write your
