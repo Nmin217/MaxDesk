@@ -72,6 +72,12 @@ avoids people and obstacles, and is controlled from a phone app.
   pi_io.js, mock_io.js, tests). Still to write: the Pi GPIO reader for the bumper chains. Bay watch built (`bay_watch.js`, wired into
   runtime.js): someone sitting/standing in the open bay = no motion; an empty chair = the desk first slides straight out
   from over it (desk +x, 0.15 m/s, needs 0.6 m clear, 6 s limit), then carries on. Unit + end-to-end tests.
+- **LiDAR reader done (2026-12-01):** `robot/pi/lidar_rplidar.py` (RPLIDAR standard scan protocol, stdlib, C1 460800
+  baud) + `robot/pi/lidar_bus.js` (desk-frame maths from `DESK_LIDARS` mountings; low pair -> `read()` for the brain,
+  upper pair -> `readUpper()`, passed through as `pi_io.readLidarUpper()` for the coming table/counter check) +
+  `tools/lidar_check.js` (first hardware check, sector distances). Tests: Python protocol tests, `test_lidar_bus.js`,
+  and an end-to-end fake-hardware test feeding four RPLIDAR-style units through lidar_bus (learn + summon arrive).
+  Still to do: the upper pair in the safety check (tables/counters), udev names on the Pi, measured mountings.
 - **The real desk** (not converted to swerve yet): the top is **48 x 30 in** (1.22 x 0.76 m), the legs are 45 in apart, and
   the T-feet are **about 43 in apart, centre to centre** (hole to hole, give or take 1–2 in). That's the left-right
   wheel spacing if the modules mount on the feet. Still needed: foot length (front to back), where on the feet the modules

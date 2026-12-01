@@ -229,6 +229,27 @@ terminator off (`caniv --any --termination false`), it listened with zero bus er
 whatever its terminator or sample point. It is CAN-FD-only (CTRE: classic CAN is not supported), so a first driving
 test on it may misbehave for that reason alone; the MCP2518FD HAT or a CANable is the real fix.
 
+## LiDARs: 4x RPLIDAR C1 (`lidar_rplidar.py`, `lidar_bus.js`)
+
+- `lidar_rplidar.py` reads the units' USB serial ports in Slamtec's standard scan protocol (standard library only;
+  C1 at 460800 baud, A1/A2 at 115200) and prints each turn as one JSON line, thinned to the nearest return per degree.
+  It resyncs after corrupted bytes and reopens a unit that goes quiet or is unplugged.
+- `lidar_bus.js` places every point in the desk frame from each unit's mounting (`DESK_LIDARS`: x, y, yaw of its
+  0-degree mark, upsideDown for the two hung under the desk top). `read()` = the low pair, for mapping and position;
+  `readUpper()` = the upper pair, obstacles only. The age is the oldest unit's, so one silent LiDAR holds the wheels.
+  Pass it to `createPiIO({ lidar })`.
+- **First check on the Pi:** `node tools/lidar_check.js` (`--sim` to try it). It shows each unit's points and the
+  nearest thing in front / left / back / right of the desk. Move a box round the desk: the right direction must
+  drop on every unit that sees it; if not, fix that unit's `yaw` / `upsideDown` in `DESK_LIDARS`.
+- **Fixed names for the four USB ports.** All four use the same USB chip, so name them by the port they're plugged
+  into. Plug one in, run `udevadm info -q path -n /dev/ttyUSB0` and note the part like `1-1.2:1.0`, then add a line per
+  unit to `/etc/udev/rules.d/99-maxdesk-lidar.rules`:
+  `SUBSYSTEM=="tty", KERNELS=="1-1.2:1.0", SYMLINK+="lidar_low_fl"` (and `lidar_low_br`, `lidar_high_fr`,
+  `lidar_high_bl`), then `sudo udevadm control --reload && sudo udevadm trigger`. Always plug each unit into the same port.
+- Tested without hardware: byte streams and a pretend serial port (Python), the desk-frame maths (Node), and the whole
+  loop with four RPLIDAR-style units at odd mountings feeding the brain through `lidar_bus` (learn the room + summon
+  arrive, 3 cm). Flipping the turning direction makes that test fail, as it should.
+
 ## Safety around the open front: bumpers and the bay watch
 
 The frame is open on the side you sit at, so a chair rolls in. In the software's frame that side is the desk's

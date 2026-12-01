@@ -18,7 +18,7 @@ const HALF_FWD = 0.381, HALF_LEFT = 0.61;               // the desk's outline: 4
 const SENSORS = [[-0.254, 0.572], [0.254, -0.572]];     // the two low LiDARs, opposite corners beside the modules (desk frame)
 
 function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -95 * PX, heading: Math.PI / 2 },
-  slip = { scale: 0.02, yawPerM: 0.01 }, rays = 180, maxRange = 6, scanHz = 10, noise = 0.01, seed = 1 } = {}) {
+  slip = { scale: 0.02, yawPerM: 0.01 }, rays = 180, maxRange = 6, scanHz = 10, noise = 0.01, seed = 1, units = null } = {}) {
   const kin = S.createKinematics(modules.map(m => ({ x: m.x, y: m.y })));
   const pose = { ...start };
   let t = 0, scanT = -1, seq = 0, scan = null, contacts = 0, inContact = false, scansOn = true;
@@ -45,6 +45,21 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
     }
     return best;
   }
+
+  // Raw readings the way an RPLIDAR reports them, for each mounted unit (lidar_bus.js DESK_LIDARS): [angle in degrees,
+  // CLOCKWISE seen from the top of the unit, distance m], misses left out. Lets tests run the real lidar_bus maths.
+  function makeUnitScan(u) {
+    const c = Math.cos(pose.heading), s = Math.sin(pose.heading), out = [];
+    const ox = pose.x + c * u.x - s * u.y, oy = pose.y + s * u.x + c * u.y, sgn = u.upsideDown ? 1 : -1;
+    for (let i = 0; i < rays; i++) {
+      const a = (i + 0.5) / rays * 360, th = (u.yaw || 0) + sgn * a * Math.PI / 180;   // desk-frame direction
+      const ldx = Math.cos(th), ldy = Math.sin(th), fdx = c * ldx - s * ldy, fdy = s * ldx + c * ldy;
+      const d = rayHit(ox, oy, fdx, fdy);
+      if (d <= maxRange) out.push([+a.toFixed(2), +(d + (rand() - .5) * 2 * noise).toFixed(4)]);
+    }
+    return out;
+  }
+  let unitScans = null;
 
   function makeScan() {
     const c = Math.cos(pose.heading), s = Math.sin(pose.heading), out = [];
@@ -79,9 +94,10 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
       const f = S.robotToField(v.vx * k * dt, v.vy * k * dt, pose.heading);
       pose.x += f.vx; pose.y += f.vy; pose.heading = S.wrapAngle(pose.heading + v.omega * dt + slip.yawPerM * dist);
       const now = touching(); if (now && !inContact) contacts++; inContact = now;
-      if (scansOn && t - scanT >= 1 / scanHz - 1e-9) { scanT = t; seq++; scan = makeScan(); }
+      if (scansOn && t - scanT >= 1 / scanHz - 1e-9) { scanT = t; seq++; scan = makeScan(); unitScans = units ? units.map(u => ({ unit: u.name, pts: makeUnitScan(u) })) : null; }
     },
     lidar: { read: () => (scan ? { rays: scan, ageMs: (t - scanT) * 1000, seq } : null) },
+    takeUnitScans() { const u = unitScans; unitScans = null; return u; },   // new raw scans since the last call, or null
     stopScans() { scansOn = false; },   // the LiDAR "unplugged": no new scans, the last one ages
     get pose() { return { ...pose }; },
     get contacts() { return contacts; },

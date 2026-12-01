@@ -162,6 +162,39 @@ async function rig(worldOpts = {}, { gyro = !!process.env.GYRO } = {}) {
     } finally { await r.done(); }
   });
 
+  await test('the real LiDAR maths: four RPLIDAR-style units (clockwise angles, two hung upside down) through lidar_bus: learn + summon arrive', async () => {
+    reseed(12345);
+    const { createLidarBus, DESK_LIDARS } = require('../../robot/pi/lidar_bus');
+    const bridge = await stubBridge();
+    const bus = createFakeSparkBus();
+    const units = DESK_LIDARS.map((u, i) => ({ ...u, yaw: [0.3, -2.0, 1.1, 2.6][i] }));   // odd mountings on purpose
+    const world = createFakeWorld({ bus, modules: DEFAULT_MODULES, seed: 1 + SEED_OFFSET, units });
+    const lidar = createLidarBus({ units, spawnImpl: null });
+    const io = createPiIO({ bus, inputs, lidar });
+    const runtime = createRuntime({ io, bridgeUrl: bridge.url, token: 't', statePushMs: 1e12, pollMs: 1e12, nowMs: () => fakeMs, autoLoop: false,
+      dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'maxdesk-hw-')) });
+    await runtime.start();
+    let n6 = 0;
+    const tick = async (n = 1) => { for (let i = 0; i < n; i++) { world.step(dt); fakeMs += dt * 1000;
+      const sc = world.takeUnitScans(); if (sc) for (const m of sc) lidar._line(JSON.stringify(m));
+      if (++n6 % 6 === 0) await runtime.pollNow(); await runtime.tickOnce(dt); } };
+    try {
+      await tick(120);
+      assert.equal(lidar.read().rays.length > 200, true, 'low pair delivering');
+      assert.ok(lidar.readUpper().rays.length > 200, 'upper pair delivering');
+      runtime.sim.clickLearn();
+      for (let t = 0; t < 400 && (t < 1 || runtime.sim.getState().active || runtime.sim.getState().parkTh !== null); t += dt) await tick();
+      bridge.queue({ type: 'summon', x: 14, y: 8.6, epoch: 1, id: 'lb' }); await runtime.pollNow();
+      for (let t = 0; t < 150 && (t < 1 || runtime.sim.getState().active || runtime.sim.getState().parkTh !== null); t += dt) await tick();
+      const ex = runtime.sim.getExtras(), p = world.pose, toUser = Math.hypot(p.x - 14, p.y + 8.6);
+      const T = runtime.sim.getState().T, err = Math.hypot(T.x * PX - p.x, -T.y * PX - p.y);
+      console.log(`    via lidar_bus: ${ex.trips[0] && ex.trips[0].outcome}, ${toUser.toFixed(2)} m from the user, end error ${(err * 100).toFixed(0)} cm, contacts ${world.contacts}`);
+      assert.equal(ex.trips[0].outcome, 'arrived');
+      assert.ok(err < 0.08, `end error ${(err * 100).toFixed(0)} cm`);
+      assert.equal(world.contacts, 0);
+    } finally { runtime.stop(); await bridge.close(); }
+  });
+
   await test('LiDAR unplugged mid-trip: wheels hold within 0.3 s, trip ends after 2 s with a plain message', async () => {
     const r = await rig();
     try {

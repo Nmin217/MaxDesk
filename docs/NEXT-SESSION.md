@@ -69,7 +69,7 @@ errors/s and a TX error counter of 128) -> wait for the MCP2518FD CAN HAT.
 4. roboRIO bench program (`firmware/module-test`) fixes: self test prints "steering motor turned NaN rotations"
    and "needed 20 % to move" on all four modules (probably reading the steering encoder wrong on firmware 25, not
    stiff modules); configuration retry tries to persist settings while enabled (only retry while disabled).
-5. From the old list: LiDAR reader (4x RPLIDAR C1), bumper GPIO reader, Pi auto-start (systemd), Pi 5 + CAN HAT
+5. From the old list: LiDAR reader (done 2026-12-01), bumper GPIO reader, Pi auto-start (systemd), Pi 5 + CAN HAT
    setup notes, ordering from `docs/Summon_Desk_BOM.xlsx`.
 6. Owner: delete the unused `maxdesk-pi` fine-grained token at github.com/settings/personal-access-tokens.
 
@@ -143,6 +143,6 @@ has a blocker, downgrading all eight SPARKs to 24 is the proven fallback.
 ### Next software jobs (no hardware needed)
 
 - `--firmware 25` mode for `spark_can.py` (then verify with the capture).
-- LiDAR reader for the RPLIDAR C1 (four units, each with its mount position), and the bumper GPIO reader.
+- LiDAR reader: done 2026-12-01 (see HANDOFF). Still: the bumper GPIO reader; the upper LiDARs in the safety check.
 - Pi auto-start on boot; Pi 5 + CAN HAT setup notes.
 - Desk size, wheel layout and LiDAR spots are in the brain (2026-11-30, see HANDOFF). Re-measure when built.

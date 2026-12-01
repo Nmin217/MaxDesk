@@ -14,6 +14,7 @@
  *   heartbeat(enabled)        call every tick; SPARKs stop driving if "enabled" stops arriving for 100 ms
  *   status(id)                null if never heard, else { ageMs, velocityRpm, positionRot, absRot, currentA,
  *                              tempC, busV, faults: [] }  (absRot: turn controllers only, NaN if no encoder)
+ * LiDAR: lidar_bus.js (4x RPLIDAR C1 through lidar_rplidar.py) or the fake world's; pass it as `lidar`.
  * Backends: fake_spark_bus.js (tests) and spark_bus.js (real SPARK MAXes on firmware 24 over SocketCAN, through
  * spark_can.py; `{ sim: true }` gives pretend ones). See docs/OPTION-B-PI-CAN.md and the README.
  *
@@ -122,6 +123,8 @@ function createPiIO({
 
     // { rays: [[ox,oy,ex,ey,hit],...] desk frame m, ageMs, seq } from the LiDAR driver; throws if there is none.
     readLidar() { if (!lidar) throw new Error('no LiDAR configured'); return lidar.read(); },
+    // The LiDARs under the desk top (lidar_bus.js readUpper): obstacles at desk-top height. null if there are none.
+    readLidarUpper() { return lidar && typeof lidar.readUpper === 'function' ? lidar.readUpper() : null; },
 
     // Not wired = not safe: without inputs, the E-stop reads as engaged and the cord as locked.
     estopEngaged() { if (!inputs) throw new Error('no E-stop input configured'); return !!inputs.estopEngaged(); },
