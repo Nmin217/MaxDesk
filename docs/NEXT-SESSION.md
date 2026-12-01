@@ -143,6 +143,6 @@ has a blocker, downgrading all eight SPARKs to 24 is the proven fallback.
 ### Next software jobs (no hardware needed)
 
 - `--firmware 25` mode for `spark_can.py` (then verify with the capture).
-- LiDAR reader: done 2026-12-01 (see HANDOFF). Upper LiDARs in the safety check: done 2026-12-01. Still: the bumper GPIO reader.
+- LiDAR reader: done 2026-12-01 (see HANDOFF). Upper LiDARs in the safety check, bumper/E-stop/cord GPIO reader, desk.js start-up and systemd auto-start: done 2026-12-01.
 - Pi auto-start on boot; Pi 5 + CAN HAT setup notes.
 - Desk size, wheel layout and LiDAR spots are in the brain (2026-11-30, see HANDOFF). Re-measure when built.

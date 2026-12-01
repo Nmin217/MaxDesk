@@ -82,6 +82,10 @@ avoids people and obstacles, and is controlled from a phone app.
   heights (z0/z1). Test: a tabletop across the route = no contact with 4 LiDARs, contact with the low pair only.
   Also: roboRIO bench program fixes (no NaN steering count; settings retry saves only while disabled).
   Still to do: udev names on the Pi, measured mountings; the browser simulator doesn't draw the upper pair yet.
+- **Real desk start-up (2026-12-01):** `robot/pi/desk.js` (bridge + runtime + spark_bus + lidar_bus + safety_inputs,
+  settings in `~/.maxdesk/desk.json`, `--sim` smoke test), `robot/pi/safety_inputs.py/.js` (GPIO, normally-closed
+  chains, default BCM pins front 17 / back 27 / left 22 / right 23 / E-stop 24 / cord 25, fail closed on stale
+  readings), `robot/pi/systemd/maxdesk.service` + `install.sh` (auto-start, can0 up). Bumper GPIO reader = done.
 - **The real desk** (not converted to swerve yet): the top is **48 x 30 in** (1.22 x 0.76 m), the legs are 45 in apart, and
   the T-feet are **about 43 in apart, centre to centre** (hole to hole, give or take 1–2 in). That's the left-right
   wheel spacing if the modules mount on the feet. Still needed: foot length (front to back), where on the feet the modules

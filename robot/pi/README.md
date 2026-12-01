@@ -229,6 +229,22 @@ terminator off (`caniv --any --termination false`), it listened with zero bus er
 whatever its terminator or sample point. It is CAN-FD-only (CTRE: classic CAN is not supported), so a first driving
 test on it may misbehave for that reason alone; the MCP2518FD HAT or a CANable is the real fix.
 
+## Running the real desk: `desk.js`, safety switches, auto-start
+
+- `node robot/pi/desk.js` starts the phone bridge, then the desk software with the real SPARK MAXes (CAN), the four
+  LiDARs (USB) and the safety switches (GPIO). `--sim` = every part pretend (a smoke test; it shows "lost" because
+  the pretend LiDARs each sit in a made-up room). Settings: defaults in `desk.js`, overridden by
+  `~/.maxdesk/desk.json` (CAN port and firmware, wheel zero directions, GPIO pins, LiDAR mountings).
+- **Safety switches** (`safety_inputs.py` / `.js`): bumper chains (front/back/left/right), E-stop sense and the
+  charging-cord switch, each a **normally-closed chain from its GPIO pin to ground** (internal pull-up). Closed =
+  normal; open, pressed or a cut wire = tripped. Default BCM pins: front 17, back 27, left 22, right 23, E-stop 24,
+  cord 25. If the readings stop for 0.3 s: E-stop reads engaged, cord locked, bumpers unreadable, so the desk stops.
+  Running with no E-stop input needs `"noEstop": true` in desk.json on purpose (the hardware E-stop should cut motor
+  power by itself anyway).
+- **Auto-start:** `sudo bash robot/pi/systemd/install.sh` installs `maxdesk.service`: brings can0 up at 1 Mbit/s,
+  runs desk.js at boot, restarts it if it stops. Logs: `journalctl -u maxdesk -f`. Off again:
+  `sudo systemctl disable --now maxdesk`. The desk only moves on a command from the app, never by itself at boot.
+
 ## LiDARs: 4x RPLIDAR C1 (`lidar_rplidar.py`, `lidar_bus.js`)
 
 - `lidar_rplidar.py` reads the units' USB serial ports in Slamtec's standard scan protocol (standard library only;

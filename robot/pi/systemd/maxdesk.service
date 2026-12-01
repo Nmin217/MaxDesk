@@ -1,0 +1,21 @@
+# MaxDesk auto-start: runs the desk (robot/pi/desk.js) at boot and restarts it if it stops.
+# Install: sudo bash robot/pi/systemd/install.sh     Logs: journalctl -u maxdesk -f     Stop: sudo systemctl stop maxdesk
+[Unit]
+Description=MaxDesk (summonable desk)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=maxdesk
+WorkingDirectory=/home/maxdesk/MaxDesk
+# Bring the CAN interface up at 1 Mbit/s (a CAN HAT or CANable as can0). '-' = carry on if it's already up / absent.
+ExecStartPre=-+/sbin/ip link set can0 down
+ExecStartPre=-+/sbin/ip link set can0 up type can bitrate 1000000
+ExecStart=/usr/bin/node robot/pi/desk.js
+Restart=on-failure
+RestartSec=3
+# The helpers (CAN, LiDAR, GPIO) are children: stopping the service stops them, and the SPARKs disable within 0.1 s.
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

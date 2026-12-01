@@ -1,0 +1,93 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * Start the real desk on the Pi: the phone bridge, then the desk software with the real SPARK MAXes (CAN), the four
+ * LiDARs (USB) and the safety switches (GPIO). This is what auto-start (systemd/maxdesk.service) runs.
+ *
+ *   node robot/pi/desk.js            the real desk
+ *   node robot/pi/desk.js --sim      every part in pretend mode (SPARKs, LiDARs, switches): a smoke test, no hardware
+ *
+ * Settings: defaults below, overridden by ~/.maxdesk/desk.json (or $MAXDESK_DATA_DIR/desk.json) if it exists, e.g.
+ *   { "can": { "iface": "can0", "firmware": 25 },
+ *     "modules": [ { "name": "FL", "driveId": 1, "turnId": 2, "angleOffsetDeg": -90 }, ... ],
+ *     "pins": { "front": 17, "back": 27, "left": 22, "right": 23, "estop": 24, "cord": 25 },
+ *     "lidars": [ { "name": "low_fl", "port": "/dev/lidar_low_fl", "layer": "low", "x": -0.254, "y": 0.572, "yaw": 0 }, ... ],
+ *     "lidarBaud": 460800, "port": 8787 }
+ * angleOffsetDeg = which way the module's steering encoder reads when its wheel points at the desk's forward (the
+ * jig-zero pattern used on the bench frame: FL -90, FR 0, RL 180, RR 90). MEASURE on the desk.
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const { spawn } = require('child_process');
+const root = path.join(__dirname, '..', '..');
+const { createRuntime } = require('./runtime');
+const { createPiIO, DEFAULT_MODULES } = require('./pi_io');
+const { createSparkBus } = require('./spark_bus');
+const { createLidarBus, DESK_LIDARS } = require('./lidar_bus');
+const { createSafetyInputs, DESK_PINS } = require('./safety_inputs');
+
+const SIM = process.argv.includes('--sim');
+const dataDir = process.env.MAXDESK_DATA_DIR || path.join(os.homedir(), '.maxdesk');
+
+const DEFAULTS = {
+  can: { iface: 'can0', firmware: 25 },
+  modules: [{ name: 'FL', angleOffsetDeg: -90 }, { name: 'FR', angleOffsetDeg: 0 }, { name: 'RL', angleOffsetDeg: 180 }, { name: 'RR', angleOffsetDeg: 90 }],
+  pins: DESK_PINS, noEstop: false,
+  lidars: DESK_LIDARS, lidarBaud: 460800,
+  port: 8787
+};
+
+function loadSettings() {
+  const file = path.join(dataDir, 'desk.json');
+  let user = {};
+  if (fs.existsSync(file)) {
+    try { user = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw new Error(`${file} is not valid JSON: ${e.message}`); }
+    console.log(`Settings from ${file}`);
+  }
+  const s = { ...DEFAULTS, ...user, can: { ...DEFAULTS.can, ...(user.can || {}) }, pins: { ...DEFAULTS.pins, ...(user.pins || {}) } };
+  // Modules: start from pi_io's (CAN IDs, positions) and apply the names/IDs/offsets given.
+  s.moduleList = DEFAULT_MODULES.map((m, i) => {
+    const o = (s.modules || [])[i] || {};
+    return { ...m, ...o, angleOffset: (o.angleOffsetDeg !== undefined ? o.angleOffsetDeg : 0) * Math.PI / 180 };
+  });
+  return s;
+}
+
+function waitForBridge(port, tries = 150) {
+  return new Promise((resolve, reject) => {
+    const once = () => http.get({ host: '127.0.0.1', port, path: '/v1/health' }, r => { r.resume(); resolve(); })
+      .on('error', () => (--tries > 0 ? setTimeout(once, 100) : reject(new Error('the bridge did not start'))));
+    once();
+  });
+}
+
+(async () => {
+  const s = loadSettings();
+  console.log(`MaxDesk ${SIM ? '(PRETEND hardware)' : `(CAN ${s.can.iface}, SPARK firmware ${s.can.firmware})`}`);
+  const bridge = spawn(process.execPath, [path.join(root, 'bridge/bridge_sim.js')], { env: { ...process.env, PORT: String(s.port) }, stdio: ['ignore', 'inherit', 'inherit'] });
+  let stopping = false;
+  bridge.on('exit', code => { if (!stopping) { console.error(`The bridge stopped (${code}); exiting so auto-start restarts everything.`); shutdown(1); } });
+  await waitForBridge(s.port);
+
+  const log = m => console.log(m);
+  const bus = createSparkBus({ iface: s.can.iface, firmware: s.can.firmware, sim: SIM, log });
+  const lidar = createLidarBus({ units: s.lidars, baud: s.lidarBaud, sim: SIM, log });
+  const inputs = createSafetyInputs({ pins: s.pins, noEstop: s.noEstop, sim: SIM, log });
+  const io = createPiIO({ bus, lidar, inputs, modules: s.moduleList });
+  const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + s.port, dataDir, expectedModules: s.moduleList.map(m => m.name) });
+  if (!(await rt.start())) { console.error('The desk software could not reach the bridge.'); return shutdown(1); }
+  console.log('Running. Pair a phone with the code the bridge printed. Ctrl+C (or systemctl stop maxdesk) to stop.');
+
+  function shutdown(code) {
+    if (stopping) return; stopping = true;
+    try { rt.stop(); } catch (_) {}
+    for (const p of [bus, lidar, inputs]) { try { p.close(); } catch (_) {} }   // helpers stop; SPARKs disable within 0.1 s
+    try { bridge.kill(); } catch (_) {}
+    setTimeout(() => process.exit(code), 300);
+  }
+  process.on('SIGINT', () => shutdown(0));
+  process.on('SIGTERM', () => shutdown(0));
+  if (process.env.MAXDESK_RUN_SECONDS) setTimeout(() => shutdown(0), +process.env.MAXDESK_RUN_SECONDS * 1000);   // smoke tests
+})().catch(e => { console.error(e.message); process.exit(1); });

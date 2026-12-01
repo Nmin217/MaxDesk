@@ -71,6 +71,8 @@ node tests/pi/test_black_box.js > /tmp/bbx.log 2>&1 && ok "black box: 60 s ring,
 node tests/pi/test_pi_io.js > /tmp/pio.log 2>&1 && ok "pi_io on a fake SPARK bus: CAN IDs, units, field-relative, 180 flip, heartbeat, odometry, faults" || { no "pi_io"; grep FAIL /tmp/pio.log | head -5; }
 node tests/pi/test_hw_loop.js > /tmp/hwl.log 2>&1 && ok "fake hardware end to end: summon arrives, no contact, LiDAR/SPARK unplugged stop it, black box files" || { no "fake hardware end to end"; grep -E "FAIL|    " /tmp/hwl.log | head -8; }
 node tests/pi/test_swerve.js > /tmp/sw.log 2>&1 && ok "swerve maths: module angles/speeds, desaturate, 90° flip, odometry" || { no "swerve maths"; grep FAIL /tmp/sw.log | head -6; }
+node tests/pi/test_safety_inputs.js > /tmp/sin.log 2>&1 && ok "safety inputs (GPIO): bumpers, E-stop, cord; open or cut = tripped; stale readings = stop" || { no "safety inputs"; grep FAIL /tmp/sin.log | head -6; }
+SD=$(mktemp -d) && MAXDESK_DATA_DIR=$SD MAXDESK_RUN_SECONDS=5 timeout 40 node robot/pi/desk.js --sim > /tmp/desk.log 2>&1 && grep -q "^Running" /tmp/desk.log && ok "desk.js starts the bridge + desk software with pretend SPARKs, LiDARs and switches, and stops cleanly" || { no "desk.js smoke test"; tail -5 /tmp/desk.log; }
 node tests/pi/test_lidar_bus.js > /tmp/lbus.log 2>&1 && ok "LiDAR bus: RPLIDAR points into the desk frame (clockwise, upside-down units, yaw), low/upper layers, oldest-unit age" || { no "LiDAR bus"; grep FAIL /tmp/lbus.log | head -6; }
 node tests/pi/test_bay_watch.js > /tmp/bay.log 2>&1 && ok "bay watch: someone sitting vs an empty chair in the open front, when unsure = person, room to back away" || { no "bay watch"; grep FAIL /tmp/bay.log | head -6; }
 node tests/pi/test_pi_bench.js > /tmp/pbn.log 2>&1 && ok "pi bench (no roboRIO/DS): RB deadman, jig zero directions, self test, refuses with a SPARK missing, Xbox on Linux" || { no "pi bench"; grep FAIL /tmp/pbn.log | head -6; }
@@ -85,7 +87,7 @@ if node tests/sim/run.js boxed > /tmp/bx.log 2>&1 && grep -q "BOXED PASS" /tmp/b
 else
   no "boxed in"; grep '"ok":false' /tmp/bx.log | head -6
 fi
-python3 -B -m unittest discover -s tests/pi_python > /tmp/pipy.log 2>&1 && ok "pi python: lidar safety monitor; RPLIDAR reader (scan protocol, resync, pretend port); SPARK CAN helper (firmware 24 frames, firmware 25 vs the 2026-11-25 capture, heartbeat rules, roboRIO lockout, steering/drive loops, runaway guard)" || { no "pi lidar python"; tail -8 /tmp/pipy.log; }
+python3 -B -m unittest discover -s tests/pi_python > /tmp/pipy.log 2>&1 && ok "pi python: lidar safety monitor; RPLIDAR reader (scan protocol, resync, pretend port); safety-input pins; SPARK CAN helper (firmware 24 frames, firmware 25 vs the 2026-11-25 capture, heartbeat rules, roboRIO lockout, steering/drive loops, runaway guard)" || { no "pi lidar python"; tail -8 /tmp/pipy.log; }
 python3 -B tests/hardware/app-drive-test/test_app_link.py > /tmp/adt.log 2>&1 && ok "bench drive test link: deadman seq, stop beats late drive, key" || { no "bench drive test link"; tail -8 /tmp/adt.log; }
 if bash tests/bridge/run.sh > /tmp/br.log 2>&1; then
   ok "bridge: dup poll, restart epoch handling"
