@@ -15,6 +15,7 @@ const pxRect = (x, y, w, h) => ({ x0: x * PX, x1: (x + w) * PX, y0: -(y + h) * P
 // The simulator's test room (its RECTS0 and CIRCS0), so the same layout the scenarios use.
 const ROOM = { w: 16, h: 10, rects: [pxRect(220, 170, 40, 150), pxRect(450, 60, 150, 40), pxRect(520, 300, 120, 70)], circs: [{ x: 400 * PX, y: -260 * PX, r: 18 * PX }] };
 const HALF_FWD = 0.381, HALF_LEFT = 0.61;               // the desk's outline: 48 x 30 in top
+const LOW_H = 0.25, DESK_TOP_H = 0.76;                   // low LiDARs' height; the desk top's height (m)
 const SENSORS = [[-0.254, 0.572], [0.254, -0.572]];     // the two low LiDARs, opposite corners beside the modules (desk frame)
 
 function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -95 * PX, heading: Math.PI / 2 },
@@ -24,7 +25,9 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
   let t = 0, scanT = -1, seq = 0, scan = null, contacts = 0, inContact = false, scansOn = true;
   let rnd = seed; const rand = () => { rnd = (rnd * 16807) % 2147483647; return rnd / 2147483647; };
 
-  function rayHit(ox, oy, dx, dy) {   // distance to the first wall/box along a field ray, or Infinity
+  // Objects may have a height range z0..z1 (m); a LiDAR only sees what crosses its own height h. Walls are full height.
+  const atH = (o, h) => (o.z0 || 0) <= h && h <= (o.z1 === undefined ? 9 : o.z1);
+  function rayHit(ox, oy, dx, dy, h = LOW_H) {   // distance to the first wall/box along a field ray, or Infinity
     let best = Infinity;
     const slab = (x0, x1, y0, y1) => {
       let tn = -Infinity, tf = Infinity;
@@ -35,8 +38,9 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
       }
       if (tn <= tf && tf > 0) best = Math.min(best, tn > 0 ? tn : tf);
     };
-    for (const r of room.rects) slab(r.x0, r.x1, r.y0, r.y1);
+    for (const r of room.rects) if (atH(r, h)) slab(r.x0, r.x1, r.y0, r.y1);
     for (const c of room.circs) {
+      if (!atH(c, h)) continue;
       const fx = ox - c.x, fy = oy - c.y, b = fx * dx + fy * dy, q = fx * fx + fy * fy - c.r * c.r, disc = b * b - q;
       if (disc >= 0) { const s = -b - Math.sqrt(disc); if (s > 0) best = Math.min(best, s); }
     }
@@ -54,7 +58,7 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
     for (let i = 0; i < rays; i++) {
       const a = (i + 0.5) / rays * 360, th = (u.yaw || 0) + sgn * a * Math.PI / 180;   // desk-frame direction
       const ldx = Math.cos(th), ldy = Math.sin(th), fdx = c * ldx - s * ldy, fdy = s * ldx + c * ldy;
-      const d = rayHit(ox, oy, fdx, fdy);
+      const d = rayHit(ox, oy, fdx, fdy, u.z === undefined ? LOW_H : u.z);
       if (d <= maxRange) out.push([+a.toFixed(2), +(d + (rand() - .5) * 2 * noise).toFixed(4)]);
     }
     return out;
@@ -79,7 +83,8 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
     const c = Math.cos(pose.heading), s = Math.sin(pose.heading);
     for (let k = 0; k <= 20; k++) for (const [u, v] of [[-1, 2 * k / 20 - 1], [1, 2 * k / 20 - 1], [2 * k / 20 - 1, -1], [2 * k / 20 - 1, 1]]) {
       const lx = u * HALF_FWD, ly = v * HALF_LEFT, x = pose.x + c * lx - s * ly, y = pose.y + s * lx + c * ly;
-      if (room.rects.some(r => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1) || room.circs.some(q => Math.hypot(x - q.x, y - q.y) < q.r)) return true;
+      const hits = o => (o.z0 || 0) < DESK_TOP_H;   // the desk's body reaches from the floor to its top
+      if (room.rects.some(r => hits(r) && x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1) || room.circs.some(q => hits(q) && Math.hypot(x - q.x, y - q.y) < q.r)) return true;
     }
     return false;
   }

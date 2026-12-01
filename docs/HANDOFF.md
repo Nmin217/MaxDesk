@@ -77,7 +77,11 @@ avoids people and obstacles, and is controlled from a phone app.
   upper pair -> `readUpper()`, passed through as `pi_io.readLidarUpper()` for the coming table/counter check) +
   `tools/lidar_check.js` (first hardware check, sector distances). Tests: Python protocol tests, `test_lidar_bus.js`,
   and an end-to-end fake-hardware test feeding four RPLIDAR-style units through lidar_bus (learn + summon arrive).
-  Still to do: the upper pair in the safety check (tables/counters), udev names on the Pi, measured mountings.
+  Upper pair -> brain (2026-12-01): `hwUpperScan` adds desk-top-height points as live obstacles (planner + swept
+  footprint), excluded from localisation and the map; stale upper pair holds the wheels. Fake world objects have
+  heights (z0/z1). Test: a tabletop across the route = no contact with 4 LiDARs, contact with the low pair only.
+  Also: roboRIO bench program fixes (no NaN steering count; settings retry saves only while disabled).
+  Still to do: udev names on the Pi, measured mountings; the browser simulator doesn't draw the upper pair yet.
 - **The real desk** (not converted to swerve yet): the top is **48 x 30 in** (1.22 x 0.76 m), the legs are 45 in apart, and
   the T-feet are **about 43 in apart, centre to centre** (hole to hole, give or take 1–2 in). That's the left-right
   wheel spacing if the modules mount on the feet. Still needed: foot length (front to back), where on the feet the modules

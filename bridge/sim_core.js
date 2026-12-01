@@ -251,7 +251,7 @@ function mapUpdate(){
     const k=gy*GW+gx;
     if(!seen[k]){seen[k]=1;seenAt[k]=time;mapChanged=true}
     if(q.type==='person'){traffic[k]=Math.min(40,traffic[k]+.01);continue}   // people are tracked separately, never stored as furniture
-    if(q.type==='user')continue;
+    if(q.type==='user'||q.type==='upper')continue;   // desk-top-height points: live obstacles only, never stored
     if(time-since[k]>=1){if(!smap[k]){mapChanged=true;mapBorn[k]=time}smap[k]=time}
   }
   if((++mapCalls)%60===0)for(let i=0;i<GW*GH;i++)if(traffic[i]>0)traffic[i]*=.9982;   // busy spots fade slowly (~9 min)
@@ -282,6 +282,9 @@ function setHardwareInput(on){HWIN=on?{odo:[0,0,0],rays:null,at:null,bat:null,sc
 function hwOdometry(dx,dy,dth){if(!HWIN||![dx,dy,dth].every(Number.isFinite))return;HWIN.odo[0]+=dx;HWIN.odo[1]+=dy;HWIN.odo[2]+=dth}
 // rays: [[ox,oy,ex,ey,hit], ...]: from the sensor (ox,oy) to the return (ex,ey); hit=false means nothing within range.
 function hwScan(rays){if(!HWIN||!Array.isArray(rays))return;HWIN.rays=rays;HWIN.at={x:T.x,y:T.y,th:T.th};HWIN.scanT=time}
+// The LiDARs under the desk top (tables, counters, shelves at desk-top height). Their points are obstacles for the planner
+// and the swept-footprint check only: never matched to the map or stored in it (a table edge isn't a floor-level wall).
+function hwUpperScan(rays){if(!HWIN||!Array.isArray(rays))return;HWIN.up=rays;HWIN.upAt={x:T.x,y:T.y,th:T.th}}
 function hwBattery(b){if(HWIN)HWIN.bat=b&&typeof b==='object'?b:null}
 // Desk frame (metres) -> map (px) at pose P. The desk's forward is screen -y at th=0, th is clockwise on the y-down map.
 function deskToWorld(p,q,P){const c=Math.cos(P.th),s=Math.sin(P.th);return[P.x+(p*s-q*c)/M_PER_PX,P.y+(-p*c-q*s)/M_PER_PX]}
@@ -294,6 +297,11 @@ function hwScanToHits(){
     if(!hit||d>=R){clrRays.push([wx,wy,c,sn,3,Math.min(d,R)]);continue}
     clrRays.push([wx,wy,c,sn,3,d-12]);
     hits.push({a:Math.atan2(sn,c),d,hit:true,x:hx,y:hy,ox:wx,oy:wy,dyn:false,settledPerson:false,type:'obstacle'});
+    const gx=hx/CS|0,gy=hy/CS|0;if(gx>=0&&gx<GW&&gy>=0&&gy<GH){const k=gy*GW+gx;if(time-last[k]>.4)since[k]=time;last[k]=time}}
+  const U=HWIN.up,UP=HWIN.upAt;if(!U||!UP)return;
+  for(const ray of U){if(!Array.isArray(ray)||ray.length<5||!ray[4])continue;const [ox,oy,ex,ey]=ray;
+    const [wx,wy]=deskToWorld(ox,oy,UP),[hx,hy]=deskToWorld(ex,ey,UP),d=Math.hypot(hx-wx,hy-wy);if(!(d>0)||d>=R)continue;
+    hits.push({a:Math.atan2(hy-wy,hx-wx),d,hit:true,x:hx,y:hy,ox:wx,oy:wy,dyn:false,settledPerson:false,type:'upper'});
     const gx=hx/CS|0,gy=hy/CS|0;if(gx>=0&&gx<GW&&gy>=0&&gy<GH){const k=gy*GW+gx;if(time-last[k]>.4)since[k]=time;last[k]=time}}
 }
 function syncTruth(){
@@ -428,13 +436,13 @@ function locStep(dt){
     if(locLostT>=10&&locLostT<10.2)batAlert('Lost: I can\'t work out where I am. Push me back near the dock, or Forget map and Learn the room.');
     if((locGlobalT+=.2)<1)return false;locGlobalT=0;
     const c=Math.cos(T.th),s=Math.sin(T.th),pts=[];
-    for(const h of hits){if(h.type==='person'||h.type==='user')continue;const dx=h.x-T.x,dy=h.y-T.y;pts.push([c*dx+s*dy,-s*dx+c*dy])}
+    for(const h of hits){if(h.type==='person'||h.type==='user'||h.type==='upper')continue;const dx=h.x-T.x,dy=h.y-T.y;pts.push([c*dx+s*dy,-s*dx+c*dy])}
     if(pts.length<20)return false;
     if(HWIN){gsJob=gsStart(pts);const g=gsStep(GS_BUDGET_MS);return g===undefined?false:acceptGlobal(g)}   // real desk: sliced
     return acceptGlobal(globalSearch(pts));
   }
   const c=Math.cos(T.th),s=Math.sin(T.th),all=[];
-  for(const h of hits){if(h.type==='person'||h.type==='user')continue;   // people are tracked separately, not matched to the map
+  for(const h of hits){if(h.type==='person'||h.type==='user'||h.type==='upper')continue;   // people are tracked separately, not matched to the map; desk-top-height points aren't the floor map
     const dx=h.x-T.x,dy=h.y-T.y;all.push([c*dx+s*dy,-s*dx+c*dy])}   // scan in the desk's own frame
   const step=Math.max(1,Math.ceil(all.length/120)),pts=all.filter((_,i)=>i%step===0);
   if(pts.length<20){locState='weak';return false}

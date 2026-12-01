@@ -238,6 +238,11 @@ test on it may misbehave for that reason alone; the MCP2518FD HAT or a CANable i
   0-degree mark, upsideDown for the two hung under the desk top). `read()` = the low pair, for mapping and position;
   `readUpper()` = the upper pair, obstacles only. The age is the oldest unit's, so one silent LiDAR holds the wheels.
   Pass it to `createPiIO({ lidar })`.
+- **Tables and counters:** the upper pair's points go to the brain through `hwUpperScan` as live obstacles for the
+  planner and the swept-footprint check, never into position-finding or the remembered map. If the upper pair is
+  fitted and goes quiet, the wheels hold (and after 2 s: "A LiDAR under the desk top is not sending data").
+  Tested: a legless tabletop 60-78 cm up across the summon route; with the upper pair the desk gets round with no
+  contact, with only the floor-level pair it hits it.
 - **First check on the Pi:** `node tools/lidar_check.js` (`--sim` to try it). It shows each unit's points and the
   nearest thing in front / left / back / right of the desk. Move a box round the desk: the right direction must
   drop on every unit that sees it; if not, fix that unit's `yaw` / `upsideDown` in `DESK_LIDARS`.

@@ -100,6 +100,7 @@ function loadSim() {
       setHardwareInput: function (on) { setHardwareInput(on); },
       hwOdometry: function (dx, dy, dth) { hwOdometry(dx, dy, dth); },
       hwScan: function (rays) { hwScan(rays); },
+      hwUpperScan: function (rays) { hwUpperScan(rays); },
       hwBattery: function (b) { hwBattery(b); },
       getExtras: function () { return extraStateJSON(); },
       setZones: function (z) { return setZonesM(z); },
@@ -191,7 +192,7 @@ function createRuntime({
   // Hardware input: an IO that drives real motors (pi_io.js) also feeds the brain real sensors instead of its pretend room.
   const hwMode = !!io.isHardware;
   if (hwMode) sim.setHardwareInput(true);
-  let lastPose = null, lastScanSeq, lidarAgeMs = Infinity, batT = 0;
+  let lastPose = null, lastScanSeq, lidarAgeMs = Infinity, batT = 0, lastUpSeq, upAgeMs = null;   // upAgeMs null = no upper LiDARs
   // Black box: what the desk did over the last minute, saved when something goes wrong (view: tools/blackbox_viewer.html).
   const bb = blackBox && dataDir !== null ? createBlackBox({ dir: path.join(dataDir, 'blackbox'), nowMs }) : null;
   const BAD_TRIPS = new Set(['jam', 'hardware', 'e-stop', 'blocked', 'cord']);
@@ -246,6 +247,16 @@ function createRuntime({
         sim.hwScan(l.rays.filter(r => !(r[4] && Math.abs(r[2]) <= DESK_HALF_FWD && Math.abs(r[3]) <= DESK_HALF_LEFT)));
       }
     } else lidarAgeMs = Infinity;
+    // The LiDARs under the desk top, if fitted: obstacles at desk-top height (tables, counters) for the planner only.
+    let u = null;
+    if (typeof io.readLidarUpper === 'function') { try { u = io.readLidarUpper(); } catch (_) { u = { rays: [], ageMs: Infinity }; } }
+    if (u && Array.isArray(u.rays)) {
+      upAgeMs = Number.isFinite(u.ageMs) ? u.ageMs : Infinity;
+      if (u.seq !== lastUpSeq && Number.isFinite(u.ageMs)) {
+        lastUpSeq = u.seq;
+        sim.hwUpperScan(u.rays.filter(r => !(r[4] && Math.abs(r[2]) <= DESK_HALF_FWD && Math.abs(r[3]) <= DESK_HALF_LEFT)));
+      }
+    } else upAgeMs = null;
     if ((batT -= dt) <= 0) { batT = 1; try { sim.hwBattery(io.readBattery()); } catch (_) {} }
   }
   let connected = false;
@@ -351,13 +362,14 @@ function createRuntime({
       if ((mods || modsErr || hwMode) && hwCheckT <= 0) {
         hwCheckT = 0.5;
         if (mods || modsErr) hwState = hw.step(modsErr ? undefined : mods, 0.5);
-        const lidarDead = hwMode && lidarAgeMs > LIDAR_FAULT_MS;
+        const lidarDead = hwMode && lidarAgeMs > LIDAR_FAULT_MS, upDead = hwMode && upAgeMs !== null && upAgeMs > LIDAR_FAULT_MS;
         sim.setHardwareFault(hwState.blocked ? (hwState.text || 'Hardware check failed')
-          : lidarDead ? 'LiDAR not sending data: check its cable and power.' : '');
+          : lidarDead ? 'LiDAR not sending data: check its cable and power.'
+          : upDead ? 'A LiDAR under the desk top is not sending data: check its cable and power.' : '');
       }
       sim.update(dt);
       const s = sim.getState();
-      const lidarStale = hwMode && lidarAgeMs > LIDAR_HOLD_MS;   // never drive on an old picture of the room
+      const lidarStale = hwMode && (lidarAgeMs > LIDAR_HOLD_MS || (upAgeMs !== null && upAgeMs > LIDAR_HOLD_MS));   // never drive on an old picture of the room
       flags.stale = lidarStale;
       if (estop || !fresh || cordLocked || hwState.blocked || lidarStale) {
         out = 'stop:' + (estop ? 'e-stop' : !fresh ? 'bridge silent' : cordLocked ? 'cord' : hwState.blocked ? 'hardware' : 'lidar old');

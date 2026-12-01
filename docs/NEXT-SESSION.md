@@ -66,7 +66,7 @@ errors/s and a TX error counter of 128) -> wait for the MCP2518FD CAN HAT.
 1. The enable test above, then (if it works) the first supervised Pi-driven self test.
 2. Bench tidy afterwards: roboRIO jumper back in the Wagos, or the chain wires straight back into the roboRIO.
 3. 5 V 3 A supply for the Pi (Pi 5 needs 5 V 5 A).
-4. roboRIO bench program (`firmware/module-test`) fixes: self test prints "steering motor turned NaN rotations"
+4. (Fixed 2026-12-01, redeploy to get it) roboRIO bench program (`firmware/module-test`): self test printed "steering motor turned NaN rotations"
    and "needed 20 % to move" on all four modules (probably reading the steering encoder wrong on firmware 25, not
    stiff modules); configuration retry tries to persist settings while enabled (only retry while disabled).
 5. From the old list: LiDAR reader (done 2026-12-01), bumper GPIO reader, Pi auto-start (systemd), Pi 5 + CAN HAT
@@ -143,6 +143,6 @@ has a blocker, downgrading all eight SPARKs to 24 is the proven fallback.
 ### Next software jobs (no hardware needed)
 
 - `--firmware 25` mode for `spark_can.py` (then verify with the capture).
-- LiDAR reader: done 2026-12-01 (see HANDOFF). Still: the bumper GPIO reader; the upper LiDARs in the safety check.
+- LiDAR reader: done 2026-12-01 (see HANDOFF). Upper LiDARs in the safety check: done 2026-12-01. Still: the bumper GPIO reader.
 - Pi auto-start on boot; Pi 5 + CAN HAT setup notes.
 - Desk size, wheel layout and LiDAR spots are in the brain (2026-11-30, see HANDOFF). Re-measure when built.

@@ -162,13 +162,16 @@ async function rig(worldOpts = {}, { gyro = !!process.env.GYRO } = {}) {
     } finally { await r.done(); }
   });
 
-  await test('the real LiDAR maths: four RPLIDAR-style units (clockwise angles, two hung upside down) through lidar_bus: learn + summon arrive', async () => {
+  // Four RPLIDAR-style units (lidar_bus.js DESK_LIDARS at odd mountings: clockwise angles, two hung upside down under
+  // the desk top) feeding the brain through the real lidar_bus maths. extraRects: objects added to the room.
+  async function fourLidars({ extraRects = [], upper = true } = {}) {
     reseed(12345);
     const { createLidarBus, DESK_LIDARS } = require('../../robot/pi/lidar_bus');
     const bridge = await stubBridge();
     const bus = createFakeSparkBus();
-    const units = DESK_LIDARS.map((u, i) => ({ ...u, yaw: [0.3, -2.0, 1.1, 2.6][i] }));   // odd mountings on purpose
-    const world = createFakeWorld({ bus, modules: DEFAULT_MODULES, seed: 1 + SEED_OFFSET, units });
+    const all = DESK_LIDARS.map((u, i) => ({ ...u, yaw: [0.3, -2.0, 1.1, 2.6][i], z: u.layer === 'low' ? 0.25 : 0.70 }));
+    const units = upper ? all : all.filter(u => u.layer === 'low');
+    const world = createFakeWorld({ bus, modules: DEFAULT_MODULES, seed: 1 + SEED_OFFSET, units, room: { ...ROOM, rects: [...ROOM.rects, ...extraRects] } });
     const lidar = createLidarBus({ units, spawnImpl: null });
     const io = createPiIO({ bus, inputs, lidar });
     const runtime = createRuntime({ io, bridgeUrl: bridge.url, token: 't', statePushMs: 1e12, pollMs: 1e12, nowMs: () => fakeMs, autoLoop: false,
@@ -180,19 +183,39 @@ async function rig(worldOpts = {}, { gyro = !!process.env.GYRO } = {}) {
       if (++n6 % 6 === 0) await runtime.pollNow(); await runtime.tickOnce(dt); } };
     try {
       await tick(120);
-      assert.equal(lidar.read().rays.length > 200, true, 'low pair delivering');
-      assert.ok(lidar.readUpper().rays.length > 200, 'upper pair delivering');
+      const delivering = { low: lidar.read().rays.length, upper: upper ? lidar.readUpper().rays.length : 0 };
       runtime.sim.clickLearn();
       for (let t = 0; t < 400 && (t < 1 || runtime.sim.getState().active || runtime.sim.getState().parkTh !== null); t += dt) await tick();
+      const learnContacts = world.contacts;
       bridge.queue({ type: 'summon', x: 14, y: 8.6, epoch: 1, id: 'lb' }); await runtime.pollNow();
       for (let t = 0; t < 150 && (t < 1 || runtime.sim.getState().active || runtime.sim.getState().parkTh !== null); t += dt) await tick();
       const ex = runtime.sim.getExtras(), p = world.pose, toUser = Math.hypot(p.x - 14, p.y + 8.6);
       const T = runtime.sim.getState().T, err = Math.hypot(T.x * PX - p.x, -T.y * PX - p.y);
-      console.log(`    via lidar_bus: ${ex.trips[0] && ex.trips[0].outcome}, ${toUser.toFixed(2)} m from the user, end error ${(err * 100).toFixed(0)} cm, contacts ${world.contacts}`);
-      assert.equal(ex.trips[0].outcome, 'arrived');
-      assert.ok(err < 0.08, `end error ${(err * 100).toFixed(0)} cm`);
-      assert.equal(world.contacts, 0);
+      const r = { delivering, outcome: ex.trips[0] && ex.trips[0].outcome, toUser, err, learnContacts, contacts: world.contacts };
+      console.log(`    ${upper ? '4 LiDARs' : 'low pair only'}${extraRects.length ? ', tabletop in the way' : ''}: ${r.outcome}, ${toUser.toFixed(2)} m from the user, end error ${(err * 100).toFixed(0)} cm, contacts ${r.learnContacts} learning / ${r.contacts} total`);
+      return r;
     } finally { runtime.stop(); await bridge.close(); }
+  }
+  // A legless tabletop 60-78 cm up, right across the summon route: the floor-level LiDARs see nothing of it.
+  const TABLETOP = { x0: 9.4, x1: 10.6, y0: -4.6, y1: -3.8, z0: 0.60, z1: 0.78 };
+
+  await test('the real LiDAR maths: four RPLIDAR-style units (clockwise angles, two hung upside down) through lidar_bus: learn + summon arrive', async () => {
+    const r = await fourLidars();
+    assert.ok(r.delivering.low > 200 && r.delivering.upper > 200, 'both layers delivering');
+    assert.equal(r.outcome, 'arrived');
+    assert.ok(r.err < 0.08, `end error ${(r.err * 100).toFixed(0)} cm`);
+    assert.equal(r.contacts, 0);
+  });
+
+  await test('tables: a tabletop at desk height across the route: the LiDARs under the desk top get it round with no contact', async () => {
+    const r = await fourLidars({ extraRects: [TABLETOP] });
+    assert.equal(r.contacts, 0, 'no contact while learning or summoning');
+    assert.equal(r.outcome, 'arrived');
+  });
+
+  await test('tables (control): the same tabletop with only the floor-level LiDARs: the desk hits it', async () => {
+    const r = await fourLidars({ extraRects: [TABLETOP], upper: false });
+    assert.ok(r.contacts > 0, 'without the upper LiDARs the tabletop is invisible, so this test can tell the difference');
   });
 
   await test('LiDAR unplugged mid-trip: wheels hold within 0.3 s, trip ends after 2 s with a plain message', async () => {
