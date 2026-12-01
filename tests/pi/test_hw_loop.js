@@ -130,6 +130,7 @@ async function rig(worldOpts = {}, { gyro = !!process.env.GYRO } = {}) {
       const ex = r.runtime.sim.getExtras();
       assert.equal(r.runtime.sim.getState().active, false, 'trip refused');
       assert.match(ex.alert_text, /Someone is at the desk/);
+      assert.ok(!ex.trips[0] || ex.trips[0].outcome === 'person', 'refused before starting, or logged as "someone at the desk"');
     } finally { await r.done(); }
   });
 

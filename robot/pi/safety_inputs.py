@@ -11,7 +11,7 @@ Prints one JSON line on every change and at least every 100 ms (the heartbeat th
   {"t": <monotonic s>, "in": {"front": 0, "back": 0, "left": 1, "right": 0, "estop": 0, "cord": 0}}
 
 Usage (BCM pin numbers; leave a name out if that switch isn't fitted):
-  python3 safety_inputs.py --pin front=17 --pin back=27 --pin left=22 --pin right=23 --pin estop=24 --pin cord=25
+  python3 safety_inputs.py --pin front=5 --pin back=6 --pin left=12 --pin right=26 --pin estop=27 --pin cord=4
   python3 safety_inputs.py --sim --pin front= --pin estop=     pretend pins; stdin lines {"set": {"front": 1}} change them
 Uses gpiozero (installed with Raspberry Pi OS; on a Pi 5 it uses the lgpio backend).
 """

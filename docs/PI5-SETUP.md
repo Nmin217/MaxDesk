@@ -1,0 +1,83 @@
+# Setting up the Raspberry Pi 5 for the desk
+
+Step by step, from a blank microSD card to the desk starting by itself at power-on. Written before the parts
+arrived (2026-12-01): check each step against what you actually see, and tell the chat if something differs.
+
+## 1. Flash the card
+
+Raspberry Pi Imager → Raspberry Pi OS (64-bit, Lite is fine) → **Edit settings** before writing:
+- hostname `maxdesk`, username **`maxdesk`** (lowercase: capitals broke SSH on the Pi 4), a strong password you
+  type yourself (never paste it into a chat);
+- your Wi-Fi, and the Wi-Fi country;
+- Services: **enable SSH**.
+
+Boot the Pi 5 with its active cooler fitted and the **5 V 5 A** supply (or the desk's 12 → 5 V 5 A converter).
+Then from your computer: `ssh maxdesk@maxdesk.local`.
+
+## 2. Software
+
+```
+sudo apt update && sudo apt full-upgrade -y
+sudo apt install -y git can-utils python3-gpiozero
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -   # Node 22
+sudo apt install -y nodejs
+git clone https://github.com/Nmin217/MaxDesk ~/MaxDesk
+cd ~/MaxDesk && node robot/pi/desk.js --sim     # everything pretend: should print "Running." (Ctrl+C to stop)
+```
+
+## 3. The CAN FD HAT (Waveshare 2-CH CAN FD HAT, MCP2518FD)
+
+The desk needs one CAN channel: **CAN_0**. Add to `/boot/firmware/config.txt` (at the end), then reboot:
+
+```
+dtparam=spi=on
+dtoverlay=mcp251xfd,spi0-0,interrupt=25
+```
+
+(The second channel, CAN_1, would also need `dtoverlay=spi1-3cs` and `dtoverlay=mcp251xfd,spi1-0,interrupt=24`.
+Not needed. Check your board's revision and jumpers against Waveshare's wiki: the pins changed between revisions.)
+
+After the reboot:
+```
+ip link show can0                                   # should exist
+sudo ip link set can0 up type can bitrate 1000000   # 1 Mbit/s, classic CAN (what the SPARKs use)
+candump can0                                        # with the SPARKs powered: status frames scroll by
+```
+- The HAT is one end of the CAN chain: switch its **120 Ω terminator on**. The PDH (the other end) has its
+  terminator on too.
+- Wire CAN_0's H and L to the chain's yellow (H) and green (L). Unplug the roboRIO from the chain.
+
+## 4. Pins used, and the safety switches
+
+The HAT uses GPIO 7-11 (SPI0) and 25 (CAN_0 interrupt); its jumper alternatives use 13, 16-24. The safety switches
+(`robot/pi/safety_inputs.js`) are on pins it never uses. Each is a **normally-closed chain from the pin to a GND pin**:
+
+| Switch | BCM GPIO | Header pin |
+|---|---|---|
+| Front bumper chain | 5 | 29 |
+| Back bumper chain | 6 | 31 |
+| Left bumper chain | 12 | 32 |
+| Right bumper chain | 26 | 37 |
+| E-stop sense (a spare NC contact on the E-stop) | 27 | 13 |
+| Cord switch (closed only when the inlet is empty) | 4 | 7 |
+
+Grounds: header pins 30, 34, 39 (any GND pin). Different wiring? Put your pins in `~/.maxdesk/desk.json`:
+`{ "pins": { "front": 5, ... } }`.
+
+## 5. LiDARs
+
+Four RPLIDAR C1 through a **powered USB hub** (its own 12 → 5 V supply). Give each a fixed name by the USB port it's
+plugged into (`robot/pi/README.md`, "LiDARs"), then check them with `node tools/lidar_check.js`.
+
+## 6. Settings for this desk
+
+`~/.maxdesk/desk.json` overrides the defaults in `robot/pi/desk.js`. The important ones:
+- `"can": { "iface": "can0", "firmware": 25 }` (or 24 if the SPARKs get downgraded);
+- each module's `angleOffsetDeg` (which way its steering encoder reads with the wheel pointing at the desk's forward);
+- each LiDAR's measured `x`, `y`, `yaw`.
+
+## 7. First runs, then auto-start
+
+1. Frame on blocks: `node tools/pi_bench.js --firmware 25` with the controller: Readout, Self test, Joystick.
+2. `node robot/pi/desk.js` and drive it from the phone at low speed.
+3. When happy: `sudo bash robot/pi/systemd/install.sh` (starts at every power-on; logs `journalctl -u maxdesk -f`).

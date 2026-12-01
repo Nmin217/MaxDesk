@@ -453,6 +453,7 @@ async function test(name, fn) {
       const ex = runtime.sim.getExtras();
       assert.equal(runtime.sim.getState().active, false, 'trip ended');
       assert.match(ex.alert_text, /Bumped into something \(left side\)/);
+      assert.equal(ex.trips[0].outcome, 'bump', 'trip history says bump, not wheel jam');
       for (let i = 0; i < 60; i++) await runtime.tickOnce(1 / 60);
       assert.equal(io.getWrites().length, before, 'does not carry on by itself');
     } finally { runtime.stop(); await bridge.close(); }

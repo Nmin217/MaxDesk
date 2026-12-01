@@ -95,7 +95,7 @@ function loadSim() {
     ;return {
       update: update, reset: reset, startReturn: startReturn, startTour: startTour,
       saveMap: function () { saveMap(); },
-      jamStop: function (text) { jamStop(text); },
+      jamStop: function (text, outcome) { jamStop(text, outcome); },
       setHardwareFault: function (text) { setHardwareFault(text); },
       setHardwareInput: function (on) { setHardwareInput(on); },
       hwOdometry: function (dx, dy, dth) { hwOdometry(dx, dy, dth); },
@@ -182,6 +182,8 @@ function createRuntime({
   let hwCheckT = 0, hwState = { blocked: false, text: '' };
   // Bumpers (crash detection): sides pressed last tick, and whether the "can't read the bumpers" alert is showing.
   let bumpPrev = {}, bumpFaultShown = false;
+  // What the app shows about the desk's own safety checks (null = not fitted / no reading yet).
+  const safety = { bumpers: null, bumpers_ok: true, bay: null, backing_out: false };
   // Bay watch: someone sitting at the desk = no motion; an empty chair pushed in = back straight away from it first.
   const bayWatch = bay ? createBayWatch({ deskHalfFwd: DESK_HALF_FWD - 0.03, deskHalfLeft: DESK_HALF_LEFT - 0.03, ...bay }) : null;
   let bayRays = null, bayAlertShown = false, backOutS = 0;
@@ -290,7 +292,10 @@ function createRuntime({
       people: s.people.map(p => ({
         x: +(p.x * PX).toFixed(2), y: +(p.y * PX).toFixed(2), settled: !!p.settled
       })),
-      ...sim.getExtras()   // keep-out zones, battery plan, alert text, trip log
+      ...sim.getExtras(),   // keep-out zones, battery plan, alert text, trip log
+      safety: { ...safety,
+        lidar_ms: hwMode && Number.isFinite(lidarAgeMs) ? Math.round(lidarAgeMs) : null,
+        upper_lidar_ms: upAgeMs === null ? null : Number.isFinite(upAgeMs) ? Math.round(upAgeMs) : -1 }   // -1 = fitted, never heard
     };
     try {
       const r = await httpJson('POST', bridgeUrl + '/v1/sim/state', token, payload);
@@ -387,17 +392,19 @@ function createRuntime({
         let b, bad = false;
         try { b = io.readBumpers(); } catch (_) { bad = true; }
         if (bad) {
-          if (!bumpFaultShown) { bumpFaultShown = true; sim.jamStop('Bumper switches not reading: check their wiring.'); if (bb) bb.trigger('bumpers unreadable'); }
+          if (!bumpFaultShown) { bumpFaultShown = true; sim.jamStop('Bumper switches not reading: check their wiring.', 'hardware'); if (bb) bb.trigger('bumpers unreadable'); }
+          safety.bumpers_ok = false; safety.bumpers = null;
           out = 'stop:bumpers unreadable'; io.stopAll(); slew.reset(); return;
         }
         bumpFaultShown = false;
         if (b) {
           pressed = BUMP_SIDES.filter(k => b[k]);
+          safety.bumpers = pressed; safety.bumpers_ok = true;
           const fresh = pressed.filter(k => !bumpPrev[k]);
           bumpPrev = Object.fromEntries(pressed.map(k => [k, true]));
           if (fresh.length) {
             const where = fresh.join(' and ');
-            sim.jamStop(`Bumped into something (${where} side). Stopped.`);
+            sim.jamStop(`Bumped into something (${where} side). Stopped.`, 'bump');
             if (bb) bb.trigger('bump: ' + where);
             out = 'stop:bump'; io.stopAll(); slew.reset(); return;
           }
@@ -406,10 +413,11 @@ function createRuntime({
       const moving = Math.hypot(s.T.vx, s.T.vy) > 0.01 || Math.abs(s.T.w) > 0.01;
       // Bay watch (real sensors only): who or what is in the open bay on the side you sit at.
       const bayV = hwMode && bayWatch && bayRays ? bayWatch.step(bayRays, nowMs()) : null;
+      safety.bay = bayV ? bayV.state : null; safety.backing_out = false;
       if (bayV && bayV.state !== 'chair') backOutS = 0;
       if (bayV && bayV.state === 'clear') bayAlertShown = false;
       if (bayV && bayV.state === 'person' && (moving || s.active)) {
-        if (!bayAlertShown) { bayAlertShown = true; sim.jamStop("Someone is at the desk, so it won't drive. Summon it again once they've moved away."); if (bb) bb.trigger('someone at the desk'); }
+        if (!bayAlertShown) { bayAlertShown = true; sim.jamStop("Someone is at the desk, so it won't drive. Summon it again once they've moved away.", 'person'); if (bb) bb.trigger('someone at the desk'); }
         out = 'stop:someone at desk'; io.stopAll(); slew.reset(); return;
       }
       if (bayV && bayV.state === 'chair' && (moving || s.active)) {
@@ -419,7 +427,7 @@ function createRuntime({
           if (!bayAlertShown) {
             bayAlertShown = true;
             sim.jamStop(bayV.rearClear ? "Couldn't back away from the chair under the desk. Pull the chair out and summon again."
-              : 'A chair is under the desk and there is no room to back away from it. Pull the chair out and summon again.');
+              : 'A chair is under the desk and there is no room to back away from it. Pull the chair out and summon again.', 'chair');
             if (bb) bb.trigger('chair under the desk');
           }
           out = 'stop:chair in bay'; io.stopAll(); slew.reset(); return;
@@ -428,6 +436,7 @@ function createRuntime({
         const f = S.robotToField(BACK_OUT_MPS, 0, S.ioThetaToHeading(-s.T.th));
         const o = slew.step(f.vx, f.vy, 0, dt);
         io.writeWheels(o.vx, o.vy, o.omega, -s.T.th);
+        safety.backing_out = true;
         out = 'backing away from chair'; return;
       }
       if (moving || s.active) {

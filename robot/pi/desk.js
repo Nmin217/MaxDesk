@@ -10,7 +10,7 @@
  * Settings: defaults below, overridden by ~/.maxdesk/desk.json (or $MAXDESK_DATA_DIR/desk.json) if it exists, e.g.
  *   { "can": { "iface": "can0", "firmware": 25 },
  *     "modules": [ { "name": "FL", "driveId": 1, "turnId": 2, "angleOffsetDeg": -90 }, ... ],
- *     "pins": { "front": 17, "back": 27, "left": 22, "right": 23, "estop": 24, "cord": 25 },
+ *     "pins": { "front": 5, "back": 6, "left": 12, "right": 26, "estop": 27, "cord": 4 },
  *     "lidars": [ { "name": "low_fl", "port": "/dev/lidar_low_fl", "layer": "low", "x": -0.254, "y": 0.572, "yaw": 0 }, ... ],
  *     "lidarBaud": 460800, "port": 8787 }
  * angleOffsetDeg = which way the module's steering encoder reads when its wheel points at the desk's forward (the

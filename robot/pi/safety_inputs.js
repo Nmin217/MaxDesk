@@ -24,8 +24,9 @@ const path = require('path');
 const HELPER = path.join(__dirname, 'safety_inputs.py');
 const STALE_MS = 300;
 const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
-// BCM pin numbers. Wire each chain from its pin to a GND pin. CHANGE to match the wiring.
-const DESK_PINS = { front: 17, back: 27, left: 22, right: 23, estop: 24, cord: 25 };
+// BCM pin numbers. Wire each chain from its pin to a GND pin. Chosen to stay clear of the CAN FD HAT (Waveshare 2-CH:
+// SPI0 7-11, SPI1 16-21, interrupts 13/22/23/24/25), I2C (2, 3), the UART (14, 15) and the HAT EEPROM (0, 1).
+const DESK_PINS = { front: 5, back: 6, left: 12, right: 26, estop: 27, cord: 4 };
 const BUMPERS = ['front', 'back', 'left', 'right'];
 
 function createSafetyInputs({ pins = DESK_PINS, sim = false, noEstop = false, python = 'python3', spawnImpl = spawn,

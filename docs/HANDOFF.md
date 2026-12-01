@@ -84,8 +84,13 @@ avoids people and obstacles, and is controlled from a phone app.
   Still to do: udev names on the Pi, measured mountings; the browser simulator doesn't draw the upper pair yet.
 - **Real desk start-up (2026-12-01):** `robot/pi/desk.js` (bridge + runtime + spark_bus + lidar_bus + safety_inputs,
   settings in `~/.maxdesk/desk.json`, `--sim` smoke test), `robot/pi/safety_inputs.py/.js` (GPIO, normally-closed
-  chains, default BCM pins front 17 / back 27 / left 22 / right 23 / E-stop 24 / cord 25, fail closed on stale
+  chains, default BCM pins front 5 / back 6 / left 12 / right 26 / E-stop 27 / cord 4 (clear of the CAN HAT), fail closed on stale
   readings), `robot/pi/systemd/maxdesk.service` + `install.sh` (auto-start, can0 up). Bumper GPIO reader = done.
+- **App shows the desk's safety checks (2026-12-01):** the runtime pushes `safety` = { bumpers: [pressed sides] | null,
+  bumpers_ok, bay: clear|chair|person|null, backing_out, lidar_ms, upper_lidar_ms (-1 = fitted, never heard) }. The app
+  puts "Bumper pressed" / "Bumper switches not reading" / "Someone is at the desk" in the problem banner, shows
+  Bumpers / At the desk / LiDARs rows in Safety & dock, and an alert while backing away from a chair. Safety stops end
+  trips as their own outcome (bump, person, chair; unreadable bumpers = hardware), not "Wheel jammed".
 - **The real desk** (not converted to swerve yet): the top is **48 x 30 in** (1.22 x 0.76 m), the legs are 45 in apart, and
   the T-feet are **about 43 in apart, centre to centre** (hole to hole, give or take 1–2 in). That's the left-right
   wheel spacing if the modules mount on the feet. Still needed: foot length (front to back), where on the feet the modules

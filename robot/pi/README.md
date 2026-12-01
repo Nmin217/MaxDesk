@@ -237,8 +237,8 @@ test on it may misbehave for that reason alone; the MCP2518FD HAT or a CANable i
   `~/.maxdesk/desk.json` (CAN port and firmware, wheel zero directions, GPIO pins, LiDAR mountings).
 - **Safety switches** (`safety_inputs.py` / `.js`): bumper chains (front/back/left/right), E-stop sense and the
   charging-cord switch, each a **normally-closed chain from its GPIO pin to ground** (internal pull-up). Closed =
-  normal; open, pressed or a cut wire = tripped. Default BCM pins: front 17, back 27, left 22, right 23, E-stop 24,
-  cord 25. If the readings stop for 0.3 s: E-stop reads engaged, cord locked, bumpers unreadable, so the desk stops.
+  normal; open, pressed or a cut wire = tripped. Default BCM pins: front 5, back 6, left 12, right 26, E-stop 27,
+  cord 4 (clear of the CAN FD HAT's SPI and interrupt pins). If the readings stop for 0.3 s: E-stop reads engaged, cord locked, bumpers unreadable, so the desk stops.
   Running with no E-stop input needs `"noEstop": true` in desk.json on purpose (the hardware E-stop should cut motor
   power by itself anyway).
 - **Auto-start:** `sudo bash robot/pi/systemd/install.sh` installs `maxdesk.service`: brings can0 up at 1 Mbit/s,

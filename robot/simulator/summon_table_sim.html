@@ -712,7 +712,8 @@ function batteryNeedHome(x,y){return pxToHome(x,y)*BAT_PER_PX*BAT_DETOUR}
 function batteryNeedTrip(ux,uy){return 1.4*Math.hypot(ux-T.x,uy-T.y)*BAT_PER_PX*BAT_DETOUR+batteryNeedHome(ux,uy)}
 function batAlert(text){alertText=text;alertT=10}
 // Hardware reported a jammed module (robot/pi/motion_guard.js): end the trip, stop, tell the user. No auto-resume.
-function jamStop(text){if(active){active=false;path=[];endTrip('jam')}parkTh=null;T.vx=T.vy=T.w=0;manualDrive={...manualDrive,x:0,y:0,turn:0};setSt(text,'bad');batAlert(text)}
+// A safety stop from the real desk's own checks (jammed wheel, bump, someone at the desk...): ends the trip as `outcome`.
+function jamStop(text,outcome){if(active){active=false;path=[];endTrip(outcome||'jam')}parkTh=null;T.vx=T.vy=T.w=0;manualDrive={...manualDrive,x:0,y:0,turn:0};setSt(text,'bad');batAlert(text)}
 
 // Trip log: one record per summon / return / tour, ended with how it finished. Kept small; the app keeps the history.
 let trip=null,trips=[],tripSeq=0;
