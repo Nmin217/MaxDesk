@@ -18,7 +18,7 @@ Then from your computer: `ssh maxdesk@maxdesk.local`.
 
 ```
 sudo apt update && sudo apt full-upgrade -y
-sudo apt install -y git can-utils python3-gpiozero
+sudo apt install -y git can-utils python3-gpiozero python3-lgpio   # lgpio = gpiozero's backend on the Pi 5
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -   # Node 22
 sudo apt install -y nodejs
 git clone https://github.com/Nmin217/MaxDesk ~/MaxDesk
@@ -74,7 +74,13 @@ plugged into (`robot/pi/README.md`, "LiDARs"), then check them with `node tools/
 `~/.maxdesk/desk.json` overrides the defaults in `robot/pi/desk.js`. The important ones:
 - `"can": { "iface": "can0", "firmware": 25 }` (or 24 if the SPARKs get downgraded);
 - each module's `angleOffsetDeg` (which way its steering encoder reads with the wheel pointing at the desk's forward);
-- each LiDAR's measured `x`, `y`, `yaw`.
+- each LiDAR's measured `x`, `y`, `yaw`;
+- **only the LiDARs you actually have.** The defaults list all four; with just the two floor ones fitted, the desk
+  refuses to drive ("A LiDAR under the desk top is not sending data"), which is the safe answer but not what you
+  want. Then list just those two:
+  `"lidars": [ { "name": "low_fl", "port": "/dev/lidar_low_fl", "layer": "low", "x": -0.254, "y": 0.572, "yaw": 0 },
+  { "name": "low_br", "port": "/dev/lidar_low_br", "layer": "low", "x": 0.254, "y": -0.572, "yaw": 0 } ]`
+  (and remember the desk top is then unprotected from tables and counters).
 
 ## 7. First runs, then auto-start
 
