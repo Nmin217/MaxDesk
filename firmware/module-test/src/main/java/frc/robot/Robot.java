@@ -141,6 +141,23 @@ public class Robot extends TimedRobot {
     stopAll();
   }
 
+  private double lastConfigRetry = 0;
+
+  /** While disabled, keep retrying (and saving) the settings of any module that missed them, once a second. */
+  @Override
+  public void disabledPeriodic() {
+    double now = Timer.getFPGATimestamp();
+    if (now - lastConfigRetry < 1.0) return;
+    lastConfigRetry = now;
+    for (TestModule m : modules) {
+      if (!m.configOk() && m.retryConfigIfNeeded(false)) {
+        String msg = "Module " + m.name() + ": settings sent and saved on retry.";
+        System.out.println(msg);
+        DriverStation.reportWarning(msg, false);
+      }
+    }
+  }
+
   @Override
   public void teleopInit() {
     mode = selectedMode();
@@ -148,7 +165,7 @@ public class Robot extends TimedRobot {
     for (TestModule m : modules) {
       m.clearStall();
       if (!m.configOk()) {
-        boolean ok = m.retryConfigIfNeeded();
+        boolean ok = m.retryConfigIfNeeded(true);
         String msg = ok ? "Module " + m.name() + ": settings sent on retry, it will run now."
             : "Module " + m.name() + " still not answering on CAN: it stays STOPPED. Check the CAN wires and the"
               + " power leads of its two SPARKs, and their IDs (REV Hardware Client).";
@@ -369,8 +386,8 @@ public class Robot extends TimedRobot {
             directionPower = 0.2;   // didn't move at 10 % in 0.6 s: try 20 % until 1.2 s
           } else if ((t > 0.6 && Math.abs(movedNow) > 3) || t > 1.2) {
             double motorRot = module.turnMotorRotations() - startMotorRot;
-            log(String.format("direction check: +%.1f output moved %.1f deg (steering motor turned %.1f rotations)",
-                power, movedNow, motorRot));
+            log(String.format("direction check: +%.1f output moved %.1f deg (steering motor turned %s)",
+                power, movedNow, Double.isFinite(motorRot) ? String.format("%.1f rotations", motorRot) : "? - reading not available"));
             if (Math.abs(movedNow) <= 3) log("turn SPARK says:" + module.turnSparkReport());
             module.stop();
             if (power > 0.1 && Math.abs(movedNow) > 3) {
@@ -380,6 +397,10 @@ public class Robot extends TimedRobot {
               enter(Step.PAUSE);
             } else if (movedNow < -3) {
               fail("encoder counts backwards: absolute encoder must be inverted (see README)");
+            } else if (!Double.isFinite(motorRot)) {
+              fail("the steering angle did not change, and the steering motor's own rotation count is not"
+                  + " available to tell why: check the module turns freely by hand, the NEO 550's wires, and the"
+                  + " encoder cable");
             } else if (Math.abs(motorRot) > 1.0) {
               fail("the steering motor turned but the absolute encoder reading did not change: encoder cable or"
                   + " adapter unplugged at the encoder or on top of the turn SPARK, the encoder not turning with the"

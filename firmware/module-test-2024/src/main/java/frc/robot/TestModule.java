@@ -57,12 +57,13 @@ public class TestModule {
     turnEncoder = turn.getAbsoluteEncoder(SparkAbsoluteEncoder.Type.kDutyCycle);
     turnController = turn.getPIDController();
 
-    configOk = applyConfig();
+    configOk = applyConfig(true);
     driveEncoder.setPosition(0);
   }
 
   /** Sends every setting to both SPARKs. False if either didn't answer (CAN wiring, power, wrong ID). */
-  private boolean applyConfig() {
+  /** persist = also save to the SPARK's memory (only allowed while disabled on firmware 25). */
+  private boolean applyConfig(boolean persist) {
     boolean ok = true;
     double metersPerMotorRev = ModuleConstants.kWheelDiameterMeters * Math.PI
         / ModuleConstants.kDrivingMotorReduction;
@@ -103,8 +104,10 @@ public class TestModule {
     ok &= check(turnController.setPositionPIDWrappingMaxInput(radiansPerRev), "turn wrapping max");
 
     // Keep the settings through a power cycle. The zero offset set in Hardware Client is untouched.
-    ok &= check(drive.burnFlash(), "drive burn flash");
-    ok &= check(turn.burnFlash(), "turn burn flash");
+    if (persist) {
+      ok &= check(drive.burnFlash(), "drive burn flash");
+      ok &= check(turn.burnFlash(), "turn burn flash");
+    }
     return ok;
   }
 
@@ -131,8 +134,9 @@ public class TestModule {
    * enable. Until it succeeds, this module never drives or steers: half-configured steering doesn't work and would
    * make the module fight the others.
    */
-  public boolean retryConfigIfNeeded() {
-    if (!configOk) configOk = applyConfig();
+  public boolean retryConfigIfNeeded(boolean enabled) {
+    // Firmware 25 refuses to save settings while the robot is enabled, so then just apply them for this session.
+    if (!configOk) configOk = applyConfig(!enabled);
     return configOk;
   }
 
@@ -149,7 +153,8 @@ public class TestModule {
    * tell "motor didn't turn" from "motor turned but the absolute encoder didn't see it".
    */
   public double turnMotorRotations() {
-    return turn.getEncoder().getPosition();
+    double r = turn.getEncoder().getPosition();
+    return Double.isFinite(r) ? r : Double.NaN;   // NaN = no reading yet: callers say "not available"
   }
 
   /** What the turn SPARK itself reports that could stop its motor, for the self test's failure message. */

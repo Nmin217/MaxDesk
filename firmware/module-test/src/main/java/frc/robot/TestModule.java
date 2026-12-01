@@ -58,12 +58,13 @@ public class TestModule {
     driveEncoder = drive.getEncoder();
     turnEncoder = turn.getAbsoluteEncoder();
     turnController = turn.getClosedLoopController();
-    configOk = applyConfig();
+    configOk = applyConfig(true);
     driveEncoder.setPosition(0);
   }
 
   /** Sends every setting to both SPARKs. False if either didn't answer (CAN wiring, power, wrong ID). */
-  private boolean applyConfig() {
+  /** persist = also save to the SPARK's memory (only allowed while disabled on firmware 25). */
+  private boolean applyConfig(boolean persist) {
     boolean ok = true;
     SparkMaxConfig driveConfig = new SparkMaxConfig();
     double metersPerMotorRev = ModuleConstants.kWheelDiameterMeters * Math.PI
@@ -93,6 +94,8 @@ public class TestModule {
         .inverted(true)
         .positionConversionFactor(radiansPerRev) // radians
         .velocityConversionFactor(radiansPerRev / 60.0); // radians per second
+    // The self test reads the steering motor's own rotation count: make sure the SPARK always sends it.
+    turnConfig.signals.primaryEncoderPositionAlwaysOn(true).primaryEncoderPositionPeriodMs(20);
     turnConfig.closedLoop
         .feedbackSensor(FeedbackSensor.kAbsoluteEncoder)
         .pid(1, 0, 0)
@@ -104,9 +107,9 @@ public class TestModule {
 
     // The zero offset set with REV Hardware Client (Set Zero Offset) survives this reset.
     ok &= check(drive.configure(driveConfig, ResetMode.kResetSafeParameters,
-        PersistMode.kPersistParameters), "drive");
+        persist ? PersistMode.kPersistParameters : PersistMode.kNoPersistParameters), "drive");
     ok &= check(turn.configure(turnConfig, ResetMode.kResetSafeParameters,
-        PersistMode.kPersistParameters), "turn");
+        persist ? PersistMode.kPersistParameters : PersistMode.kNoPersistParameters), "turn");
 
     return ok;
   }
@@ -134,8 +137,9 @@ public class TestModule {
    * enable. Until it succeeds, this module never drives or steers: half-configured steering doesn't work and would
    * make the module fight the others.
    */
-  public boolean retryConfigIfNeeded() {
-    if (!configOk) configOk = applyConfig();
+  public boolean retryConfigIfNeeded(boolean enabled) {
+    // Firmware 25 refuses to save settings while the robot is enabled, so then just apply them for this session.
+    if (!configOk) configOk = applyConfig(!enabled);
     return configOk;
   }
 
@@ -152,7 +156,8 @@ public class TestModule {
    * tell "motor didn't turn" from "motor turned but the absolute encoder didn't see it".
    */
   public double turnMotorRotations() {
-    return turn.getEncoder().getPosition();
+    double r = turn.getEncoder().getPosition();
+    return Double.isFinite(r) ? r : Double.NaN;   // NaN = no reading yet: callers say "not available"
   }
 
   /** What the turn SPARK itself reports that could stop its motor, for the self test's failure message. */
