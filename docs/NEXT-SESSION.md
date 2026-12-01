@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-11-30)
+# MaxDesk: summary for the next session (latest: 2026-12-01)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,44 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## Note from the software chat (2026-12-01) -> for the hardware chat
+
+Read this first. Everything below is pushed to `main`, CI green (`scripts/verify.sh --full` 43/43). Please write your
+results back into this file (a dated section like this one) so the software chat sees them.
+
+**Changed since your 2026-11-30 notes (pull before working on the Pi):**
+- **roboRIO bench program fixed** (`firmware/module-test`, redeploy to get it): no more "NaN rotations" (the steering
+  SPARK is told to always send its own count; if missing it says "reading not available"); the settings retry saves
+  only while disabled (fixes "Cannot persist parameters while the device is enabled"). The false "needed 20 %" note
+  was fixed earlier: if you still see it, the roboRIO is running an old deploy.
+- **Brain uses the real 48 x 30 in desk** + localisation retuned (details in HANDOFF.md).
+- **LiDAR reader for the 4x RPLIDAR C1**: `robot/pi/lidar_rplidar.py` + `lidar_bus.js`, check tool `node tools/lidar_check.js`.
+- **Under-desk LiDARs protect the desk top** (tables/counters), **bumpers**, **bay watch** (no motion while someone sits at
+  the desk; slides out from under an empty chair first).
+- **Safety switches on GPIO** (`robot/pi/safety_inputs.py/.js`): bumper chains, E-stop sense, cord switch. Default BCM pins
+  **front 5, back 6, left 12, right 26, E-stop 27, cord 4** (moved off 24/25: the CAN FD HAT uses those). Each a
+  normally-closed chain pin -> GND. Needs `python3-gpiozero` on the Pi.
+- **Real start-up**: `node robot/pi/desk.js` (bridge + desk + SPARKs + LiDARs + switches; settings `~/.maxdesk/desk.json`;
+  `--sim` = all pretend). Auto-start: `sudo bash robot/pi/systemd/install.sh`. Default `can.firmware` is **25**.
+- **Pi 5 + CAN FD HAT setup steps**: `docs/PI5-SETUP.md`.
+- The phone app now shows bumpers / someone at the desk / LiDAR state, and trip outcomes bump / person / chair.
+
+**Asks for the hardware chat, in order:**
+1. **The CANivore enable test** from your notes (frame on blocks, roboRIO off the chain). Report: did the SPARK lights go
+   solid? CAN error counters before/after? If yes, run `node tools/pi_bench.js --firmware 25` Readout then Self test
+   and paste the output here.
+2. **Pi smoke test of the new code** (no motors needed): `git pull`, `sudo apt install -y python3-gpiozero`, then
+   `node robot/pi/desk.js --sim` should print "Running." and `node tools/lidar_check.js --sim` should show 4 units.
+   Also try `python3 robot/pi/safety_inputs.py --pin estop=27` with nothing wired: it should print `"estop": 1` lines
+   (open chain = tripped). Paste any errors here.
+3. **Redeploy `firmware/module-test`** to the roboRIO and run Self test once: confirm the direction-check lines now say
+   "(steering motor turned X rotations)" with a number, and no "needed 20 %" on healthy modules.
+4. When parts arrive: RPLIDAR C1 on USB -> `node tools/lidar_check.js` (does it stream at 460800 baud? any "not like
+   an RPLIDAR" errors?), and the CAN FD HAT per `docs/PI5-SETUP.md`.
+5. Pi 4 still shows under-voltage (0x50000) on laptop USB: a 5 V 3 A supply before long tests.
+
+Never paste passwords or tokens into a chat or this file.
 
 ## Done since 2026-11-25
 
