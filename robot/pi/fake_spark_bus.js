@@ -21,21 +21,24 @@ const TURN_GAIN = 25;                // 1/s: how quickly steering closes the rem
 
 const wrapPi = a => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
 
-function createFakeSparkBus({ ids = [], busVolts = 12.6 } = {}) {
+function createFakeSparkBus({ ids = [], busVolts = 12.6, logLimit = Infinity } = {}) {
   let t = 0, enabledUntil = -1, volts = busVolts;
   const dev = new Map();
   const mk = id => ({ id, cfg: null, kind: null, rpm: 0, rot: 0, angle: 0, target: null, current: 0, temp: 30,
     lastHeard: 0, faults: { unplugged: false, encoderUnplugged: false, jammed: false, backwards: false } });
   for (const id of ids) dev.set(id, mk(id));
   const get = id => { if (!dev.has(id)) dev.set(id, mk(id)); return dev.get(id); };
-  const log = [];   // every frame "sent", for tests that check IDs and units
+  // Every frame "sent", for tests that check IDs and units. Long runs (tools/pi_dry_run.js) pass logLimit so it
+  // keeps only the newest entries instead of growing ~2.5 MB a minute.
+  const log = [];
+  const record = e => { log.push(e); if (log.length > logLimit) log.splice(0, log.length - Math.floor(logLimit / 2)); };
 
   return {
     // ---- the SPARK bus interface (what pi_io.js uses) ----
-    configure(id, cfg) { const d = get(id); if (d.faults.unplugged) return false; d.cfg = { ...cfg }; d.kind = cfg.kind; log.push({ t, id, op: 'configure', cfg: { ...cfg } }); return true; },
-    setVelocity(id, rpm) { const d = get(id); log.push({ t, id, op: 'velocity', value: rpm }); if (!d.faults.unplugged && d.cfg) d.target = Math.max(-DRIVE_MAX_RPM, Math.min(DRIVE_MAX_RPM, +rpm || 0)); },
-    setPosition(id, rotations) { const d = get(id); log.push({ t, id, op: 'position', value: rotations }); if (!d.faults.unplugged && d.cfg) { d.target = +rotations || 0; d.duty = null; } },
-    setDuty(id, duty) { const d = get(id); log.push({ t, id, op: 'duty', value: duty }); if (!d.faults.unplugged && d.cfg) { d.duty = Math.max(-1, Math.min(1, +duty || 0)); d.target = null; } },   // open loop (bench direction check)
+    configure(id, cfg) { const d = get(id); if (d.faults.unplugged) return false; d.cfg = { ...cfg }; d.kind = cfg.kind; record({ t, id, op: 'configure', cfg: { ...cfg } }); return true; },
+    setVelocity(id, rpm) { const d = get(id); record({ t, id, op: 'velocity', value: rpm }); if (!d.faults.unplugged && d.cfg) d.target = Math.max(-DRIVE_MAX_RPM, Math.min(DRIVE_MAX_RPM, +rpm || 0)); },
+    setPosition(id, rotations) { const d = get(id); record({ t, id, op: 'position', value: rotations }); if (!d.faults.unplugged && d.cfg) { d.target = +rotations || 0; d.duty = null; } },
+    setDuty(id, duty) { const d = get(id); record({ t, id, op: 'duty', value: duty }); if (!d.faults.unplugged && d.cfg) { d.duty = Math.max(-1, Math.min(1, +duty || 0)); d.target = null; } },   // open loop (bench direction check)
     resetFaults() {},
     heartbeat(enabled) { if (enabled) enabledUntil = t + HEARTBEAT_TIMEOUT_S; else enabledUntil = -1; },
     status(id) {

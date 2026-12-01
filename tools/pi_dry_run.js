@@ -39,7 +39,7 @@ function waitForBridge(tries = 100) {
   bridge.on('exit', code => { console.log('Bridge stopped (' + code + ').'); process.exit(1); });
   await waitForBridge();
 
-  const bus = createFakeSparkBus();
+  const bus = createFakeSparkBus({ logLimit: 2000 });   // keep memory flat on long runs
   const world = createFakeWorld({ bus, modules: DEFAULT_MODULES });
   const io = createPiIO({ bus, lidar: world.lidar, inputs: { estopEngaged: () => false, readCord: () => ({ plugged: false, interlock_on: true }) } });
   // The runtime reads the bridge's pairing key from the same folder; we drive its loop ourselves to time each step.
