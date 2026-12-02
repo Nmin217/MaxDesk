@@ -7,6 +7,18 @@ and the full history is in `docs/HANDOFF.md`.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
 
+## Frame and LiDAR changes (2026-12-02, later) -> for the hardware chat
+
+- Build order: the back rail and side rails bolt onto the four swerve modules first (the modules are the corners),
+  then the leg rails, tie plates, cross brace, gussets.
+- **Cross brace is now level** between the leg rails: 42 in long (was 46 on top), a Thrifty 2 x 1 tube plug in each
+  end, 2 x #10-32 x 1-1/2 in into each plug. Both on the Refinery sheet. The 8 gussets: leg rails to back rail and
+  cross brace to leg rails, top and bottom.
+- **Low LiDARs lower and closer:** short posts right beside the FL and BR modules, scan just above the NEO motor top
+  (~9 in). Not lower: the motor would block a slice (no self-mask in software yet) and bay watch needs the chair's
+  column, not its star base. Default positions in lidar_bus.js not changed (~3 cm off); measure into desk.json.
+- 3D build animation: https://claude.ai/artifact/3VZa6rN27kqfwtLT4K1jvQ
+
 ## Assembly guide (2026-12-02) -> for the hardware chat
 
 New: `docs/ASSEMBLY-GUIDE.md`, the build in order (tools, Pi on the bench, CAN, frame, power, LiDARs, bumpers and

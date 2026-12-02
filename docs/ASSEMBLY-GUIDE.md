@@ -74,7 +74,7 @@ parallel). 120 Ω = one terminator off; 0 = a short; nothing = a break. Then pow
 
 ## 3. The frame
 
-**Parts:** 7 tubes, gussets, tie plates, #10-32 × 2-1/2 in bolts, nylock nuts, desk leg bolts, belly pan sheet,
+**Parts:** 7 tubes, gussets, tie plates, 2 tube plugs + 4 × 1-1/2 in bolts, #10-32 × 2-1/2 in bolts, nylock nuts, desk leg bolts, belly pan sheet,
 rivets (or bolts), grommets.
 
 ### Cut list (from 6 of the 7 tubes; the 7th is a spare)
@@ -83,7 +83,7 @@ rivets (or bolts), grommets.
 | Back rail | 44 in | 1 |
 | Side rails | 26 in | 2 |
 | Leg rails | 29 in | 2 |
-| Cross brace | 46 in | 1 |
+| Cross brace (between the leg rails, tube plugs in the ends) | 42 in | 1 |
 
 Measure from a factory end so the pre-drilled holes line up the same on every piece. Cut, then file the burrs off.
 
@@ -107,8 +107,10 @@ puts the modules where you want them (the plan assumes each module fills a 2 in 
    to the front edge.
 3. **Tie plates.** Join each side rail to its leg rail with **4 tie plates** (2 top, 2 bottom) spread along the length.
    With no front rail, this beam is what holds the front module steady.
-4. **Middle support (cross brace).** The 46 in cross brace across the frame at the front edge of the belly pan.
-5. **Gussets** where each leg rail meets the back rail and where the cross brace crosses the rails: one on top, one
+4. **Middle support (cross brace).** The 42 in cross brace fits **between** the leg rails, level with them (not on top).
+   Push a **2 x 1 in tube plug** into each end, then bolt through the leg rail into the plug (2 × #10-32 × 1-1/2 in per
+   end). It sits at the front edge of the belly pan.
+5. **Gussets** where each leg rail meets the back rail and where the cross brace meets the leg rails: one on top, one
    underneath, a #10-32 × 2-1/2 in bolt through each hole, **nylock nut** on the other side.
 6. **Tightening:** snug the nylocks until the tube just starts to resist, then a quarter turn. Don't crank: the tube
    wall is thin and squashes. (That's what crush sleeves prevent; see the review for skipping them.)
@@ -152,8 +154,12 @@ Then battery on: every SPARK LED lights, the Pi boots.
 
 **Parts:** RPLIDAR C1 × 4 (or 2 to start), printed posts and brackets, USB hub, 2 × 6 ft USB cables.
 
-1. **Low pair:** the stiff printed posts, ~10 in tall, front-left (on the side/leg-rail beam, just behind the module)
-   and back-right, above the NEO motors. Bolt to the tube; the LiDAR screws on top, cable down the post.
+1. **Low pair:** short, stiff printed posts right beside the front-left module (on the side/leg-rail beam, just
+   behind it) and the back-right module. **Height:** measure the top of the NEO motor on a module, and set the post so
+   the LiDAR's scan (the middle of its spinning window) sits just above it, about 9 in off the floor. Lower than the
+   motor top, the motor blocks a slice of the view and reads as an obstacle a few cm away; much lower (under ~8 in),
+   the chair check sees the chair's star base instead of its single column and thinks someone is sitting there.
+   Bolt the post to the tube; the LiDAR screws on top, cable down the post.
 2. **Upper pair** (when you buy them): the printed brackets screwed under the desk top at front-right and back-left;
    the LiDAR hangs upside down, its window clear of the edge. 6 ft USB cables down to the hub, with slack for the
    desk-top movement.
