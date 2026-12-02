@@ -87,17 +87,10 @@ rivets (or bolts), grommets.
 
 Measure from a factory end so the pre-drilled holes line up the same on every piece. Cut, then file the burrs off.
 
-### Layout (seen from above, front at the bottom)
-```
-   +================ back rail 44 ================+
-   |  |                                        |  |
- side|  leg rail 29                  leg rail 29 | side
- rail|  |=========== cross brace ============|  | rail
-  26 |  |   (belly pan sits behind this,     |  |  26
-   |  |    under the rails, ~46 x 11 in)     |  |
-   |  |                                        |  |
-   [FL]  ← open front: the chair rolls in →   [FR]
-```
+### Layout
+See it built in 3D, step by step in slow motion: https://claude.ai/artifact/3VZa6rN27kqfwtLT4K1jvQ
+(Play, pick a speed, or tap a step; drag to turn the model. The part being added is orange.)
+
 - Leg rails run front to back, about 1 in inside each side rail, **43 in apart centre to centre** (your desk legs).
 - **No front rail.** Each side rail is tied to its leg rail with tie plates, so the pair works as one stiff beam that
   carries the front module.
