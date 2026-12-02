@@ -96,18 +96,24 @@ See it built in 3D, step by step in slow motion: https://claude.ai/artifact/3VZa
   carries the front module.
 
 ### Assembly
-1. Lay the back rail and the two side rails on a flat floor in a U, swerve module corners at the ends. Square the
-   corners (measure both diagonals: they must match).
-2. **Gussets** at each corner where rails meet: one on top, one underneath, a #10-32 × 2-1/2 in bolt through each
-   hole, **nylock nut** on the other side.
-3. Place the leg rails inside the side rails. Join each side rail to its leg rail with **4 tie plates** (2 top,
-   2 bottom), spread along the length.
-4. **Cross brace** across the leg rails at the front edge of the belly pan, gussets at both ends.
-5. **Tightening:** snug the nylocks until the tube just starts to resist, then a quarter turn. Don't crank: the tube
+The swerve modules are the four corners: the rails bolt onto them, the same way the tube attaches on your bench
+frame. Before cutting, measure on the bench frame where a rail stops against a module, and check that 44 in / 26 in
+puts the modules where you want them (the plan assumes each module fills a 2 in corner allowance of the 48 x 30 frame).
+
+1. **Rails onto the modules.** Bolt the 44 in back rail between the two back modules and a 26 in side rail from each
+   back module to its front module. That gives a U with a module at each corner and the front open. Square it
+   (measure both diagonals: they must match).
+2. **Leg rails (the desk bars).** The two 29 in leg rails, 43 in apart, just inside the side rails, from the back rail
+   to the front edge.
+3. **Tie plates.** Join each side rail to its leg rail with **4 tie plates** (2 top, 2 bottom) spread along the length.
+   With no front rail, this beam is what holds the front module steady.
+4. **Middle support (cross brace).** The 46 in cross brace across the frame at the front edge of the belly pan.
+5. **Gussets** where each leg rail meets the back rail and where the cross brace crosses the rails: one on top, one
+   underneath, a #10-32 × 2-1/2 in bolt through each hole, **nylock nut** on the other side.
+6. **Tightening:** snug the nylocks until the tube just starts to resist, then a quarter turn. Don't crank: the tube
    wall is thin and squashes. (That's what crush sleeves prevent; see the review for skipping them.)
-6. **Desk legs:** stand the desk top's legs on the leg rails, mark through the leg feet, drill 3/16 in (or the size of
+7. **Desk legs:** stand the desk top's legs on the leg rails, mark through the leg feet, drill 3/16 in (or the size of
    your leg bolt), bolt through. **Check your leg bolts' thread first** (take one out of the old T-foot).
-7. **Swerve modules:** bolt each module into its corner the same way they were on the bench frame.
 8. **Belly pan:** cut the sheet to about 46 × 11 in, lay it under the back rail and leg rails behind the cross brace,
    drill through pan and tube, and fix with rivets or with long bolts + nylocks. Drill wire holes with the step bit
    where wires come up, deburr, and press a **rubber grommet** into each.
