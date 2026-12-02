@@ -11,7 +11,12 @@ Raspberry Pi Imager → Raspberry Pi OS (64-bit, Lite is fine) → **Edit settin
 - your Wi-Fi, and the Wi-Fi country;
 - Services: **enable SSH**.
 
-Boot the Pi 5 with its active cooler fitted and the **5 V 5 A** supply (or the desk's 12 → 5 V 5 A converter).
+Boot the Pi 5 with its active cooler fitted and a **5 V 5 A** USB-C supply. On the desk that is the Pi power module
+(12 V → 5 V 5 A with USB-PD, e.g. Geekworm): PDH low-current channel (10 A mini fuse) → 18 AWG → screw-terminal
+5.5 × 2.1 mm DC plug → module → **5 A (100 W+) USB-C cable** → Pi. No soldering. Check the plug's centre reads +12 V
+before connecting. A 3 A cable or a non-PD converter makes the Pi warn about its supply and limit its USB ports;
+`vcgencmd pmic_read_adc EXT5V_V` should read about 5.1 V. The module needs 9 V in: if the Pi reboots during hard
+acceleration (battery sag), switch to a buck-boost module.
 Then from your computer: `ssh maxdesk@maxdesk.local`.
 
 ## 2. Software
@@ -66,7 +71,9 @@ Grounds: header pins 30, 34, 39 (any GND pin). Different wiring? Put your pins i
 
 ## 5. LiDARs
 
-Four RPLIDAR C1 through a **powered USB hub** (its own 12 → 5 V supply). Give each a fixed name by the USB port it's
+Four RPLIDAR C1 through a **powered USB hub that runs on 12 V directly** (Waveshare 4-ch USB 3.2 hub, 7–36 V
+screw terminal): PDH low-current channel (10 A mini fuse) → 18 AWG → hub; hub → a Pi USB 3 port; LiDARs plug in
+with USB-A to USB-C cables. No separate 5 V converter. Give each a fixed name by the USB port it's
 plugged into (`robot/pi/README.md`, "LiDARs"), then check them with `node tools/lidar_check.js`.
 
 ## 6. Settings for this desk

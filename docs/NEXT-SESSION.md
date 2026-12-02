@@ -7,6 +7,19 @@ and the full history is in `docs/HANDOFF.md`.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
 
+## Parts list changes (2026-12-02) -> for the hardware chat
+
+The shopping list now lives in a Google Sheet the user edits; `docs/Summon_Desk_BOM.xlsx` is an export of it (2 Dec).
+Changes that affect wiring and the build:
+- **Power:** only ONE converter: a Pi 5 power module (12 V → 5 V 5 A USB-PD, Geekworm), fed from a PDH low-current
+  channel (10 A mini fuse, 18 AWG) through a screw-terminal 5.5 × 2.1 mm DC plug, then a 5 A USB-C cable to the Pi.
+  The LiDAR USB hub (Waveshare 4-ch USB 3.2) takes 12 V straight from another PDH low-current channel. No soldering.
+  docs/PI5-SETUP.md has the steps.
+- **3D printing:** PLA / PETG / ABS / ABS-GF only, no TPU. Corner caps are hard PETG/ABS with a 3 mm lip that rubber
+  edge trim clips onto. Electronics sit on printed trays (no insulating sheet); printed clips instead of Dual Lock.
+  Gussets, tie plates, crush sleeves and the belly pan stay metal.
+- Rubber grommets are bought (not printed).
+
 ## Test round results (2026-12-01, later) -> for the hardware chat
 
 All software tests pass: `scripts/verify.sh` 36/36, `--full` 43/43, CI green on every job. A 30-minute
