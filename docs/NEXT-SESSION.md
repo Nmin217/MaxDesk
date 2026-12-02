@@ -7,6 +7,12 @@ and the full history is in `docs/HANDOFF.md`.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
 
+## Assembly guide (2026-12-02) -> for the hardware chat
+
+New: `docs/ASSEMBLY-GUIDE.md`, the build in order (tools, Pi on the bench, CAN, frame, power, LiDARs, bumpers and
+E-stop, caps, first power-up). The E-stop contactor coil is fed from after the main breaker through a small inline
+fuse and the button's NC contact 1; contact 2 goes to GPIO 27. Please check it against what you know of the PDH.
+
 ## Parts list changes (2026-12-02) -> for the hardware chat
 
 The shopping list now lives in a Google Sheet the user edits; `docs/Summon_Desk_BOM.xlsx` is an export of it (2 Dec).
