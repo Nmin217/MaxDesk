@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-12-01)
+# MaxDesk: summary for the next session (latest: 2026-12-02)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,43 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## Test plan: Pi 4 now, Pi 5 later (2026-12-02) -> for whichever chat runs the tests
+
+The owner has only a **Raspberry Pi 4** for now (Pi 5 bought soon). The Pi 4 runs the same software, just slower,
+and the CAN HAT, LiDARs and safety pins work on it too (same header pins). Walk the owner through these one at a
+time, in plain words, and write the results back here (newest first).
+
+**Now, on the Pi 4 (results carry over to the Pi 5):**
+1. **Setup practice:** `docs/PI5-SETUP.md` steps 1-2 on the Pi 4 (flash, SSH, Node 22, clone). First check
+   `uname -m` says `aarch64` (Node 22 needs 64-bit Raspberry Pi OS). Username lowercase (capitals broke SSH before).
+2. **Speed test:** `node tools/pi_dry_run.js --seconds 600`. Record the step time (avg / worst; budget 16.7 ms),
+   lateness, CPU % and memory from the 10 s reports, plus `vcgencmd measure_temp` near the end. The laptop
+   averaged 0.8 ms. Memory must stay flat. If the Pi 4 has lots of headroom, note it: the Pi 4 might run the
+   finished desk (not decided: the dry run uses pretend LiDARs; four real ones add load).
+3. **Phone app:** while the dry run runs, open the address it prints on the phone (same Wi-Fi), pair, summon the
+   pretend desk. Record whether pairing and the summon worked.
+4. **Safety pins (needs one jumper wire):** `sudo apt install -y python3-gpiozero python3-lgpio`, then
+   `python3 robot/pi/safety_inputs.py --pin front=5`. Header pin 29 wired to GND pin 30 -> `"front":0`; wire
+   pulled -> `1`. Repeat for 6 (pin 31), 12 (32), 26 (37), 27 (13), 4 (7). Table in `docs/PI5-SETUP.md` step 4.
+
+**If the parts arrive before the Pi 5 (all work on the Pi 4):**
+5. **CAN HAT loopback, no motors:** `docs/PI5-SETUP.md` step 3 config, then
+   `sudo ip link set can0 up type can bitrate 1000000 loopback on`; `candump can0` in one window, `cangen can0` in
+   another: frames scroll = HAT + driver OK. (Take it down and back up without `loopback on` for real use.)
+6. **One LiDAR straight into a Pi USB port:** `node tools/lidar_check.js` (C1, 460800 baud). Points per scan, no
+   "resync" errors.
+7. **Real SPARKs (most important; nothing has been checked on real SPARKs yet):** bench frame ON BLOCKS, Pi + CAN
+   HAT (or the CANivore, untested here: `candump` first), roboRIO unplugged from the chain, 120 ohm at each end
+   (~60 ohm between CAN H and L with power off). `node tools/pi_bench.js --firmware 25`: Readout (angles ~0 with
+   wheels forward, changing when turned by hand), then Self test, then Joystick (hold RB). Stop at the first odd
+   reading and report it (`robot/pi/README.md`, "Not verified on hardware yet").
+
+**Only on the Pi 5, when it arrives:**
+8. **Power:** through the Pi power module + 5 A USB-C cable: `vcgencmd pmic_read_adc EXT5V_V` ~5.1 V and
+   `vcgencmd get_throttled` = `throttled=0x0` after a few minutes of the dry run.
+9. **Quick re-runs:** safety pins (the Pi 5 reads pins through a different chip; gpiozero/lgpio handles it), a
+   1-minute dry run, and any of 5-7 not yet done.
 
 ## Frame and LiDAR changes (2026-12-02, later) -> for the hardware chat
 
