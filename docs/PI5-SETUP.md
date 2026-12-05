@@ -90,6 +90,18 @@ plugged into (`robot/pi/README.md`, "LiDARs"), then check them with `node tools/
   `"lidars": [ { "name": "low_fl", "port": "/dev/lidar_low_fl", "layer": "low", "x": -0.254, "y": 0.572, "yaw": 0 },
   { "name": "low_br", "port": "/dev/lidar_low_br", "layer": "low", "x": 0.254, "y": -0.572, "yaw": 0 } ]`
   (and remember the desk top is then unprotected from tables and counters).
+- **each LiDAR's `ignore` sectors: where it sees the desk itself.** The low LiDARs sit right beside the modules, so
+  they see the desk's legs, posts and the nearby NEO motors a few cm away. Left in, those look like obstacles touching
+  the desk and it refuses to move. To find them: clear everything at least 1 m away from the desk (chair, bags, you),
+  then run `node tools/lidar_check.js --find-ignore`. After 10 s it prints, per unit, the angles where something is
+  closer than 0.4 m and a line such as `"ignore": [[118,133,0.35]]`. Add that line to the unit's entry in `"lidars"`:
+  `{ "name": "low_fl", "port": "/dev/lidar_low_fl", "layer": "low", "x": -0.254, "y": 0.572, "yaw": 0, "ignore": [[118,133,0.35]] }`.
+  Each sector is `[from, to, range]`: the unit's own angles (degrees, clockwise as it reports them; `[350, 15]`
+  crosses 0), and only points closer than `range` metres are dropped, so a person seen through a gap further out
+  still counts. Then run `node tools/lidar_check.js` again: `ign` shows how many points each unit drops, and nothing
+  should show as near with the area clear. A unit can't ignore half its turn or more (the desk refuses to start).
+  The filter only uses these angles, never "inside the desk outline": bay watch needs the points inside the open bay
+  to see a person or chair.
 
 ## 7. First runs, then auto-start
 

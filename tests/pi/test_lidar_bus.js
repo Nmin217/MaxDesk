@@ -2,7 +2,7 @@
 // robot/pi/lidar_bus.js: LiDAR points into the desk frame (mounting, upside-down units), layers, ages, and the real
 // helper in pretend mode.   node tests/pi/test_lidar_bus.js
 const assert = require('node:assert/strict');
-const { createLidarBus, toDeskRays, DESK_LIDARS } = require('../../robot/pi/lidar_bus');
+const { createLidarBus, toDeskRays, parseIgnore, findIgnoreSectors, DESK_LIDARS } = require('../../robot/pi/lidar_bus');
 
 let passed = 0, failed = 0;
 async function test(name, fn) { try { await fn(); passed++; console.log('PASS ' + name); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + (e.stack || e.message)); } }
@@ -59,6 +59,85 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     assert.equal(seen.length, 1);
     bus._line(JSON.stringify({ unit: 'low_br', pts: [[0, 1]] }));
     assert.equal(bus.units().find(u => u.name === 'low_br').error, null);
+  });
+
+  // Ignore sectors: the desk's own legs, posts and motors seen by a unit, in the unit's own (clockwise) degrees.
+  await test("ignore: points inside a sector are dropped, the rest kept, in the unit's own clockwise angles", () => {
+    const u = { name: 'low_fl', x: 0, y: 0, yaw: 0, ignore: [[100, 160]] };
+    const rays = toDeskRays(u, [[99, 0.3], [100, 0.3], [130, 0.3], [160, 0.3], [161, 0.3], [0, 2]]);
+    assert.equal(rays.length, 3, 'kept 99, 161 and 0 deg');
+    // 130 deg (inside) is gone, and the kept 99-degree point is still turned the right way (clockwise = to the right)
+    assert.ok(rays.some(r => Math.abs(r[2] - 0.3 * Math.cos(-99 * Math.PI / 180)) < 1e-9 && r[3] < 0));
+  });
+
+  await test('ignore: a sector across 0 deg ([350, 15]) covers 355 and 5 but not 340 or 20', () => {
+    const u = { name: 'a', x: 0, y: 0, ignore: [[350, 15]] };
+    assert.equal(toDeskRays(u, [[355, 0.2], [5, 0.2], [0, 0.2], [340, 0.2], [20, 0.2]]).length, 2);
+  });
+
+  await test('ignore: a range drops only the near points (the leg), not something further out through the gap', () => {
+    const u = { name: 'a', x: 0, y: 0, ignore: [[100, 160, 0.45]] };
+    const rays = toDeskRays(u, [[130, 0.3], [130, 1.8]]);
+    assert.equal(rays.length, 1);
+    near(Math.hypot(rays[0][2], rays[0][3]), 1.8, 1e-9);
+  });
+
+  await test('ignore: units without it pass every point, as before', () => {
+    assert.equal(toDeskRays({ name: 'a', x: 0, y: 0 }, [[0, 1], [130, 0.2], [359, 0.1]]).length, 3);
+  });
+
+  await test("ignore: a broken setting is refused with the unit's name; so is ignoring half the turn or more", () => {
+    for (const bad of ['x', [[100]], [[100, 'a']], [[1, 2, 3, 4]], [[10, 10]], [[100, 160, 0]], [[0, 90], [90, 180]], [[10, 5]]]) {
+      assert.throws(() => parseIgnore('low_br', bad), /LiDAR low_br: "ignore"/, JSON.stringify(bad));
+    }
+    assert.deepEqual(parseIgnore('a', undefined), []);
+    assert.equal(parseIgnore('a', [[-20, 10]])[0].from, 340, 'negative angles wrap');
+    assert.throws(() => createLidarBus({ spawnImpl: null, units: [{ name: 'low_fl', layer: 'low', x: 0, y: 0, ignore: [[0, 200]] }] }), /200 degrees/);
+  });
+
+  await test("ignore through the bus: read() leaves out the desk's own parts; units() counts what was dropped", () => {
+    const units = [{ name: 'low_fl', layer: 'low', x: -0.25, y: 0.57, yaw: 0, ignore: [[100, 160, 0.45]] },
+      { name: 'low_br', layer: 'low', x: 0.25, y: -0.57, yaw: 0 }];
+    const bus = createLidarBus({ spawnImpl: null, units });
+    bus._line(JSON.stringify({ unit: 'low_fl', pts: [[0, 2], [120, 0.3], [140, 0.25], [140, 2]] }));
+    bus._line(JSON.stringify({ unit: 'low_br', pts: [[120, 0.3]] }));
+    assert.equal(bus.read().rays.length, 3, 'low_fl: 2 kept, low_br: its own 120-degree point kept');
+    const fl = bus.units().find(u => u.name === 'low_fl');
+    assert.equal(fl.ignored, 2);
+    assert.equal(bus.units().find(u => u.name === 'low_br').ignored, 0);
+    assert.equal(bus.rawScan('low_fl').length, 4, 'the raw scan keeps everything (for lidar_check --find-ignore)');
+    assert.equal(bus.unitRays('low_fl').length, 2);
+  });
+
+  await test('bay watch still gets points inside the open bay: only the sectors are filtered, not the desk outline', () => {
+    // low_fl at its corner of the desk: a chair column 0.35 m away at 45 deg clockwise (towards the middle of the
+    // desk) is kept, while the leg at 60-70 deg is dropped.
+    const units = [{ name: 'low_fl', layer: 'low', x: -0.25, y: 0.57, yaw: 0, ignore: [[60, 70, 0.2]] }];
+    const bus = createLidarBus({ spawnImpl: null, units });
+    bus._line(JSON.stringify({ unit: 'low_fl', pts: [[65, 0.12], [45, 0.35]] }));
+    const [r] = bus.read().rays;
+    assert.equal(bus.read().rays.length, 1);
+    assert.ok(Math.abs(r[2]) < 0.381 && Math.abs(r[3]) < 0.61, `the chair point (${r[2].toFixed(2)}, ${r[3].toFixed(2)}) is inside the desk outline`);
+  });
+
+  await test('findIgnoreSectors: a leg seen in most scans becomes a padded sector with a range; one stray point does not', () => {
+    const scans = [];
+    for (let i = 0; i < 10; i++) {
+      const pts = [[0, 3], [90, 2.5], [180, 3]];
+      for (let a = 120; a <= 130; a++) pts.push([a + 0.4, 0.28 + (a % 3) * 0.01]);   // the leg, every scan
+      if (i === 4) pts.push([250.2, 0.2]);                                                // a stray point, once
+      scans.push(pts);
+    }
+    assert.deepEqual(findIgnoreSectors(scans), [[118, 133, 0.35]]);
+  });
+
+  await test('findIgnoreSectors: parts across 0 deg stay one sector; small gaps join; nothing near = no sectors', () => {
+    const scans = Array.from({ length: 5 }, () => [[357.5, 0.2], [358.5, 0.2], [0.5, 0.21], [1.5, 0.2], [50, 0.3], [53, 0.3], [90, 3]]);
+    const out = findIgnoreSectors(scans, { pad: 0 });
+    assert.deepEqual(out, [[50, 54, 0.35], [357, 2, 0.26]], 'sorted by angle');
+    assert.equal(parseIgnore('a', out).length, 2);
+    assert.deepEqual(findIgnoreSectors([[[0, 2], [90, 1]]]), []);
+    assert.deepEqual(findIgnoreSectors([]), []);
   });
 
   await test('the real helper in pretend mode: every unit reports, rays land on its pretend 6 x 4 m room', async () => {

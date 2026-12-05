@@ -14,6 +14,8 @@
  *     "lidars": [ { "name": "low_fl", "port": "/dev/lidar_low_fl", "layer": "low", "x": -0.254, "y": 0.572, "yaw": 0 }, ... ],
  *     "lidarBaud": 460800, "port": 8787 }
  * List only the LiDARs actually fitted in "lidars": a listed unit that never sends holds the wheels (safe, on purpose).
+ * A LiDAR entry may have "ignore": [[from, to, range], ...] = where it sees the desk itself (lidar_bus.js; find them
+ * with `node tools/lidar_check.js --find-ignore`, docs/PI5-SETUP.md section 6).
  * angleOffsetDeg = which way the module's steering encoder reads when its wheel points at the desk's forward (the
  * jig-zero pattern used on the bench frame: FL -90, FR 0, RL 180, RR 90). MEASURE on the desk.
  */

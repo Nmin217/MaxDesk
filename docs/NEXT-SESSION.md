@@ -7,6 +7,23 @@ and the full history is in `docs/HANDOFF.md`.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
 
+## LiDAR self-mask done: Job B 1 (2026-12-05)
+
+The LiDARs can now ignore the desk's own legs, posts and motors. Each unit in `desk.json` `"lidars"` may have
+`"ignore": [[from, to, range], ...]`: the unit's own degrees (clockwise, `[350, 15]` crosses 0), and optionally a
+range in m (only nearer points dropped, so things seen through a gap still count). Bad settings, or ignoring 180
+degrees or more, stop the desk at start-up. `lidar_bus.js` units() now reports `ignored`, and `rawScan()` /
+`unitRays()` are new. No outline filter, so bay watch still sees the open bay. `node tools/lidar_check.js
+--find-ignore` (area cleared) prints each unit's sectors ready to paste. lidar_check now also reads desk.json's
+"lidars" instead of only the defaults. Documented in `docs/PI5-SETUP.md` section 6; 9 new tests in
+`tests/pi/test_lidar_bus.js`. Needs real LiDARs on the desk to get the actual sectors.
+
+**Pi 4 today (Job A): not done.** The Pi 4 (`maxdesk1`) reached the laptop over an Ethernet dongle (link-local, no
+setup needed). It kept freezing a few minutes after boot on an A-to-C cable from laptop USB, and stayed up on a C-to-C
+cable from the laptop's USB-C port. Login failed: the password from the 2026-11-25 reset isn't known on this laptop,
+and this laptop's SSH key isn't on the Pi yet. Next time: the SD-card key script (`docs/PI-SETUP.md` section 5), or
+the right password, then the speed test.
+
 ## Pi 4 notes and CAN scripts added to the repo (2026-12-05)
 
 The 2026-11-30 chat wrote `docs/PI-SETUP.md` and the `tools/can/` scripts (`can_ids.py`, `can_summary.py`,
