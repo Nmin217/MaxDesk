@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-12-02)
+# MaxDesk: summary for the next session (latest: 2026-12-05)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,11 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## New chat today? (2026-12-05)
+
+Start with `docs/CHAT-BRIEF-2026-12-05.md`: the project in short, the Pi 4 tests for today, and the software jobs
+that need no Pi (LiDAR self-mask, bay watch at the new height, a one-command Pi check, doc cleanup).
 
 ## Test plan: Pi 4 now, Pi 5 later (2026-12-02) -> for whichever chat runs the tests
 
