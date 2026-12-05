@@ -2,6 +2,8 @@
 
 Step by step, from a blank microSD card to the desk starting by itself at power-on. Written before the parts
 arrived (2026-12-01): check each step against what you actually see, and tell the chat if something differs.
+Traps already met on the Pi 4 test unit (SSH, lock-out recovery from the SD card, power, deploy key, CANivore) are
+in `docs/PI-SETUP.md`; the CAN capture and test scripts are in `tools/can/` (`tools/can/README.md`).
 
 ## 1. Flash the card
 

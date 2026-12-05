@@ -7,6 +7,13 @@ and the full history is in `docs/HANDOFF.md`.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
 
+## Pi 4 notes and CAN scripts added to the repo (2026-12-05)
+
+The 2026-11-30 chat wrote `docs/PI-SETUP.md` and the `tools/can/` scripts (`can_ids.py`, `can_summary.py`,
+`can_trace.py`, `cut_capture.py`, `fw25_listen.py`, `fw25_enable_test.py`, README) but they never reached GitHub.
+Now they're here, unchanged. The Pi 4 is `maxdesk1.local`, user `maxdesk`. The CANivore enable test
+(`fw25_enable_test.py`) has still not been run.
+
 ## New chat today? (2026-12-05)
 
 Start with `docs/CHAT-BRIEF-2026-12-05.md`: the project in short, the Pi 4 tests for today, and the software jobs
