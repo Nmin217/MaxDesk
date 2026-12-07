@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-12-05)
+# MaxDesk: summary for the next session (latest: 2026-12-07)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,36 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## Pi 4 speed test PASSED + Pi access notes (2026-12-07) -> for every chat
+
+**Speed test (Job A 2), Pi 4 Model B Rev 1.5, 2 GB, Raspberry Pi OS trixie 64-bit, Node 22.23.5, laptop USB-C charger:**
+`node tools/pi_dry_run.js --seconds 600`, full 600 s, 36,001 steps, demo driving the whole time.
+- Step time **avg 2.9 ms** (budget 16.7 ms; laptop 0.8 ms). After the first minute: worst 35.5 ms, **36 of 32,393 steps
+  over budget (0.1 %)**, usually 0-2 per 10 s, never more than 9. Started late by at most 23 ms after warm-up.
+- First 60 s (warm-up): worst 101 ms, 23 steps over, late up to 134 ms. Normal start-up, says the tool.
+- CPU **~24 % of ONE core** (20-53 %): the Pi 4 has 4 cores. Memory 96 MB -> 155 MB in the first minute, then
+  **flat 157-160 MB** for 9 minutes (no leak).
+- Temperature 51 C max (bare board, no fan), `throttled=0x0` the whole time, Pi up 32 min with no restart.
+- Verdict: **the Pi 4 has plenty of headroom for the desk software.** Open question before choosing it over the Pi 5:
+  four real LiDARs + the Python helper (the dry run uses pretend ones), and the occasional slow step (1 in 1000).
+
+**Getting at the Pi 4 (`maxdesk1`):**
+- It now trusts this laptop's SSH key (napolean laptop), added with the SD-card script (`docs/PI-SETUP.md` 5). The
+  password was reset 2026-12-07 by the owner (not written anywhere here); `sudo` works with it.
+- On a straight Ethernet cable to a laptop (USB dongle) it works with no setup: `ssh maxdesk@maxdesk1.local`
+  (IPv6 link-local). **Trap:** with no DHCP server on the cable, NetworkManager gave up after a few minutes and
+  switched eth0 OFF for 5 minutes at a time ("ip-config-unavailable"). It looked exactly like the Pi freezing; the Pi
+  was fine. Fix: `sudo nmcli connection modify "Wired connection 1" ipv4.dhcp-timeout infinity ipv4.may-fail yes
+  connection.autoconnect-retries 0`.
+- Power: an A-to-C cable from laptop USB really is too weak (it was unstable); USB-C to USB-C from the laptop held
+  at idle; a laptop USB-C charger is what the speed test ran on.
+- The Pi has no internet on the cable: update its code by `git bundle` from the laptop (`scp`, then
+  `git pull --ff-only /tmp/maxdesk.bundle origin/main`).
+- Logs are now kept across restarts (`/var/log/journal`).
+
+**Still to do on the Pi 4:** phone app (Job A 3), safety pins (Job A 4), then the CANivore zero-motion enable test
+(`tools/can/fw25_enable_test.py`, roboRIO off the bus) with the bench frame.
 
 ## LiDAR self-mask done: Job B 1 (2026-12-05)
 
