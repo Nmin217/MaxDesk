@@ -293,6 +293,17 @@ function createRuntime({
     } catch (_) { return false; }
   }
 
+  function lidarDots(s) {
+    const hits = s.hits.filter(h => h && h.hit && Number.isFinite(h.x) && Number.isFinite(h.y));
+    const step = Math.max(1, Math.ceil(hits.length / 240)), out = [];
+    for (let i = 0; i < hits.length; i += step) {
+      const h = hits[i], dx = h.x - s.T.x, dy = h.y - s.T.y;
+      out.push({ angle: +((((Math.atan2(dy, dx) - s.T.th) * 180 / Math.PI) % 360 + 540) % 360 - 180).toFixed(1),
+        range: +(Math.hypot(dx, dy) * PX).toFixed(3), type: h.type === 'person' ? 'person' : 'obstacle' });
+    }
+    return out;
+  }
+
   async function pushStateNow() {
     const s = sim.getState();
     // The LiDARs' own points for the app's LiDAR view (real desk only, at most twice a second): each hit as angle and
@@ -325,6 +336,9 @@ function createRuntime({
       })),
       ...sim.getExtras(),   // keep-out zones, battery plan, alert text, trip log
       ...(lidarView ? { lidar_view: lidarView } : {}),
+      // The plan's live LiDAR dots (the browser simulator sends these too): angle from the desk's heading and range from
+      // its centre, so the app places each dot exactly. At most ~240 points, to keep the 10-a-second update small.
+      ...(Array.isArray(s.hits) && s.hits.length ? { lidar: lidarDots(s) } : {}),
       safety: { ...safety,
         lidar_ms: hwMode && Number.isFinite(lidarAgeMs) ? Math.round(lidarAgeMs) : null,
         upper_lidar_ms: upAgeMs === null ? null : Number.isFinite(upAgeMs) ? Math.round(upAgeMs) : -1,   // -1 = fitted, never heard

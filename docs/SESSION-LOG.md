@@ -4,6 +4,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-09
+- **From the Pi phone test (other chat's notes):** the Pi now sends the plan's live LiDAR dots (`lidar`, from the
+  brain's hits, angle/range from the desk centre, at most ~240); letting go of the stick says "Manual drive: stopped"
+  (the "connection lost?" warning only if the phone goes quiet mid-drive); "(simulation)" is gone on the real desk.
+  Test in `test_hw_loop.js`. Owner: `git pull` on the Pi, restart, rerun the phone test (map, dots, wording).
 - **Summoned while standing right beside the desk, it swung a corner through you** (owner, Pi dry run). It skipped
   driving and turned on the spot; its corners sweep 0.72 m. The pretend room has no person for the LiDAR to see; the
   real desk would refuse the turn on seeing your legs, but it shouldn't rely on that. Fix (sim core, so Pi too): no

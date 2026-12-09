@@ -133,6 +133,25 @@ async function rig(worldOpts = {}, { gyro = !!process.env.GYRO } = {}) {
 const withThings = (circs, rects = []) => ({ rays: 500, room: { ...ROOM, circs: [...ROOM.circs, ...circs], rects: [...ROOM.rects, ...rects] } });
   const moved = (r) => Math.hypot(r.world.pose.x - START.x, r.world.pose.y - START.y);
 
+  await test('the app gets live LiDAR dots for the plan from the Pi, placed inside the room; a normal stick release is not "input lost"', async () => {
+    const r = await rig();
+    try {
+      await r.tick(60); await r.runtime.pushStateNow();
+      const st = r.lastState(), p = st.pose;
+      assert.ok(Array.isArray(st.lidar) && st.lidar.length > 50 && st.lidar.length <= 260, `dots sent (${st.lidar && st.lidar.length})`);
+      for (const d of st.lidar) {   // each dot where the app will draw it: desk centre + range along heading + angle
+        const a = p.theta + d.angle * Math.PI / 180, x = p.x + Math.cos(a) * d.range, y = p.y + Math.sin(a) * d.range;
+        assert.ok(x > -0.1 && x < 16.1 && y > -0.1 && y < 10.1, `dot at (${x.toFixed(2)}, ${y.toFixed(2)}) is outside the 16 x 10 m room`);
+      }
+      // Drive, let go (the app sends one stop, then nothing), wait past the 750 ms deadman.
+      r.queue({ type: 'drive', x: 0, y: 0.5, turn: 0, speed: 0.3 }); await r.runtime.pollNow(); await r.tick(30);
+      assert.match(r.runtime.sim.getStatusText(), /^Manual drive$/, 'no "(simulation)" on the real desk');
+      r.queue({ type: 'drive', x: 0, y: 0, turn: 0, speed: 0.3 }); await r.runtime.pollNow(); await r.tick(5);
+      await new Promise(q => setTimeout(q, 900)); await r.tick(5);
+      assert.equal(r.runtime.sim.getStatusText(), 'Manual drive: stopped');
+    } finally { await r.done(); }
+  });
+
   await test('summoned while standing right beside the desk: it does not turn on the spot (a corner would swing into you)', async () => {
     const r = await rig();
     try {

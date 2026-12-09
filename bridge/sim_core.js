@@ -1287,8 +1287,11 @@ if($('ar').checked&&didArrive&&mode==='user'&&!active&&!estop&&parkTh===null){
 let manualDriveTimedOut=false;
 if(manualDrive.enabled && manualDrive.lastCommandAt && Date.now()-manualDrive.lastCommandAt>750){
   manualDriveTimedOut=true;
+  // Letting go of the stick sends one stop and then nothing, so this fires after every normal release: only warn
+  // when the last command was still asking to move (the phone went quiet mid-drive).
+  const released=Math.abs(manualDrive.x)<.02&&Math.abs(manualDrive.y)<.02&&Math.abs(manualDrive.turn)<.02;
   manualDrive.enabled=false;manualDrive.x=manualDrive.y=manualDrive.turn=0;
-  setSt('Manual drive timed out — input lost','warn');
+  setSt(released?'Manual drive: stopped':'Manual drive stopped: the phone stopped sending (connection lost?)',released?'':'warn');
 }
 // Robot-frame: joystick "up" moves the desk toward its FRONT arrow (local -y).
 // Runs before the supervisor, so swept-footprint and yaw checks still apply.
@@ -1300,7 +1303,7 @@ if(manualDrive.enabled && !estop && !active && !recovery && parkTh===null && !co
   cx=(cosT*ix + sinT*iy)*mspd;
   cy=(sinT*ix - cosT*iy)*mspd;
   w =Math.max(-1,Math.min(1,manualDrive.turn))*YAW_RATE_MAX*0.6;
-  if(Math.abs(cx)>.5||Math.abs(cy)>.5||Math.abs(w)>.05)setSt('Manual drive (simulation)','');
+  if(Math.abs(cx)>.5||Math.abs(cy)>.5||Math.abs(w)>.05)setSt(HWIN?'Manual drive':'Manual drive (simulation)','');
 }
 
 // Safety supervisor (swept footprint vs live lidar points)
