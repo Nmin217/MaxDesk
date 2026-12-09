@@ -10,6 +10,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   counts as a chair only up to `columnMax` (6.5 cm, bare gas column). Now: chair 100%, two legs 100%, one 8 cm leg
   100%, one slim 7 cm shin 96% per scan (held 2 s, so never missed). New desk.json `"bay": {"columnMax": ...}`,
   checked at start-up (covered columns ~9 cm read as a person until set). 6 new tests in `test_bay_watch.js`.
+  The first push failed one end-to-end test (verify 36/37: a script slip let it through). The fake LiDAR's 180
+  points a turn made a 6 cm column read 6.6 cm; the bay tests now use the C1's 500. Fixed in the next commit, 37/37.
   Left open: measure the owner's chair column; real-LiDAR check when the C1s arrive.
 - Deleted the stale Oct 21 duplicate simulator artifact (owner approved); the one link is now 9qqSKENRmgfXZztB6QNWdn.
 - Demo page (simulator + phone app in one artifact) was months stale: `tools/build_demo_page.py` had broken on an

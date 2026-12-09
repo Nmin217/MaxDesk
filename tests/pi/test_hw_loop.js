@@ -121,7 +121,9 @@ async function rig(worldOpts = {}, { gyro = !!process.env.GYRO } = {}) {
   const START = { x: 85 * PX, y: -95 * PX, heading: Math.PI / 2 };
   const atDesk = (dx, dy, r) => { const f = SW.robotToField(dx, dy, START.heading); return { x: START.x + f.vx, y: START.y + f.vy, r }; };
   const COLUMN = atDesk(-0.20, 0, 0.03), LEGS = [atDesk(-0.30, 0.12, 0.055), atDesk(-0.30, -0.12, 0.055)];
-  const withThings = (circs, rects = []) => ({ room: { ...ROOM, circs: [...ROOM.circs, ...circs], rects: [...ROOM.rects, ...rects] } });
+  // rays: 500 = the RPLIDAR C1's points per turn. Bay watch measures widths from the angle an object covers, so the
+// fake LiDAR must be as fine as the real one (at 180 a 6 cm column read up to 6.6 cm and looked like a shin).
+const withThings = (circs, rects = []) => ({ rays: 500, room: { ...ROOM, circs: [...ROOM.circs, ...circs], rects: [...ROOM.rects, ...rects] } });
   const moved = (r) => Math.hypot(r.world.pose.x - START.x, r.world.pose.y - START.y);
 
   await test('bay: someone sitting at the desk: a summon never moves it and the app says why', async () => {
