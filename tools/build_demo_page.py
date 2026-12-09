@@ -20,6 +20,8 @@ sim = sub1(sim, '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">\n
 sim = re.sub(r'<meta name="viewport"[^>]*>\n', "", sim, count=1)
 sim = sub1(sim, "<title>Summon Table – swerve + lidar simulator</title>", "<title>Summon Desk Simulator</title>")
 i = sim.index("</script><script>\n// Summon Desk live bridge")
+# The RPLIDAR C1 view (c1View) lives in that script; keep it for the 3D tab's /v1/lidar.
+c1 = sim[sim.index("const C1_UNITS", i):sim.index("let lastViewAt=0;", i)]
 j = sim.index("</script>\n</body></html>")
 sim = sim[:i] + "</script>\n" + "@@BRIDGE@@" + sim[j + len("</script>\n</body></html>"):]
 
@@ -37,7 +39,7 @@ sim = sub1(sim, "</style></head><body><main>", """
 sim = sub1(sim, "</main>", """</main>
 <aside class="phone-col" aria-label="Phone app">
 <h2>Phone app</h2>
-<p>Your mobile controller (mobile/index.html), connected to the simulator on the left. Summon, Return, Stop, Drive sim and LiDAR 3D all act on that simulator.</p>
+<p>Your mobile controller (mobile/index.html), connected to the simulator on the left. Summon, Return, Stop and Drive act on that simulator; the 3D tab shows what its four RPLIDAR C1s see.</p>
 <div class="bezel"><iframe id="phoneApp" title="Summon Desk phone app"></iframe></div>
 </aside></div>""")
 
@@ -54,14 +56,15 @@ window.fetch=(path,opts={})=>new Promise(resolve=>{const id=++n;waiting.set(id,r
 <style>.links,.settings-card{display:none!important}</style>"""
 app = re.sub(r'<link rel="manifest"[^>]*>', "", app, count=1)
 app = sub1(app, "<title>", shim + "<title>")
-app = sub1(app, "Summon Desk · local network only · simulation mode", "Summon Desk · simulation mode")
+app = sub1(app, "Summon Desk · local network only · ", "Summon Desk · ")
 app_b64 = base64.b64encode(app.encode("utf8")).decode("ascii")
 
 bridge = """<script>
 // In-page bridge: answers the phone app's /v1 requests from this simulator, with bridge_core.js's rules.
 (()=>{
   'use strict';
-  const PX=.02,EPOCH=1;let lastNav='',lastNavAt=0;const driveSeqs=new Map();
+  const PX=.02,px=PX,EPOCH=1;let lastNav='',lastNavAt=0;const driveSeqs=new Map();
+@@C1@@
   function state(){let seenCount=0,remembered=0;for(let i=0;i<GW*GH;i++){if(seen[i])seenCount++;if(smap[i]>0)remembered++}
     return {time:+time.toFixed(1),mode,status:$('st').textContent,severity:($('st').className||'info'),active,estop,
       pose:{x:+(T.x*PX).toFixed(3),y:+(T.y*PX).toFixed(3),theta:+T.th.toFixed(3)},user:{x:+(user.x*PX).toFixed(3),y:+(user.y*PX).toFixed(3)},
@@ -86,6 +89,7 @@ bridge = """<script>
       if(path==='/v1/health')return [200,{ok:true,name:'in-page simulator bridge',version:1,epoch:EPOCH}];
       if(path==='/v1/state')return [200,state()];
       if(path==='/v1/map')return [200,map()];
+      if(path==='/v1/lidar')return [200,{source:'lidar-view',sensor:'RPLIDAR C1',max_range:12,frame:'robot',units:'meters',points:c1View(),age_ms:0,simulator_connected:true,epoch:EPOCH}];
       return [404,{error:'not found'}];
     }
     if(method!=='POST')return [404,{error:'not found'}];
@@ -122,7 +126,7 @@ bridge = """<script>
 })();
 </script>
 """
-sim = sub1(sim, "@@BRIDGE@@", bridge.replace("@@APP@@", app_b64))
+sim = sub1(sim, "@@BRIDGE@@", bridge.replace("@@C1@@", c1).replace("@@APP@@", app_b64))
 for t in ["<html", "<head", "<body", "</body", "</html", "SUMMON_BRIDGE"]:
     assert t not in sim.split("<script>\n// In-page bridge")[0], t
 out.write_text(sim, encoding="utf8")

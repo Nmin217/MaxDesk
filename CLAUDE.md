@@ -10,6 +10,9 @@
 - After each finished piece of work, add to today's entry in `docs/SESSION-LOG.md` (newest first; create the
   entry if today has none) and push it with the work. One line per thing done, plus "Left open" and "Next".
   Several chats share this log: keep entries short and factual.
+- After changing `mobile/index.html` or the simulator, rebuild the demo page (`python3 tools/build_demo_page.py .
+  <out>.html`) and republish it to the owner's "Summon Desk Simulator" artifact
+  (https://claude.ai/artifact/9qqSKENRmgfXZztB6QNWdn), or it shows old code.
 - Notes for another chat (hardware chat, software chat) still go at the top of `docs/NEXT-SESSION.md`.
 
 ## The owner

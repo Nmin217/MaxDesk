@@ -4,6 +4,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-09
+- Demo page (simulator + phone app in one artifact) was months stale: `tools/build_demo_page.py` had broken on an
+  app footer change. Fixed, added `/v1/lidar` (the C1 view) to its in-page bridge, rebuilt and republished. CLAUDE.md
+  now says to rebuild it after app or simulator changes. An older duplicate simulator artifact (Oct 21) is still
+  there; ask before deleting it.
 - **3D tab now shows what the four RPLIDAR C1s really see** (cloud chat): dots, not blocks. Each C1 is one flat
   slice: the floor pair at 23 cm (blue), the pair under the desk top (violet), people orange; ~500 points a turn,
   12 m, ±3 cm noise, blind behind things. The last 4 scans fade out; the saved map is a faint floor; the desk is
