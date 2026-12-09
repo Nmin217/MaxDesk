@@ -12,8 +12,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   match with the capture). `spark_can.py` now counts refused sends (`tx` in its status), and
   `tools/can/fw25_enable_test.py` says when a run proves nothing because the adapter couldn't send.
 - Bus had ~10 errors/s while only listening (0 on 25 Nov), with and without the roboRIO; cause not found yet.
-- Left open: a classic-CAN adapter (CANable 2.0 USB or the CAN HAT) to rerun the enable test; safety pins; phone
-  app; battery standby test (owner has a full 12 V battery, wants to drain several).
+- Decided: keep the CANivore as a listener only until the CAN HAT arrives.
+- **Battery standby test started** 19:22 UTC (14:22 local) with a full 12 V battery: new `tools/battery_log.py`
+  (listen only) logs the volts the 8 SPARKs report every 10 s to `~/battery_2026-12-09_standby.csv` on the Pi.
+  Start: 13.39 V (13.28-13.47 across the SPARKs), 0.0 A, 24 C. Running detached on the Pi.
+- Left open: the CAN HAT to rerun the enable test; safety pins; phone app; the battery test result.
 - Next: get a CANable / HAT, then `fw25_enable_test.py` -> Readout -> Self test -> Joystick.
 
 ## 2026-12-08
