@@ -33,8 +33,17 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   moving; 0.92 Wh used in 3 min. Drive channels peaked 11-13 A except PDH ch 2 (2.3 A). The SPARKs read the
   battery ~1 V higher than the roboRIO (13.39 vs 12.43 V). Decoder: PDH block = 20 x 10-bit (3 per 4 bytes, LE)
   + 4 x 8-bit /16; DS log record 47 bytes.
-- Left open: CANivore noise (try it alone on the bus, or swap); redeploy the bench program; drive test on the
-  floor; safety pins; phone app; the standby result.
+- **CAN noise source found: the CANivore.** roboRIO's DS CAN numbers, robot disabled: CANivore unplugged ->
+  21-23 % utilization, Bus Off 0, TX full 0, Receive 0, Transmit 0 (wiring and termination are fine). CANivore
+  plugged in (terminator off, fw 26.70) -> Bus Off 1, Receive errors flashing 1-27; the CANivore counts ~10
+  errors/s and restarts ~4/s while nothing on the Pi sends. Keep it OFF the desk's bus; the CAN HAT should be fine.
+- Safety pins: pin 29 (front, GPIO 5) passed (grounded -> `front` only). The other five wait for a female-female
+  jumper (stranded CAN wire flickered and is risky near the 5 V pins).
+- Battery logs stopped (they need the CANivore); fixed a hang when the adapter stays gone (f1df963). Battery put
+  on charge: 12.5 V resting after the day's use; the PDH and roboRIO agree (12.4 V), the SPARKs read ~1 V high.
+- Brief for the cloud chat: per-LiDAR status in the app (`CHAT-BRIEF-2026-12-09-lidar-app.md`, laptop only).
+- Left open: female jumpers -> the other 5 safety pins; redeploy the bench program; floor drive test (needs the
+  belly pan and tidy wiring); phone app on the real Pi; a clean standby test from a full, rested battery.
 - Next: get a CANable / HAT, then `fw25_enable_test.py` -> Readout -> Self test -> Joystick.
 
 ## 2026-12-08
