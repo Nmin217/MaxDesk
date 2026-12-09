@@ -113,6 +113,19 @@ def main(argv=None):
                     win.add(*r)
             except socket.timeout:
                 pass
+            except OSError as e:   # adapter unplugged or reset (can0 went away): keep logging, reopen when it's back
+                print(f'{a.iface} lost ({e}); retrying', flush=True)
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+                time.sleep(1.0)
+                try:
+                    sock = socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
+                    sock.bind((a.iface,))
+                    sock.settimeout(0.5)
+                except OSError:
+                    pass   # still gone: the next recv fails again and we retry; rows meanwhile say 0 SPARKs heard
             now = time.monotonic()
             if now >= next_out:
                 volts = [sum(v) / len(v) for v in win.volts.values()]
