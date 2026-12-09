@@ -78,6 +78,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   bridge (`/v1/sim/map`), so `/v1/map` serves the bridge's own stale map; the runtime's saved map had 94 % of the
   fake room and all 4 objects. Given to the cloud chat. Pi health with the phone on Wi-Fi: 2.2 ms avg step (worst
   10.8), 17-20 % CPU, 57 C, throttled 0x0.
+  Phone driving watched from the Pi for 60 s: 7.7 m, top 0.87 m/s, smooth; worst step 15.7 ms (none over budget).
+  The status says "timed out — input lost" after every normal stick release, and "(simulation)" on the real desk:
+  wording for the cloud chat.
 - Left open: female jumpers -> the other 5 safety pins; floor drive test (needs the
   belly pan and tidy wiring); phone app on the real Pi; a clean standby test from a full, rested battery.
 - Next: get a CANable / HAT, then `fw25_enable_test.py` -> Readout -> Self test -> Joystick.
