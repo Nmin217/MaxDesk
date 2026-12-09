@@ -74,6 +74,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   desk", E-stop clear, cord unplugged, interlock on, bumpers not fitted, at the desk clear, LiDARs Floor OK; manual
   driving moved the pretend desk. Gaps for the cloud chat: the Pi runtime never sends live LiDAR hits (blue dots),
   and the dry run's fake LiDAR has no `units()`, so the per-LiDAR list can only be seen with real C1s (Friday).
+  **Bug: the app's room plan shows only the top-left corner on the real Pi.** The runtime never posts its map to the
+  bridge (`/v1/sim/map`), so `/v1/map` serves the bridge's own stale map; the runtime's saved map had 94 % of the
+  fake room and all 4 objects. Given to the cloud chat. Pi health with the phone on Wi-Fi: 2.2 ms avg step (worst
+  10.8), 17-20 % CPU, 57 C, throttled 0x0.
 - Left open: female jumpers -> the other 5 safety pins; floor drive test (needs the
   belly pan and tidy wiring); phone app on the real Pi; a clean standby test from a full, rested battery.
 - Next: get a CANable / HAT, then `fw25_enable_test.py` -> Readout -> Self test -> Joystick.
