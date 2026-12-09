@@ -7,8 +7,11 @@ into a CSV file. For battery tests (how long the desk can stay on, how fast a dr
   setsid nohup python3 tools/battery_log.py > ~/battery_log.out 2>&1 < /dev/null &      keeps running after logout
 
 Each line: time (UTC and local), seconds since start, how many SPARKs were heard, the bus voltage they report
-(average / lowest / highest, volts, 1/128 V steps), their total current (A, sum of the 8), the hottest one (C), and
-how many status frames came in. SPARK firmware 25 status 46/0 (docs/captures/capture-fw25-2026-11-25-NOTES.md), or
+(average / lowest / highest, volts, 1/128 V steps), their total MOTOR current (A, sum of the 8, what the SPARKs
+report), the BATTERY current that implies (each SPARK's motor current x its applied duty: a SPARK at 50 % passing
+20 A to its motor draws about 10 A from the battery; the SPARKs' own electronics, ~0.1 A each, aren't included),
+the power and the energy used so far (W, Wh, from that battery current), the hottest SPARK (C), and how many status
+frames came in. SPARK firmware 25 status 46/0 (docs/captures/capture-fw25-2026-11-25-NOTES.md), or
 firmware 24 status 1 with --firmware 24. What draws from the battery depends on what's on: say so in the notes.
 """
 import argparse
@@ -42,12 +45,13 @@ def decoder(firmware):
 class Window:
     """Collects one interval of readings and turns it into a CSV row."""
     HEADER = ['utc', 'local', 'elapsed_s', 'sparks_heard', 'volts_avg', 'volts_min', 'volts_max', 'amps_total',
-              'temp_max_c', 'frames']
+              'battery_amps_est', 'watts_est', 'wh_used_est', 'temp_max_c', 'frames']
 
     def __init__(self):
         self.volts = {}   # dev -> [readings]
         self.amps = {}    # dev -> [readings]
         self.temp = {}
+        self.batt = {}    # dev -> [motor amps x |duty|] = that SPARK's draw from the battery
         self.frames = 0
 
     def add(self, dev, f):
@@ -56,16 +60,24 @@ class Window:
             self.volts.setdefault(dev, []).append(f['volts'])
         if f.get('amps') is not None:
             self.amps.setdefault(dev, []).append(f['amps'])
+            if f.get('duty') is not None:
+                self.batt.setdefault(dev, []).append(f['amps'] * min(1.0, abs(f['duty'])))
         if f.get('temp') is not None:
             self.temp[dev] = max(self.temp.get(dev, 0), f['temp'])
 
-    def row(self, now_utc, elapsed):
+    def battery_amps(self):
+        return sum(sum(a) / len(a) for a in self.batt.values())
+
+    def row(self, now_utc, elapsed, wh_used=None):
         per = [sum(v) / len(v) for v in self.volts.values()]
         amps = sum(sum(a) / len(a) for a in self.amps.values())
+        batt = self.battery_amps()
+        volts = sum(per) / len(per) if per else None
         r = lambda x, n=3: round(x, n) if x is not None else ''
         return [now_utc.strftime('%Y-%m-%d %H:%M:%S'), now_utc.astimezone().strftime('%H:%M:%S'), round(elapsed),
                 len(self.volts), r(sum(per) / len(per) if per else None), r(min(per) if per else None),
-                r(max(per) if per else None), r(amps, 2), max(self.temp.values()) if self.temp else '', self.frames]
+                r(max(per) if per else None), r(amps, 2), r(batt, 2), r(batt * volts, 1) if volts else '',
+                r(wh_used, 3) if wh_used is not None else '', max(self.temp.values()) if self.temp else '', self.frames]
 
 
 def main(argv=None):
@@ -91,7 +103,7 @@ def main(argv=None):
         w.writerow(Window.HEADER)
     print(f'Battery log on {a.iface} (listen only), a line every {a.interval:g} s -> {out}. Ctrl+C to stop.', flush=True)
     start = time.monotonic()
-    win, next_out = Window(), start + a.interval
+    win, next_out, wh = Window(), start + a.interval, 0.0
     try:
         while True:
             try:
@@ -103,7 +115,10 @@ def main(argv=None):
                 pass
             now = time.monotonic()
             if now >= next_out:
-                row = win.row(datetime.datetime.now(datetime.timezone.utc), now - start)
+                volts = [sum(v) / len(v) for v in win.volts.values()]
+                if volts:
+                    wh += win.battery_amps() * (sum(volts) / len(volts)) * a.interval / 3600.0
+                row = win.row(datetime.datetime.now(datetime.timezone.utc), now - start, wh)
                 w.writerow(row)
                 f.flush()
                 os.fsync(f.fileno())

@@ -33,6 +33,18 @@ class TestBatteryLog(unittest.TestCase):
         self.assertLessEqual(row['volts_avg'], row['volts_max'])
         self.assertGreater(row['frames'], 100)
         self.assertGreaterEqual(row['amps_total'], 0)
+        self.assertLessEqual(row['battery_amps_est'], row['amps_total'] + 1e-9, 'battery current <= motor current')
+
+    def test_battery_current_is_motor_current_times_duty(self):
+        win = battery_log.Window()
+        win.add(1, {'volts': 12.0, 'amps': 20.0, 'duty': 0.5, 'temp': 30})
+        win.add(2, {'volts': 12.0, 'amps': 10.0, 'duty': -1.0, 'temp': 31})
+        row = dict(zip(battery_log.Window.HEADER, win.row(datetime.datetime.now(datetime.timezone.utc), 1, 0.25)))
+        self.assertEqual(row['amps_total'], 30.0)
+        self.assertEqual(row['battery_amps_est'], 20.0)      # 20 x 0.5 + 10 x 1.0
+        self.assertEqual(row['watts_est'], 240.0)
+        self.assertEqual(row['wh_used_est'], 0.25)
+        self.assertEqual(row['temp_max_c'], 31)
 
     def test_other_frames_are_ignored_and_an_empty_window_is_blank(self):
         decode = battery_log.decoder(25)
