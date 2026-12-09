@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-12-07)
+# MaxDesk: summary for the next session (latest: 2026-12-09)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,28 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## Bench day 2026-12-09: CANivore can't drive the SPARKs and is the bus noise; first power numbers
+
+- **CANivore on Linux can't send classic CAN** (took 95 of 7,191 frames), so the firmware-25 enable test proved
+  nothing. It **also disturbs the bus** even while only listening: with it plugged in the roboRIO saw Bus Off and
+  receive errors and SPARKs 1/7 dropped out; with it unplugged, zero errors (wiring and termination are fine).
+  **It is now off the desk's bus.** Wait for the CAN HAT, then run `tools/can/fw25_enable_test.py`. It now says
+  plainly when the adapter refused frames (`tx` in the helper's status).
+- The Pi's FRC heartbeat now carries the UTC time of day like the roboRIO's (bytes 0-3).
+- **Power, on blocks, joystick ~1 min** (DS log): 48.5 A peak, median 1.5 A, 0.92 Wh; battery 12.43 -> 10.95 V
+  lowest. PDH ch 2's drive motor peaked at only 2.3 A (the others 11-13 A): check that module. Read power from
+  **Driver Station logs** (record = 47 bytes; PDH = 20 x 10-bit, 3 per 4 bytes LE, + 4 x 8-bit /16).
+  `tools/battery_log.py` (listen only) waits for the HAT. The SPARKs read the battery ~1 V high.
+- Rough real-world estimate: idle electronics dominate (~2.5-3 A with roboRIO + radio + Pi + LiDARs + SPARKs), so
+  ~3-4 h per 18 Ah battery used to ~50 %. Dropping the roboRIO/radio, a sleep mode, or LiFePO4 extends it.
+  **Measure the idle current** (DC clamp, or the PDH total) to firm this up.
+- Battery test routine: charge to "done", rest 2 h+, note the resting volts per battery (full = 12.8-13.0 V),
+  stop at 11.8 V resting.
+- The roboRIO runs a bench build older than f985307: after a failed start-up configure, enabling can't save
+  settings and all modules stay STOPPED. Fix: Restart Robot Code while disabled; **redeploy** soon.
+- Safety pins: 29 (front) passed; 31, 32, 37, 13, 7 need a female-female jumper.
+- Per-LiDAR app status is with the cloud chat (`CHAT-BRIEF-2026-12-09-lidar-app.md` on the laptop).
 
 ## Pi 4 speed test PASSED + Pi access notes (2026-12-07) -> for every chat
 
