@@ -110,6 +110,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - Cloud chat fixes on the Pi (d0c3f8e map to the app, a639302 LiDAR dots + no false 'input lost', af2d7bb): the
   Pi was updated and the dry run restarted; the phone recheck is still to do. Killing the dry run left its bridge
   on port 8787 (EADDRINUSE on restart): given to the cloud chat.
+- **Jam test with the zeroing tool on FL** (roboRIO, phone app mode via `app_link.py`; Python 3.13 + pyntcore now on
+  the laptop): forward/back drove; left/right tripped STEERING STALLED but the drive kept spinning. **Fixed**
+  (610c547): a steering stall now stops that module's drive too, until re-enable. Rebased on the cloud chat's
+  4-mode bench program (f254c60), built and **deployed**. The Pi got 2f21bee..610c547; the dry run restarted with
+  no saved map (old maps moved to `~/map_backup/`).
 - Left open: female jumpers -> the other 5 safety pins; floor drive test (needs the
   belly pan and tidy wiring); phone app on the real Pi; a clean standby test from a full, rested battery.
 - Next: get a CANable / HAT, then `fw25_enable_test.py` -> Readout -> Self test -> Joystick.
