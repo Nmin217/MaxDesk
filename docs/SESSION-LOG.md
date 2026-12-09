@@ -16,7 +16,17 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **Battery standby test started** 19:22 UTC (14:22 local) with a full 12 V battery: new `tools/battery_log.py`
   (listen only) logs the volts the 8 SPARKs report every 10 s to `~/battery_2026-12-09_standby.csv` on the Pi.
   Start: 13.39 V (13.28-13.47 across the SPARKs), 0.0 A, 24 C. Running detached on the Pi.
-- Left open: the CAN HAT to rerun the enable test; safety pins; phone app; the battery test result.
+- roboRIO back on the bus (CANivore terminator off): the DS reported SPARK 1 and 7 status timeouts, the bus ~12
+  errors/s with nothing on the Pi sending. **CANivore unplugged -> robot code restart configured all 4 modules
+  cleanly**, so the CANivore looks like the noise source. (The roboRIO runs a bench build older than f985307:
+  its enable-time retry tries to save settings, which firmware 25 refuses -> all modules STOPPED. Redeploy.)
+- **First drive power test** (frame on blocks, wheels in the air, joystick ~1 min, DS log 14_36_06): battery
+  12.43 V at rest, lowest 10.95 V; total current peak 48.5 A (~600 W), median 1.5 A / 90th pct 11.7 A while
+  moving; 0.92 Wh used in 3 min. Drive channels peaked 11-13 A except PDH ch 2 (2.3 A). The SPARKs read the
+  battery ~1 V higher than the roboRIO (13.39 vs 12.43 V). Decoder: PDH block = 20 x 10-bit (3 per 4 bytes, LE)
+  + 4 x 8-bit /16; DS log record 47 bytes.
+- Left open: CANivore noise (try it alone on the bus, or swap); redeploy the bench program; drive test on the
+  floor; safety pins; phone app; the standby result.
 - Next: get a CANable / HAT, then `fw25_enable_test.py` -> Readout -> Self test -> Joystick.
 
 ## 2026-12-08
