@@ -251,8 +251,8 @@ public class TestModule {
       turnStallSince = now;
     } else if (!turnStalled && now - turnStallSince > TestLimits.kStallSec) {
       turnStalled = true;
-      System.err.printf("[Module %s] STEERING STALLED: %.0f A with the module not turning. Turn motor"
-          + " shut off. Check the NEO 550's three phase wires match colour for colour, and that"
+      System.err.printf("[Module %s] STEERING STALLED: %.0f A with the module not turning. Turn and"
+          + " drive motors shut off until you disable and enable again. Check the NEO 550's three phase wires match colour for colour, and that"
           + " the module turns freely by hand.%n", name, turn.getOutputCurrent());
     }
     if (turnStalled) turn.stopMotor();
@@ -282,6 +282,13 @@ public class TestModule {
    * turning more than 90 deg, and scaling drive by how well the wheel is aligned.
    */
   public void setState(double percent, Rotation2d angle) {
+    if (turnStalled) {
+      // Steering jammed: the wheel can't point where it's asked, so it must not drive either (it would push the
+      // desk sideways). Stays off until clearStall() (disable, then enable again). Found 2026-12-09 with the
+      // zeroing tool left on FL: left/right kept the drive spinning after the steering cut out.
+      stop();
+      return;
+    }
     SwerveModuleState state = new SwerveModuleState(percent, angle);
     Rotation2d current = new Rotation2d(angleRad());
     state.optimize(current);
