@@ -16,6 +16,8 @@
  * List only the LiDARs actually fitted in "lidars": a listed unit that never sends holds the wheels (safe, on purpose).
  * A LiDAR entry may have "ignore": [[from, to, range], ...] = where it sees the desk itself (lidar_bus.js; find them
  * with `node tools/lidar_check.js --find-ignore`, docs/PI5-SETUP.md section 6).
+ * "bay": { "columnMax": 0.065 } = bay watch (bay_watch.js): the widest lone object still taken for an empty chair's gas
+ * column (m). Measure your chair's column; bad values stop the desk at start-up.
  * angleOffsetDeg = which way the module's steering encoder reads when its wheel points at the desk's forward (the
  * jig-zero pattern used on the bench frame: FL -90, FR 0, RL 180, RR 90). MEASURE on the desk.
  */
@@ -30,6 +32,7 @@ const { createPiIO, DEFAULT_MODULES } = require('./pi_io');
 const { createSparkBus } = require('./spark_bus');
 const { createLidarBus, DESK_LIDARS } = require('./lidar_bus');
 const { createSafetyInputs, DESK_PINS } = require('./safety_inputs');
+const { checkBayOptions } = require('./bay_watch');
 
 const SIM = process.argv.includes('--sim');
 const dataDir = process.env.MAXDESK_DATA_DIR || path.join(os.homedir(), '.maxdesk');
@@ -55,6 +58,8 @@ function loadSettings() {
     const o = (s.modules || [])[i] || {};
     return { ...m, ...o, angleOffset: (o.angleOffsetDeg !== undefined ? o.angleOffsetDeg : 0) * Math.PI / 180 };
   });
+  s.bayOptions = checkBayOptions(user.bay);
+  if (s.bayOptions instanceof Error) throw new Error(`${file}: ${s.bayOptions.message}`);
   return s;
 }
 
@@ -79,7 +84,7 @@ function waitForBridge(port, tries = 150) {
   const lidar = createLidarBus({ units: s.lidars, baud: s.lidarBaud, sim: SIM, log });
   const inputs = createSafetyInputs({ pins: s.pins, noEstop: s.noEstop, sim: SIM, log });
   const io = createPiIO({ bus, lidar, inputs, modules: s.moduleList });
-  const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + s.port, dataDir, expectedModules: s.moduleList.map(m => m.name) });
+  const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + s.port, dataDir, bay: s.bayOptions, expectedModules: s.moduleList.map(m => m.name) });
   if (!(await rt.start())) { console.error('The desk software could not reach the bridge.'); return shutdown(1); }
   console.log('Running. Pair a phone with the code the bridge printed. Ctrl+C (or systemctl stop maxdesk) to stop.');
 

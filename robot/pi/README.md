@@ -276,8 +276,12 @@ test on it may misbehave for that reason alone; the MCP2518FD HAT or a CANable i
 The frame is open on the side you sit at, so a chair rolls in. In the software's frame that side is the desk's
 **back** (−x): the desk's forward is the back of the monitor.
 
-**Bay watch (`bay_watch.js`)**, with real LiDARs only. At the low LiDARs' height an empty office chair shows up as
-one small round thing (its gas column); a person shows up as legs.
+**Bay watch (`bay_watch.js`)**, with real LiDARs only. At the low LiDARs' height (~23 cm / 9 in) an empty office
+chair shows up as one small round thing (its gas column, ~5 cm); a person shows up as lower legs (~7-9 cm each).
+Widths are measured across the LiDAR's beams, so the C1's +-3 cm distance error doesn't make a chair look like a leg.
+- **Your chair:** a lone object up to 6.5 cm wide counts as a chair. A chair with a plastic cover on its column (~9 cm)
+  reads as a person, so the desk refuses to move. Measure the column at 23 cm and set it in `~/.maxdesk/desk.json`:
+  `"bay": { "columnMax": 0.095 }` (metres, 0.03-0.12). Above ~0.07, one leg alone could pass as a chair.
 - **Someone sitting or standing there:** the desk won't move. A summon is refused with "Someone is at the desk".
   A single leg, or anything wider than a chair column, counts as a person: when unsure, it assumes a person. It
   only clears after 2 s with no legs seen.
@@ -285,8 +289,9 @@ one small round thing (its gas column); a person shows up as legs.
   turning, no sideways), so the chair leaves through the opening instead of being swept by the rails. Then the trip
   carries on. If something is within 0.6 m of the desk's forward edge, or it hasn't cleared the chair in 6 s, it
   stops and asks for the chair to be pulled out.
-- Bay size (defaults): 0.46 m deep from the open edge, 0.50 m either side of the centre. Set with
-  `createRuntime({ bay: { bayDepth, bayHalfWidth } })`; `bay: null` turns it off.
+- Bay size (defaults): 0.46 m deep from the open edge, 0.50 m either side of the centre. Set in desk.json
+  `"bay": { "bayDepth", "bayHalfWidth", "rearCheck", "columnMax" }` (checked at start-up), or
+  `createRuntime({ bay: {...} })`; `bay: null` turns it off (tests only).
 
 **Bumpers (`io.readBumpers()`):** `{ front, back, left, right }`, true = pressed. Wire each side as a normally-closed
 switch chain, so a cut wire reads as pressed. A new press stops the desk at once, ends the trip and says which

@@ -4,6 +4,13 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-09
+- **Bay watch updated for the C1 at 23 cm** (cloud chat). A simulated C1 scan (real corners, 500 points, +-3 cm)
+  showed two faults: an empty chair read as a person 16-72% of scans (summons refused), and one ankle alone could read
+  as a chair. Fix: width measured across the beams (the C1's angles are exact, distances aren't), and a lone object
+  counts as a chair only up to `columnMax` (6.5 cm, bare gas column). Now: chair 100%, two legs 100%, one 8 cm leg
+  100%, one slim 7 cm shin 96% per scan (held 2 s, so never missed). New desk.json `"bay": {"columnMax": ...}`,
+  checked at start-up (covered columns ~9 cm read as a person until set). 6 new tests in `test_bay_watch.js`.
+  Left open: measure the owner's chair column; real-LiDAR check when the C1s arrive.
 - Deleted the stale Oct 21 duplicate simulator artifact (owner approved); the one link is now 9qqSKENRmgfXZztB6QNWdn.
 - Demo page (simulator + phone app in one artifact) was months stale: `tools/build_demo_page.py` had broken on an
   app footer change. Fixed, added `/v1/lidar` (the C1 view) to its in-page bridge, rebuilt and republished. CLAUDE.md
