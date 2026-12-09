@@ -4,6 +4,13 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-09
+- **Summoned while standing right beside the desk, it swung a corner through you** (owner, Pi dry run). It skipped
+  driving and turned on the spot; its corners sweep 0.72 m. The pretend room has no person for the LiDAR to see; the
+  real desk would refuse the turn on seeing your legs, but it shouldn't rely on that. Fix (sim core, so Pi too): no
+  parking turn when you're inside that circle; it says "you're right beside the desk, so it won't turn". Tests:
+  `test_hw_loop.js` + parking scenario. Long sims (slots, roundtrip, battery, navdiag, drift) unchanged.
+- **App: the desk's triangle marked the back of the monitor**, so a desk correctly facing you looked backwards. Now a
+  thick line marks the side you sit at. Docking still parks keyboard-side down on the plan (as designed).
 - **Room plan on the Pi showed only ~a quarter of the room** (owner testing the Pi with the app). Cause: the Pi's desk
   program never sent its map, so the app drew the bridge's own idle practice room (only what it sees from its dock),
   with the Pi's desk position on top. Fix: runtime.js sends its map to `/v1/sim/map` every 1.2 s, like the browser

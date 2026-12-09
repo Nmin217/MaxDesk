@@ -133,6 +133,19 @@ async function rig(worldOpts = {}, { gyro = !!process.env.GYRO } = {}) {
 const withThings = (circs, rects = []) => ({ rays: 500, room: { ...ROOM, circs: [...ROOM.circs, ...circs], rects: [...ROOM.rects, ...rects] } });
   const moved = (r) => Math.hypot(r.world.pose.x - START.x, r.world.pose.y - START.y);
 
+  await test('summoned while standing right beside the desk: it does not turn on the spot (a corner would swing into you)', async () => {
+    const r = await rig();
+    try {
+      await r.tick(60);
+      const h0 = r.world.pose.heading;
+      await r.summon(START.x + 0.7, -START.y);            // 0.7 m to the side of the desk's centre (its corners sweep 0.72 m)
+      await r.tick(240);
+      assert.ok(Math.abs(r.world.pose.heading - h0) < 0.05, `turned ${((r.world.pose.heading - h0) * 180 / Math.PI).toFixed(0)} deg`);
+      assert.ok(moved(r) < 0.05, `moved ${moved(r).toFixed(2)} m`);
+      assert.match(r.runtime.sim.getStatusText(), /right beside the desk/);
+    } finally { await r.done(); }
+  });
+
   await test('bay: someone sitting at the desk: a summon never moves it and the app says why', async () => {
     const r = await rig(withThings([COLUMN, ...LEGS]));
     try {

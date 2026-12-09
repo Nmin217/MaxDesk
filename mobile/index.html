@@ -493,7 +493,7 @@ function drawPlan(){
  if(Number.isFinite(tx)&&Number.isFinite(ty)){const px=tx*sx,py=ty*sy,k=10*dpr;g.strokeStyle=css('--accent');g.lineWidth=2*dpr;g.beginPath();g.arc(px,py,k,0,7);g.moveTo(px-k*1.7,py);g.lineTo(px-k*.6,py);g.moveTo(px+k*.6,py);g.lineTo(px+k*1.7,py);g.moveTo(px,py-k*1.7);g.lineTo(px,py-k*.6);g.moveTo(px,py+k*.6);g.lineTo(px,py+k*1.7);g.stroke()}
  if(s&&s.user&&Number.isFinite(+s.user.x)){g.fillStyle=css('--ink');g.beginPath();g.arc(s.user.x*sx,s.user.y*sy,6*dpr,0,7);g.fill();g.strokeStyle=css('--bg');g.lineWidth=2*dpr;g.stroke()}
  if(p){g.save();g.translate(p.x*sx,p.y*sy);g.rotate(p.th);const w=1.12*sx,h=0.72*sy;g.fillStyle=css('--accent');g.strokeStyle=css('--accent-ink');g.lineWidth=1.5*dpr;g.beginPath();g.rect(-w/2,-h/2,w,h);g.fill();g.stroke();
-  g.fillStyle=css('--accent-ink');g.beginPath();g.moveTo(0,-h/2+2*dpr);g.lineTo(-5*dpr,-h/2+10*dpr);g.lineTo(5*dpr,-h/2+10*dpr);g.closePath();g.fill();g.restore()}
+  g.fillStyle=css('--accent-ink');g.fillRect(-w/2+3*dpr,h/2-5*dpr,w-6*dpr,3*dpr);g.restore()}   // thick line = the side you sit at (keyboard side)
 }
 let planRAF=0;function planLoop(){drawPlan();planRAF=$('tab-control').classList.contains('active')&&!document.hidden?requestAnimationFrame(planLoop):0}
 function startPlanLoop(){if(!planRAF)planRAF=requestAnimationFrame(planLoop)}

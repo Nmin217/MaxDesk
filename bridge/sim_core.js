@@ -932,12 +932,17 @@ function startReturn(){
   startTrip('return');mode='home';active=true;parkTh=null;didArrive=false;arT=0;trail=[];retreats=0;waitT=0;peakA=0;rp=0;minGap=1e9;stuckTime=0;recovery=null;recoveryT=0;
   stuckWindowT=0;stuckCmdTransT=0;stuckCmdRotT=0;stuckWindowX=T.x;stuckWindowY=T.y;stuckWindowTh=T.th;headTarget=T.th;headState='SETTLED';setSt('Returning to start…','');
 }
+// Turning on the spot sweeps the desk's corners round a circle of radius hypot(HW,HH) (~0.72 m). If you're inside
+// that circle (plus your own size and a margin), a corner would swing into you: don't turn, stay as it is.
+// Returns false then. (On the real desk the LiDARs would also see your legs; this doesn't rely on that.)
 function startParking(){
+  if(Math.hypot(user.x-T.x,user.y-T.y)<Math.hypot(HW,HH)+user.r+8){parkTh=null;return false}
   const u=Math.atan2(user.y-T.y,user.x-T.x);
   const thP=u-Math.PI/2;                                  // local +y points at you
   const thH=Math.sin(u)>0?0:Math.PI;                      // horizontal table: you below -> 0, you above -> PI
   const t=Math.abs(ang(thP,thH))<=.65?thH:thP;
   parkTh=t+Math.round((T.th-t)/(2*Math.PI))*2*Math.PI;parkT=8;   // mod 2*PI here: which SIDE faces you matters
+  return true;
 }
 function update(dt){time+=dt;syncTruth();
 
@@ -1016,7 +1021,8 @@ if(active){
    }else{
     active=false;endTrip('arrived');
     if(mode==='home'){parkTh=Math.round(T.th/(2*Math.PI))*2*Math.PI;parkT=8;didArrive=false;readyPending=true;setSt('Arrived – back at start, turning to park','ok')}
-    else{startParking();didArrive=true;arT=0;readyPending=true;setSt('Arrived – turning to face you','ok')}
+    else if(startParking()){didArrive=true;arT=0;readyPending=true;setSt('Arrived – turning to face you','ok')}
+    else{didArrive=true;arT=0;readyPending=false;setSt('Ready - you\'re right beside the desk, so it won\'t turn (a corner could swing into you)','ok')}
    }
   }
   else if(!path.length)setSt('No safe path – waiting','warn')

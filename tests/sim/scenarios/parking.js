@@ -13,3 +13,9 @@ function parkTest(ux,uy){
   return {user:[ux,uy],doneAt:+doneAt.toFixed(1),deskPos:[Math.round(T.x),Math.round(T.y)],tableOffHorizontalDeg:horiz,keyboardFacesUserWithinDeg:Math.round(d),collisions:coll};
 }
 for(const [x,y] of [[700,430],[400,450],[740,230],[120,250],[720,50],[90,440]])console.log(JSON.stringify(parkTest(x,y)));
+
+// Standing right beside the desk (inside the circle its corners sweep when it turns): it must not turn at all.
+{__seed=21;reset();const th0=T.th;user.x=HOME.x+35;user.y=HOME.y;active=true;rp=0;
+ for(let t=0;t<5;t+=1/60)update(1/60);
+ const ok=Math.abs(T.th-th0)<.05&&/right beside/.test($('st').textContent);
+ console.log(JSON.stringify({user:'right beside the desk',turnedDeg:Math.round((T.th-th0)*180/Math.PI),result:ok?'stayed put':'did not stay put'}))}
