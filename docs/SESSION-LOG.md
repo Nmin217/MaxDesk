@@ -92,6 +92,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   Phone driving watched from the Pi for 60 s: 7.7 m, top 0.87 m/s, smooth; worst step 15.7 ms (none over budget).
   The status says "timed out — input lost" after every normal stick release, and "(simulation)" on the real desk:
   wording for the cloud chat.
+  Speed: the desk held 0.40 m/s (the app's slider starts at 35 %; above 50 % asks to confirm), 2.75 m in a 7 s hold.
+- Cloud chat fixes on the Pi (d0c3f8e map to the app, a639302 LiDAR dots + no false 'input lost', af2d7bb): the
+  Pi was updated and the dry run restarted; the phone recheck is still to do. Killing the dry run left its bridge
+  on port 8787 (EADDRINUSE on restart): given to the cloud chat.
 - Left open: female jumpers -> the other 5 safety pins; floor drive test (needs the
   belly pan and tidy wiring); phone app on the real Pi; a clean standby test from a full, rested battery.
 - Next: get a CANable / HAT, then `fw25_enable_test.py` -> Readout -> Self test -> Joystick.
