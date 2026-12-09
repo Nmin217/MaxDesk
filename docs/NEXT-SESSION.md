@@ -16,7 +16,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   plainly when the adapter refused frames (`tx` in the helper's status).
 - The Pi's FRC heartbeat now carries the UTC time of day like the roboRIO's (bytes 0-3).
 - **Power, on blocks, joystick ~1 min** (DS log): 48.5 A peak, median 1.5 A, 0.92 Wh; battery 12.43 -> 10.95 V
-  lowest. PDH ch 2's drive motor peaked at only 2.3 A (the others 11-13 A): check that module. Read power from
+  lowest. PDH channels: drive motors on 0, 1, 10, 16 (11-13 A peaks), steering on 2, 3, 11, 17 (2-3 A); the self test
+  passed on all four modules after the redeploy (drive +-10 % moved 0.91-0.93 m on every module). Read power from
   **Driver Station logs** (record = 47 bytes; PDH = 20 x 10-bit, 3 per 4 bytes LE, + 4 x 8-bit /16).
   `tools/battery_log.py` (listen only) waits for the HAT. The SPARKs read the battery ~1 V high.
 - Rough real-world estimate: idle electronics dominate (~2.5-3 A with roboRIO + radio + Pi + LiDARs + SPARKs), so

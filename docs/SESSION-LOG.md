@@ -40,7 +40,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   its enable-time retry tries to save settings, which firmware 25 refuses -> all modules STOPPED. Redeploy.)
 - **First drive power test** (frame on blocks, wheels in the air, joystick ~1 min, DS log 14_36_06): battery
   12.43 V at rest, lowest 10.95 V; total current peak 48.5 A (~600 W), median 1.5 A / 90th pct 11.7 A while
-  moving; 0.92 Wh used in 3 min. Drive channels peaked 11-13 A except PDH ch 2 (2.3 A). The SPARKs read the
+  moving; 0.92 Wh used in 3 min. Drive motors (PDH 0, 1, 10, 16) peaked 11-13 A; steering (2, 3, 11, 17) 2-3 A. The SPARKs read the
   battery ~1 V higher than the roboRIO (13.39 vs 12.43 V). Decoder: PDH block = 20 x 10-bit (3 per 4 bytes, LE)
   + 4 x 8-bit /16; DS log record 47 bytes.
 - **CAN noise source found: the CANivore.** roboRIO's DS CAN numbers, robot disabled: CANivore unplugged ->
@@ -53,7 +53,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   on charge: 12.5 V resting after the day's use; the PDH and roboRIO agree (12.4 V), the SPARKs read ~1 V high.
 - Brief for the cloud chat: per-LiDAR status in the app (`CHAT-BRIEF-2026-12-09-lidar-app.md`, laptop only).
 - **Bench program redeployed** to the roboRIO from `firmware/module-test` (WPILib 2026 on the laptop, team 0,
-  over USB): the enable-time retry no longer tries to save settings.
+  over USB): the enable-time retry no longer tries to save settings. **Self test after it: all 4 modules PASS**
+  (steering 0/90/180/270 within 0.6 deg; drive +-10 % moved 0.91-0.93 m each; 33.6 A peak, 0.27 Wh).
 - Left open: female jumpers -> the other 5 safety pins; floor drive test (needs the
   belly pan and tidy wiring); phone app on the real Pi; a clean standby test from a full, rested battery.
 - Next: get a CANable / HAT, then `fw25_enable_test.py` -> Readout -> Self test -> Joystick.
