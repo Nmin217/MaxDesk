@@ -52,7 +52,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - Battery logs stopped (they need the CANivore); fixed a hang when the adapter stays gone (f1df963). Battery put
   on charge: 12.5 V resting after the day's use; the PDH and roboRIO agree (12.4 V), the SPARKs read ~1 V high.
 - Brief for the cloud chat: per-LiDAR status in the app (`CHAT-BRIEF-2026-12-09-lidar-app.md`, laptop only).
-- Left open: female jumpers -> the other 5 safety pins; redeploy the bench program; floor drive test (needs the
+- **Bench program redeployed** to the roboRIO from `firmware/module-test` (WPILib 2026 on the laptop, team 0,
+  over USB): the enable-time retry no longer tries to save settings.
+- Left open: female jumpers -> the other 5 safety pins; floor drive test (needs the
   belly pan and tidy wiring); phone app on the real Pi; a clean standby test from a full, rested battery.
 - Next: get a CANable / HAT, then `fw25_enable_test.py` -> Readout -> Self test -> Joystick.
 

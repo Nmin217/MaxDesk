@@ -25,7 +25,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - Battery test routine: charge to "done", rest 2 h+, note the resting volts per battery (full = 12.8-13.0 V),
   stop at 11.8 V resting.
 - The roboRIO runs a bench build older than f985307: after a failed start-up configure, enabling can't save
-  settings and all modules stay STOPPED. Fix: Restart Robot Code while disabled; **redeploy** soon.
+  settings and all modules stay STOPPED. **Redeployed 2026-12-09** from `firmware/module-test`; if a start-up configure still fails, Restart Robot Code
+  while disabled.
 - Safety pins: 29 (front) passed; 31, 32, 37, 13, 7 need a female-female jumper.
 - Per-LiDAR app status is with the cloud chat (`CHAT-BRIEF-2026-12-09-lidar-app.md` on the laptop).
 
