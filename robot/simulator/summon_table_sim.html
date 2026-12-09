@@ -1412,7 +1412,8 @@ if(held&&active)closeFollowUntil=time+1.5;
 if(held&&active&&!estop&&!recovery&&low&&du>(mode==='user'?80:10))setSt('Safety hold - something in the swept path','warn');
 if(active&&!estop&&!locLost&&!cordLock()){
   if(Math.hypot(T.x-progX,T.y-progY)>15||du<progDu-15){progX=T.x;progY=T.y;progDu=Math.min(progDu,du);progT=0}else progT+=dt;
-  if(progT>BOXED_T){const msg="I'm boxed in - clear the space around me, then call me again";
+  if(progT>BOXED_T){const msg=mode==='home'&&!path.length?"I can't get to the dock: something is on it or in the way (someone standing there?). Clear it, then press Return again - I'm boxed in until then"
+    :"I'm boxed in - clear the space around me, then call me again";
     active=false;path=[];recovery=null;stuckTime=0;endTrip('blocked');cx=cy=w=0;setSt(msg,'bad');batAlert(msg);progReset()}
 }else progReset();
 

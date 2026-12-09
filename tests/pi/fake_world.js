@@ -21,6 +21,8 @@ const SENSORS = [[-0.254, 0.572], [0.254, -0.572]];     // the two low LiDARs, o
 function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -95 * PX, heading: Math.PI / 2 },
   slip = { scale: 0.02, yawPerM: 0.01 }, rays = 180, maxRange = 6, scanHz = 10, noise = 0.01, seed = 1, units = null } = {}) {
   const kin = S.createKinematics(modules.map(m => ({ x: m.x, y: m.y })));
+  room = { ...room, circs: [...room.circs] };   // our own list, so a person can be added without changing ROOM
+  let person = null;
   const pose = { ...start };
   let t = 0, scanT = -1, seq = 0, scan = null, contacts = 0, inContact = false, scansOn = true;
   let rnd = seed; const rand = () => { rnd = (rnd * 16807) % 2147483647; return rnd / 2147483647; };
@@ -104,6 +106,12 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
     lidar: { read: () => (scan ? { rays: scan, ageMs: (t - scanT) * 1000, seq } : null) },
     takeUnitScans() { const u = unitScans; unitScans = null; return u; },   // new raw scans since the last call, or null
     stopScans() { scansOn = false; },   // the LiDAR "unplugged": no new scans, the last one ages
+    // A person standing at (x, y) (field metres), seen by the LiDARs and counted as a contact like furniture. null = none.
+    setPerson(p) {
+      if (person) room.circs.splice(room.circs.indexOf(person), 1);
+      person = p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y, r: 0.22, z1: 1.8, person: true } : null;
+      if (person) room.circs.push(person);
+    },
     get pose() { return { ...pose }; },
     get contacts() { return contacts; },
     get time() { return t; }

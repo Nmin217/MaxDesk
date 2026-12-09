@@ -84,7 +84,11 @@ function waitForBridge(port, tries = 150) {
   const lidar = createLidarBus({ units: s.lidars, baud: s.lidarBaud, sim: SIM, log });
   const inputs = createSafetyInputs({ pins: s.pins, noEstop: s.noEstop, sim: SIM, log });
   const io = createPiIO({ bus, lidar, inputs, modules: s.moduleList });
-  const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + s.port, dataDir, bay: s.bayOptions, expectedModules: s.moduleList.map(m => m.name) });
+  // --sim: the pretend LiDARs' map in a new empty folder, so it never mixes with (or loads into) the real desk's map.
+  let token = process.env.SUMMON_TOKEN || '';
+  if (!token) try { token = fs.readFileSync(path.join(dataDir, 'bridge-token.txt'), 'utf8').trim(); } catch (_) {}
+  const mapDir = SIM ? fs.mkdtempSync(path.join(os.tmpdir(), 'maxdesk-sim-')) : dataDir;
+  const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + s.port, dataDir: mapDir, token: token || undefined, bay: s.bayOptions, expectedModules: s.moduleList.map(m => m.name) });
   if (!(await rt.start())) { console.error('The desk software could not reach the bridge.'); return shutdown(1); }
   console.log('Running. Pair a phone with the code the bridge printed. Ctrl+C (or systemctl stop maxdesk) to stop.');
 

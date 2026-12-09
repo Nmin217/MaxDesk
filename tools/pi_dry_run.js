@@ -10,10 +10,12 @@
  *
  * It starts the bridge (the phone app's server, port 8787), then the Pi runtime with pi_io.js on the fake SPARK bus
  * and the fake room from the tests. Open the address the bridge prints on your phone, pair, and summon: the pretend
- * desk drives through the real stack. Every 10 s it reports how long each 60 Hz control step took (it has 16.7 ms),
+ * desk drives through the real stack. The room starts unknown every run: the map is learned as the LiDAR sees it. Every 10 s it reports how long each 60 Hz control step took (it has 16.7 ms),
  * how late the steps started, CPU use and memory.
  */
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
 const { spawn } = require('child_process');
 const http = require('http');
 const root = path.join(__dirname, '..');
@@ -43,7 +45,13 @@ function waitForBridge(tries = 100) {
   const world = createFakeWorld({ bus, modules: DEFAULT_MODULES });
   const io = createPiIO({ bus, lidar: world.lidar, inputs: { estopEngaged: () => false, readCord: () => ({ plugged: false, interlock_on: true }) } });
   // The runtime reads the bridge's pairing key from the same folder; we drive its loop ourselves to time each step.
-  const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + PORT, autoLoop: false });
+  // The pretend room's map goes in a new empty folder each run, never in ~/.maxdesk: there it would be loaded again next
+  // time (obstacles on the map before the LiDAR has seen them) and by the real desk. The pairing key stays in ~/.maxdesk.
+  const keyDir = process.env.MAXDESK_DATA_DIR || path.join(os.homedir(), '.maxdesk');
+  let token = process.env.SUMMON_TOKEN || '';
+  if (!token) try { token = fs.readFileSync(path.join(keyDir, 'bridge-token.txt'), 'utf8').trim(); } catch (_) {}
+  const mapDir = fs.mkdtempSync(path.join(os.tmpdir(), 'maxdesk-dryrun-'));
+  const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + PORT, autoLoop: false, token, dataDir: mapDir });
   if (!(await rt.start())) { console.error('The runtime could not reach the bridge.'); bridge.kill(); process.exit(1); }
   console.log('\nDry run started: pretend motors, pretend room, the real desk software at ' + HZ + ' Hz.');
   console.log(DEMO ? 'Demo: the desk drives across the room and back by itself, so the timing covers real driving.'
@@ -54,6 +62,7 @@ function waitForBridge(tries = 100) {
   const demo = () => { if (!DEMO) return; demoT += DT; if (demoT < 20) return; demoT = 0;
     if (demoLeg++ % 2 === 0) { rt.sim.setUser({ x: 700, y: 430, r: 13 }); rt.sim.clickGo(); } else rt.sim.clickBack(); };
 
+  let lastUser = {};
   let steps = 0, sum = 0, worst = 0, over = 0, lateWorst = 0, n10 = 0, polling = false, pushing = false;
   let lastPoll = 0, lastPush = 0, cpu0 = process.cpuUsage(), t0 = Date.now(), next = performance.now();
   const startedAt = Date.now();
@@ -65,6 +74,10 @@ function waitForBridge(tries = 100) {
     if (!polling && now - lastPoll >= 100) { lastPoll = now; polling = true; rt.pollNow().finally(() => { polling = false; }); }
     if (!pushing && now - lastPush >= 100) { lastPush = now; pushing = true; rt.pushStateNow().finally(() => { pushing = false; }); }
     const a = performance.now();
+    // You, where the app says you are (the summon spot): a body the pretend LiDARs see, as on the real desk. Without it
+    // the desk drove straight through "you" (only a dot on the map).
+    const u = rt.sim.getState().user;
+    if (u && (u.x !== lastUser.x || u.y !== lastUser.y)) { lastUser = { x: u.x, y: u.y }; world.setPerson({ x: u.x * 0.02, y: -u.y * 0.02 }); }
     world.step(DT);
     demo();
     await rt.tickOnce(DT);
@@ -79,7 +92,7 @@ function waitForBridge(tries = 100) {
     const mem = process.memoryUsage().rss / 1048576, p = world.pose, s = rt.sim.getState();
     console.log(`[${Math.round((Date.now() - startedAt) / 1000)} s] step avg ${(sum / n10).toFixed(1)} ms, worst ${worst.toFixed(1)} ms ` +
       `(budget 16.7), over budget ${over}/${n10}, started late by up to ${lateWorst.toFixed(0)} ms | CPU ${cpuPct.toFixed(0)}% of one core, ` +
-      `memory ${mem.toFixed(0)} MB | desk ${s.active ? 'driving' : 'parked'} at (${p.x.toFixed(1)}, ${(-p.y).toFixed(1)}) m: ${rt.sim.getStatusText()}`);
+      `memory ${mem.toFixed(0)} MB | touched something ${world.contacts}x | desk ${s.active ? 'driving' : 'parked'} at (${p.x.toFixed(1)}, ${(-p.y).toFixed(1)}) m: ${rt.sim.getStatusText()}`);
     const warm = Date.now() - startedAt < 12000;
     const verdict = warm ? '(warm-up: the first seconds are always slower)' : worst < 12 && over === 0 ? 'OK: plenty of headroom' : worst < 16.7 && over === 0 ? 'OK, but close to the limit' : (over <= 2 ? 'Mostly OK: ' + over + ' slow step(s)' : 'TOO SLOW: ' + over + ' steps missed the 16.7 ms budget');
     console.log('           ' + verdict);

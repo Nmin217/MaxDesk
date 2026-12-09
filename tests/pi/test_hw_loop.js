@@ -152,6 +152,22 @@ const withThings = (circs, rects = []) => ({ rays: 500, room: { ...ROOM, circs: 
     } finally { await r.done(); }
   });
 
+  await test('you standing on the dock (the LiDARs see you): Return to the dock stops short of you, no contact', async () => {
+    const r = await rig();
+    try {
+      await r.tick(60); await r.summon(7, 4.5);
+      for (let t = 0; t < 60 && (t < 1 || r.runtime.sim.getState().active || r.runtime.sim.getState().parkTh !== null); t += dt) await r.tick();
+      assert.ok(moved(r) > 2, 'went out into the room first');
+      r.world.setPerson({ x: START.x, y: START.y });       // you, standing right where it docks
+      r.runtime.sim.clickBack();
+      let closest = Infinity;
+      for (let t = 0; t < 40; t += dt) { await r.tick(); closest = Math.min(closest, Math.hypot(r.world.pose.x - START.x, r.world.pose.y - START.y)); }
+      assert.equal(r.world.contacts, 0, 'never touched you');
+      assert.ok(closest > 0.5, `stopped short of you (centre came within ${closest.toFixed(2)} m)`);
+      assert.match(r.runtime.sim.getStatusText(), /dock|Safety hold|No safe path|waiting/i, 'says why it is not docking');
+    } finally { await r.done(); }
+  });
+
   await test('summoned while standing right beside the desk: it does not turn on the spot (a corner would swing into you)', async () => {
     const r = await rig();
     try {

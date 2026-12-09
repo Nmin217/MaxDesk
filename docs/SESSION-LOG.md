@@ -4,6 +4,17 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-09
+- **3D tab: look around the room**, not only at the desk: two fingers (or right/Shift-drag) slide the view, pinch
+  zooms, one finger orbits; a "Follow desk" button appears once you slide away and snaps back.
+- **Obstacles were on the map before being learned** (owner, Pi dry run): `pi_dry_run.js` and `desk.js --sim` saved
+  the pretend room's map in `~/.maxdesk` (the real desk's folder), so each run reloaded the last one's obstacles, and
+  the real desk would have too. Both now keep it in a new empty temp folder each run. The real desk still remembers
+  its room (on purpose). Owner: delete the old pretend map on the Pi (`rm ~/.maxdesk/summonMap*`).
+  Left open: the app has no "Forget map" button though its "Lost" message mentions one.
+- **The desk drove over "you" in the Pi dry run** (standing on the dock, then Return): the pretend room had no body
+  at your spot, only a dot. Now a person stands at your spot in the pretend room (`fake_world.setPerson`), as the
+  browser simulator does and as real legs would; the report counts contacts. Return with you on the dock: stops short,
+  0 contacts, and now says "I can't get to the dock: something is on it or in the way (someone standing there?)".
 - **From the Pi phone test (other chat's notes):** the Pi now sends the plan's live LiDAR dots (`lidar`, from the
   brain's hits, angle/range from the desk centre, at most ~240); letting go of the stick says "Manual drive: stopped"
   (the "connection lost?" warning only if the phone goes quiet mid-drive); "(simulation)" is gone on the real desk.
