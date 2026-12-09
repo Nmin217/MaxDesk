@@ -4,6 +4,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-09
+- **Bench program: Cart modes merged into Joystick and Phone app** (owner asked why they were separate). Now 4 modes:
+  Readout, Self test, Joystick (hold RB; right stick turns), Phone app (drive + turn). Turning switches itself off
+  (with a message) if module positions aren't measured. Owner: `./gradlew deploy` again to get it.
 - **3D tab: look around the room**, not only at the desk: two fingers (or right/Shift-drag) slide the view, pinch
   zooms, one finger orbits; a "Follow desk" button appears once you slide away and snaps back.
 - **Obstacles were on the map before being learned** (owner, Pi dry run): `pi_dry_run.js` and `desk.js --sim` saved

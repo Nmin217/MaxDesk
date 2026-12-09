@@ -57,7 +57,7 @@ input[type=range]{flex:1;accent-color:var(--accent)}
     <div class="row"><span class="hint">Speed</span><input id="speed" type="range" min="10" max="100" step="10" value="50"><span id="speedv" class="val"></span></div>
     <div><p class="hint" style="margin-bottom:6px">Hold to point the wheels (no driving)</p>
       <div class="seg"><button data-deg="0">0° fwd</button><button data-deg="90">90° left</button><button data-deg="180">180° back</button><button data-deg="270">270° right</button></div></div>
-    <div><p class="hint" style="margin-bottom:6px">Hold to turn (Cart mode only; works while dragging the pad)</p>
+    <div><p class="hint" style="margin-bottom:6px">Hold to turn (works while dragging the pad)</p>
       <div class="seg" style="grid-template-columns:1fr 1fr"><button data-turn="1">⟲ Turn left</button><button data-turn="-1">Turn right ⟳</button></div></div>
   </section>
 
@@ -127,10 +127,9 @@ function render(s){
   $('link').textContent=linkOk?(mode||'roboRIO'):'No roboRIO';$('link').className='pill '+(linkOk?'ok':'bad');
   let h;
   if(!linkOk)h='The laptop can\'t reach the roboRIO. Check the USB cable or radio, and that the robot program is deployed.';
-  else if(mode==='APP')h='<b>Ready.</b> Drag on the pad to drive, or hold a direction button to point the wheels.';
-  else if(mode==='CART_APP')h='<b>Cart ready.</b> Drag to drive, hold Turn left/right to rotate (both at once works). Wheels each take their own angle.';
-  else if(mode==='DISABLED')h='In the dashboard set <b>Test Mode → Phone app (test link)</b> (loose modules) or <b>Cart: phone app</b> (bolted to a cart), then <b>Enable TeleOp</b> in the Driver Station.';
-  else h=`The robot is running <b>${mode}</b>. Disable, set Test Mode to <b>Phone app (test link)</b> or <b>Cart: phone app</b>, then enable again.`;
+  else if(mode==='APP')h='<b>Ready.</b> Drag on the pad to drive, hold Turn left/right to turn (both at once works), or hold a direction button to point the wheels.';
+  else if(mode==='DISABLED')h='In the dashboard set <b>Test Mode → Phone app (drive + turn)</b>, then <b>Enable TeleOp</b> in the Driver Station.';
+  else h=`The robot is running <b>${mode}</b>. Disable, set Test Mode to <b>Phone app (drive + turn)</b>, then enable again.`;
   $('help').innerHTML=h;$('help').classList.toggle('warn',!linkOk);
   const mods=s.modules||[];
   $('mods').innerHTML=mods.length?mods.map(m=>{

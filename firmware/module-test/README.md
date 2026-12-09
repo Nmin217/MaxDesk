@@ -165,7 +165,7 @@ appears there. Pick a mode, then enable **TeleOperated**.
 
 **No dashboard? Pick the mode with the Xbox controller.** While the robot is **disabled**, press **Start** for the next
 mode or **Back** for the previous one. The controller rumbles and the Driver Station's message window shows e.g.
-"Mode 5/6: Cart: joystick (hold RB, right stick turns)". Then enable TeleOperated. While enabled, Start and Back do
+"Mode 3/4: Joystick (hold RB, right stick turns)". Then enable TeleOperated. While enabled, Start and Back do
 nothing (they say "Disable first"), so the mode can't change mid-drive. A change on the dashboard chooser wins. **Enter disables and Space is
 emergency stop** in the Driver Station, so keep a hand near them. Every enable restarts the
 chosen test.
@@ -174,12 +174,16 @@ chosen test.
 |---|---|---|
 | **Readout** (default) | No | Turn each wheel by hand. `FL/AngleDeg`, `FR/AngleDeg`, `RL/AngleDeg` should change smoothly, 0→360, increasing when the wheel turns counter-clockwise seen from above. With the calibration tool fitted, each should read ≈0. |
 | **Self test** | Yes, slow | Runs on all modules at once and reports PASS/FAIL per module (see below). |
-| **Joystick** | Only while **RB is held** | Left stick: all wheels point and drive the way the stick points (max 15 %). A/B/X/Y: snap to 0/90/180/270°. Let go of RB and everything stops. |
-| **Phone app** | Only while your finger is on the test page | The same as Joystick, driven from your phone through `tests/hardware/app-drive-test` (see its README). Stops if commands stop for 0.3 s. |
+| **Joystick** | Only while **RB is held** | Left stick drives any direction, right stick left/right turns (both at once works), max 15 %. A/B/X/Y: snap every wheel to 0/90/180/270°. Let go of RB and everything stops. |
+| **Phone app** | Only while your finger is on the test page | The same from your phone through `tests/hardware/app-drive-test` (see its README): drag = drive, Turn left/right = turn, direction buttons = point. Stops if commands stop for 0.3 s. |
 
-| **Cart: joystick** / **Cart: phone app** | Only while RB / a finger is held | Real swerve for modules **bolted to a cart or frame**. Left stick (or the pad) drives any direction, right stick (or Turn left/right) rotates, both at once. Each wheel gets its own angle and speed from WPILib's `SwerveDriveKinematics`. |
+Driving without turning moves every wheel the same way, so it works with loose modules too. **Turning** is real
+swerve (each wheel its own angle and speed from WPILib's `SwerveDriveKinematics`), so it needs the modules bolted to
+a frame at measured positions; until `kCartPositionsMeasured = true` turning is switched off (a message says so) and
+driving straight still works. (These used to be four modes: the two Cart modes are now built into Joystick and Phone
+app.)
 
-**Cart mode setup.** The cart modes need the modules fixed to something, and need to know where
+**Turning setup.** Turning needs the modules fixed to something, and need to know where
 each one is:
 
 1. Bolt the modules to a frame: four at the corners (or three as a triangle, two at the front and
@@ -192,7 +196,7 @@ each one is:
    zero every wheel pointing at the frame's front and set `zeroPointsDeg` to 0 for all.
 5. Check: Joystick mode, hold RB and press **A**. Every wheel should point straight forward. Then
    push the stick gently forward: all four roll the same way. A wheel rolling backwards needs 180
-   added to its `zeroPointsDeg`. Then Cart mode on blocks first,
+   added to its `zeroPointsDeg`. Then try turning on blocks first,
    then on the floor at a low speed setting.
 
 Driving is robot-relative (no gyro yet): "forward" is always the cart's front, even after it turns.

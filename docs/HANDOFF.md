@@ -137,13 +137,12 @@ avoids people and obstacles, and is controlled from a phone app.
    Set Team Number 2197, then **Deploy** (not just Build). Use a USB-B cable to the roboRIO; no radio needed.
 2. Driver Station: team 2197, **TeleOperated** (not Test). Xbox controller in slot 0.
 3. While **disabled**, press **Start** for the next mode or **Back** for the previous one (it rumbles, and the DS
-   message window shows "Mode n/6: …"). Modes:
+   message window shows "Mode n/4: …"). Modes:
    1. Readout;
    2. Self test;
-   3. Joystick (hold RB);
-   4. Phone app;
-   5. Cart: joystick;
-   6. Cart: phone app.
+   3. Joystick (hold RB; right stick turns);
+   4. Phone app (drive + turn).
+   (Until 2026-12-09 there were also two Cart modes; turning is now built into 3 and 4.)
 4. Enable, then **hold RB** to move. Space = emergency stop.
 5. **Phone/browser drive page:** `tests/hardware/app-drive-test`. Needs **Python 3.13** (no 2026 pyntcore for
    3.15): `py -3.13 -m pip install -r requirements.txt`, then `py -3.13 app_link.py`, then open the printed URL

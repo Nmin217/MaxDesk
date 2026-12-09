@@ -33,20 +33,19 @@ import java.util.List;
  *   <li><b>Self test</b>: steering direction check, steer to 0/90/180/270/0, then drive slowly
  *       forward and back at 0 deg. All modules run at once; each passes or fails on its own and a
  *       failed module stops.
- *   <li><b>Joystick</b>: hold RIGHT BUMPER (deadman) and use the left stick; every module
- *       follows the stick. A/B/X/Y point all wheels at 0/90/180/270 deg without driving.
- *   <li><b>Phone app</b>: the same as Joystick, but driven from the test page in
- *       tests/hardware/app-drive-test through its laptop link. The page only sends while a finger
+ *   <li><b>Joystick</b>: hold RIGHT BUMPER (deadman). Left stick drives any direction, right stick left/right
+ *       turns (both at once works). A/B/X/Y point all wheels at 0/90/180/270 deg without driving.
+ *   <li><b>Phone app</b>: the same, driven from the test page in tests/hardware/app-drive-test through its laptop
+ *       link (drag = drive, Turn left/right = turn, direction buttons = point). The page only sends while a finger
  *       is on it; if commands stop arriving for {@link TestLimits#kAppTimeoutSec}, everything stops.
- *   <li><b>Cart</b> (joystick or phone): MODULES BOLTED TO A CART OR FRAME. Real swerve: each wheel
- *       gets its own angle and speed from WPILib's SwerveDriveKinematics, using the module positions
- *       in {@link Constants#kModules}, so the cart can drive any direction and turn at the same
- *       time. Joystick: hold RB, left stick drives, right stick left/right turns. Robot-relative
- *       (no gyro yet): "forward" is the cart's front.
+ *   Driving without turning moves every wheel the same way (works with loose modules). Turning is real swerve:
+ *   each wheel gets its own angle and speed from WPILib's SwerveDriveKinematics and the module positions in
+ *   {@link Constants#kModules}, so it only turns once those are measured (kCartPositionsMeasured). Robot-relative
+ *   (no gyro yet): "forward" is the frame's front. (These were four modes; Cart joystick/phone are now built in.)
  * </ul>
  */
 public class Robot extends TimedRobot {
-  private enum Mode { READOUT, SELF_TEST, JOYSTICK, APP, CART_JOYSTICK, CART_APP }
+  private enum Mode { READOUT, SELF_TEST, JOYSTICK, APP }
 
   private final List<TestModule> modules = Constants.kModules.stream()
       .map(id -> new TestModule(id))
@@ -77,10 +76,8 @@ public class Robot extends TimedRobot {
   public Robot() {
     modeChooser.setDefaultOption("Readout (no motion)", Mode.READOUT);
     modeChooser.addOption("Self test (scripted)", Mode.SELF_TEST);
-    modeChooser.addOption("Joystick (hold RB)", Mode.JOYSTICK);
-    modeChooser.addOption("Phone app (test link)", Mode.APP);
-    modeChooser.addOption("Cart: joystick (RB, right stick turns)", Mode.CART_JOYSTICK);
-    modeChooser.addOption("Cart: phone app", Mode.CART_APP);
+    modeChooser.addOption("Joystick (hold RB, right stick turns)", Mode.JOYSTICK);
+    modeChooser.addOption("Phone app (drive + turn)", Mode.APP);
     SmartDashboard.putData("Test Mode", modeChooser);
     for (TestModule m : modules) {
       if (!m.configOk()) {
@@ -101,10 +98,8 @@ public class Robot extends TimedRobot {
     return switch (m) {
       case READOUT -> "Readout (no motion)";
       case SELF_TEST -> "Self test (scripted)";
-      case JOYSTICK -> "Joystick (hold RB)";
-      case APP -> "Phone app (test link)";
-      case CART_JOYSTICK -> "Cart: joystick (hold RB, right stick turns)";
-      case CART_APP -> "Cart: phone app";
+      case JOYSTICK -> "Joystick (hold RB, right stick turns)";
+      case APP -> "Phone app (drive + turn)";
     };
   }
 
@@ -178,11 +173,12 @@ public class Robot extends TimedRobot {
     if (mode == Mode.SELF_TEST) {
       for (SelfTest t : selfTests) t.start();
     }
-    if ((mode == Mode.CART_JOYSTICK || mode == Mode.CART_APP) && kinematics == null) {
-      System.err.println("Cart mode needs at least 2 modules in Constants.kModules. Not driving.");
-    } else if ((mode == Mode.CART_JOYSTICK || mode == Mode.CART_APP) && !Constants.kCartPositionsMeasured) {
-      System.err.println("WARNING: cart module positions are placeholders. Measure them (Constants.kModules)"
-          + " or turning will make the wheels fight. Driving straight still works.");
+    if ((mode == Mode.JOYSTICK || mode == Mode.APP) && !canTurn()) {
+      String msg = kinematics == null ? "Turning is off: it needs at least 2 modules in Constants.kModules."
+          : "Turning is off: the module positions in Constants.kModules aren't measured yet"
+            + " (kCartPositionsMeasured = false), so the wheels would fight. Driving and pointing still work.";
+      System.err.println(msg);
+      DriverStation.reportWarning(msg, false);
     }
     joystickAngle = Rotation2d.kZero;
     // Ignore whatever command was left over from before this enable.
@@ -203,8 +199,6 @@ public class Robot extends TimedRobot {
       }
       case JOYSTICK -> joystick();
       case APP -> app();
-      case CART_JOYSTICK -> cartJoystick();
-      case CART_APP -> cartApp();
     }
   }
 
@@ -232,6 +226,10 @@ public class Robot extends TimedRobot {
     stopAll();
   }
 
+  /**
+   * Hold RB. Left stick drives any direction, right stick left/right turns (both at once works). A/B/X/Y point every
+   * wheel at 0/90/180/270 deg (the zero check). Driving without turning moves every wheel the same way.
+   */
   private void joystick() {
     if (!controller.getRightBumperButton()) {
       stopAll();
@@ -242,17 +240,41 @@ public class Robot extends TimedRobot {
     if (controller.getBButton()) pointDeg = 90;
     if (controller.getXButton()) pointDeg = 180;
     if (controller.getYButton()) pointDeg = 270;
-    // Robot convention: +x forward (stick up), +y left (stick left). Sticks read up/left as -.
-    driveAll(-controller.getLeftY(), -controller.getLeftX(), pointDeg);
+    // Robot convention: +x forward (stick up), +y left (stick left), turn left = +. Sticks read up/left as -.
+    if (pointDeg >= 0) driveAll(-controller.getLeftY(), -controller.getLeftX(), pointDeg);
+    else drive(-controller.getLeftY(), -controller.getLeftX(), -controller.getRightX());
   }
 
+  /** The test page: drag to drive, hold Turn left/right to turn, hold a direction button to point the wheels. */
   private void app() {
     double[] cmd = freshAppCommand();
     if (cmd == null) {
       stopAll();
       return;
     }
-    driveAll(cmd[1], cmd[2], cmd[3]);
+    if (cmd[3] >= 0) driveAll(cmd[1], cmd[2], cmd[3]);
+    else drive(cmd[1], cmd[2], cmd.length >= 5 ? cmd[4] : 0);
+  }
+
+  /** Turning needs the module positions (it gives each wheel its own angle); without them only straight driving. */
+  private boolean canTurn() {
+    return kinematics != null && Constants.kCartPositionsMeasured;
+  }
+
+  /**
+   * One drive for both modes. Turning: real swerve (cartDrive). No turn input (or turning off): every wheel the same
+   * angle and speed, which is what cartDrive gives with no turn too. Nothing pressed: wheels stay where they point.
+   */
+  private void drive(double x, double y, double turn) {
+    boolean moving = MathUtil.applyDeadband(Math.min(1.0, Math.hypot(x, y)), TestLimits.kDeadband) > 0;
+    boolean turning = canTurn() && MathUtil.applyDeadband(MathUtil.clamp(turn, -1, 1), TestLimits.kDeadband) != 0;
+    if (turning) {
+      cartDrive(x, y, turn);
+    } else if (moving) {
+      driveAll(x, y, -1);
+    } else {
+      for (TestModule m : modules) m.setState(0, Rotation2d.fromDegrees(m.angleDeg()));
+    }
   }
 
   /**
@@ -268,24 +290,6 @@ public class Robot extends TimedRobot {
     }
     if (cmd.length < 4 || now - appFreshSince > TestLimits.kAppTimeoutSec) return null;
     return cmd;
-  }
-
-  private void cartJoystick() {
-    if (!controller.getRightBumperButton()) {
-      stopAll();
-      return;
-    }
-    // Sticks read up/left as -. Right stick left = turn left (counter-clockwise, +omega).
-    cartDrive(-controller.getLeftY(), -controller.getLeftX(), -controller.getRightX());
-  }
-
-  private void cartApp() {
-    double[] cmd = freshAppCommand();
-    if (cmd == null) {
-      stopAll();
-      return;
-    }
-    cartDrive(cmd[1], cmd[2], cmd.length >= 5 ? cmd[4] : 0);
   }
 
   /**
