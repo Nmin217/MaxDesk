@@ -168,7 +168,7 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
 .lidar-wrap{position:relative;aspect-ratio:1;max-height:65vh;min-height:260px;width:100%;border-radius:12px;overflow:hidden;background:#0e1a20;border:1px solid var(--line2)}
 .lidar-wrap canvas{display:block;width:100%;height:100%;touch-action:none}
 .lidar-legend{position:absolute;right:8px;top:8px;display:grid;gap:4px;padding:7px 8px;border-radius:8px;background:rgba(8,18,24,.78);color:#cfdadd;font-size:11px}
-.lidar-legend span{display:flex;align-items:center;gap:6px}.lidar-key{width:8px;height:8px;border-radius:50%;background:#53d1b8}.lidar-key.robot{background:#e8501f}.lidar-key.wall{background:#e0a83e}
+.lidar-legend span{display:flex;align-items:center;gap:6px}.lidar-key{width:8px;height:8px;border-radius:50%;background:#53d1b8}.lidar-key.robot{background:#c9a27a}.lidar-key.wall{background:#e0a83e}.lidar-key.low{background:#4fd8ff}.lidar-key.high{background:#b98cff}.lidar-key.person{background:#ffa24c}
 .lidar-note code{font-family:var(--mono);font-size:12px}
 
 /* Alert banner */
@@ -290,11 +290,11 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
 
 <section id="tab-lidar" class="tab-panel" role="tabpanel" aria-label="3D room">
  <section class="panel">
-  <div class="drive-head"><div><h2>3D room</h2><p class="small" style="margin:2px 0 0">Built from the live map. Drag to orbit, pinch to zoom.</p></div><span id="lidarBadge" class="tag">BUILDING</span></div>
-  <div class="lidar-stats"><div><span class="eyebrow">Obstacles</span><strong id="lidarPoints">—</strong></div><div><span class="eyebrow">Room</span><strong id="lidarRange">—</strong></div><div><span class="eyebrow">Updated</span><strong id="lidarAge">Waiting</strong></div></div>
-  <div class="lidar-wrap"><canvas id="lidarCanvas" aria-label="3D room model"></canvas><div class="lidar-legend"><span><i class="lidar-key wall"></i>Obstacle</span><span><i class="lidar-key"></i>Floor</span><span><i class="lidar-key robot"></i>Desk</span></div></div>
-  <div id="lidarStatus" class="lidar-status" role="status" aria-live="polite">Waiting for the map…</div>
-  <p class="small lidar-note">From <code>/v1/map</code> and <code>/v1/state</code>. A picture of the map, not an obstacle-detection system.</p>
+  <div class="drive-head"><div><h2>What the LiDARs see</h2><p class="small" style="margin:2px 0 0">Live points from the four RPLIDAR C1s. Drag to orbit, pinch to zoom.</p></div><span id="lidarBadge" class="tag">WAITING</span></div>
+  <div class="lidar-stats"><div><span class="eyebrow">Points</span><strong id="lidarPoints">—</strong></div><div><span class="eyebrow">Farthest</span><strong id="lidarRange">—</strong></div><div><span class="eyebrow">Updated</span><strong id="lidarAge">Waiting</strong></div></div>
+  <div class="lidar-wrap"><canvas id="lidarCanvas" aria-label="3D view of the LiDAR points around the desk"></canvas><div class="lidar-legend"><span><i class="lidar-key low"></i>Floor LiDARs (23 cm)</span><span><i class="lidar-key high"></i>Under the desk top</span><span><i class="lidar-key person"></i>Person</span><span><i class="lidar-key robot"></i>Desk</span></div></div>
+  <div id="lidarStatus" class="lidar-status" role="status" aria-live="polite">Waiting for the LiDARs…</div>
+  <p class="small lidar-note">Each RPLIDAR C1 sees one flat slice at its own height: about 500 points a turn, up to 12 m, within a few cm. Anything above or below its slice (a tabletop, a low box) is invisible to it. The faint floor is the saved map. A picture of the scans, not a safety system.</p>
  </section>
 </section>
 
@@ -499,12 +499,18 @@ let planRAF=0;function planLoop(){drawPlan();planRAF=$('tab-control').classList.
 function startPlanLoop(){if(!planRAF)planRAF=requestAnimationFrame(planLoop)}
 $('map').addEventListener('click',e=>{if(!mapData||zoneMode||zonePending)return;const r=$('map').getBoundingClientRect();const x=(e.clientX-r.left)/r.width*mapData.width_m,y=(e.clientY-r.top)/r.height*mapData.height_m;$('x').value=x.toFixed(1);$('y').value=y.toFixed(1);$('x').dataset.edited='1';$('y').dataset.edited='1';updateTargetText();say('Sim: you are now at '+x.toFixed(1)+', '+y.toFixed(1)+' m. Press Summon desk.')});
 window.addEventListener('resize',()=>{mapLayer=null});
-// ============ LiDAR 3D room view (Three.js) ============
+// ============ LiDAR view (Three.js): the RPLIDAR C1 points around the desk ============
+// Points come from /v1/lidar: angle (deg) and range (m) from their own unit, the unit's spot (ox, oy) and its layer, in
+// the desk's frame (the same frame as pose.theta). The floor pair scans at 23 cm, the pair under the desk top just
+// below the top. The last few scans fade out, like a real LiDAR viewer.
 var lidarTimer=null, lidarRenderer=null, lidarScene=null, lidarCamera=null;
-var lidarRoom=null, lidarRobot=null, lidarGrid=null;
-var lidarYaw=0.9, lidarPitch=0.55, lidarRadius=8;
+var lidarFloor=null, lidarRobot=null, lidarGrid=null, lidarDeskTop=null, lidarLegs=[], lidarPucks=null;
+var lidarFrames=[], lidarBeams=null, lidarMapSig='', lidarMapAt=0, lidarTarget={x:0,z:0};
+var lidarYaw=0.9, lidarPitch=0.75, lidarRadius=5;
 var lidarDragging=false, lidarLastX=0, lidarLastY=0;
 var lidarPinchDist=0, lidarPinchRadius=0;
+var LIDAR_LOW_H=0.23, DESK_HALF_L=0.61, DESK_HALF_W=0.38, LEG_X=0.546;
+var LIDAR_DEFAULT_UNITS=[[-0.572,0.254,'low'],[0.572,-0.254,'low'],[0.528,0.3,'high'],[-0.528,-0.3,'high']];
 
 function initLidar3D(){
   if(lidarRenderer) return true;
@@ -517,32 +523,29 @@ function initLidar3D(){
   lidarRenderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true});
   lidarRenderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
   lidarRenderer.setSize(rect.width,rect.height,false);
-  lidarRenderer.setClearColor(0x0e1a20,1);
-
+  lidarRenderer.setClearColor(0x071015,1);
   lidarScene=new THREE.Scene();
-  lidarScene.fog=new THREE.Fog(0x0e1a20,7,24);
-  lidarCamera=new THREE.PerspectiveCamera(50,rect.width/rect.height,0.1,120);
+  lidarScene.fog=new THREE.Fog(0x071015,9,28);
+  lidarCamera=new THREE.PerspectiveCamera(50,rect.width/rect.height,0.05,120);
+  lidarScene.add(new THREE.AmbientLight(0xffffff,0.6));
+  var d1=new THREE.DirectionalLight(0xffffff,0.8); d1.position.set(3,6,4); lidarScene.add(d1);
 
-  lidarScene.add(new THREE.AmbientLight(0xffffff,0.55));
-  var d1=new THREE.DirectionalLight(0xa8e8df,0.9); d1.position.set(3,6,4); lidarScene.add(d1);
-  var d2=new THREE.DirectionalLight(0x4b9dd1,0.45); d2.position.set(-4,3,-3); lidarScene.add(d2);
+  lidarGrid=new THREE.GridHelper(30,30,0x1d3a44,0x12262d); lidarScene.add(lidarGrid);
 
-  lidarGrid=new THREE.GridHelper(20,40,0x2b535f,0x1d3a44);
-  lidarScene.add(lidarGrid);
-
-  lidarRoom=new THREE.Group(); lidarScene.add(lidarRoom);
-
+  // The desk, roughly to scale: frame, the four swerve modules, the two legs, a see-through top, and the four LiDARs.
   lidarRobot=new THREE.Group(); lidarScene.add(lidarRobot);
-  var body=new THREE.Mesh(
-    new THREE.BoxGeometry(0.56,0.10,0.36),
-    new THREE.MeshStandardMaterial({color:0x8a5a2b,roughness:0.6,metalness:0.2})
-  );
-  body.position.y=0.05; lidarRobot.add(body);
-  var arrow=new THREE.Mesh(
-    new THREE.ConeGeometry(0.09,0.22,4),
-    new THREE.MeshStandardMaterial({color:0x51dfc1,emissive:0x1a7a6c,emissiveIntensity:0.6})
-  );
-  arrow.rotation.x=-Math.PI/2; arrow.position.set(0,0.05,0.28); lidarRobot.add(arrow);
+  var alu=new THREE.MeshStandardMaterial({color:0x9aa3ab,roughness:0.5,metalness:0.6});
+  var dark=new THREE.MeshStandardMaterial({color:0x2c3238,roughness:0.6,metalness:0.3});
+  function box(w,h,d,mat,x,y,z){var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);lidarRobot.add(m);return m}
+  box(DESK_HALF_L*2-0.1,0.05,0.025,alu,0,0.09,-DESK_HALF_W+0.0125);                           // back rail
+  box(0.025,0.05,DESK_HALF_W*2-0.1,alu,-DESK_HALF_L+0.0125,0.09,0); box(0.025,0.05,DESK_HALF_W*2-0.1,alu,DESK_HALF_L-0.0125,0.09,0);   // side rails
+  box(0.025,0.05,DESK_HALF_W*2,alu,-LEG_X,0.09,0); box(0.025,0.05,DESK_HALF_W*2,alu,LEG_X,0.09,0);                                       // leg rails
+  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(c){box(0.09,0.09,0.09,dark,c[0]*(DESK_HALF_L-0.045),0.07,c[1]*(DESK_HALF_W-0.045));
+    var w=new THREE.Mesh(new THREE.CylinderGeometry(0.038,0.038,0.03,20),dark);w.rotation.z=Math.PI/2;w.position.set(c[0]*(DESK_HALF_L-0.045),0.038,c[1]*(DESK_HALF_W-0.045));lidarRobot.add(w)});
+  var legMat=new THREE.MeshStandardMaterial({color:0x1e1e1e,roughness:0.5,metalness:0.4});
+  [-1,1].forEach(function(sx){lidarLegs.push(box(0.06,1,0.06,legMat,sx*LEG_X,0.6,0));box(0.05,0.03,0.6,legMat,sx*LEG_X,0.13,0)});
+  lidarDeskTop=box(DESK_HALF_L*2,0.03,DESK_HALF_W*2,new THREE.MeshStandardMaterial({color:0xc9a27a,roughness:0.7,transparent:true,opacity:0.28,depthWrite:false}),0,0.74,0);
+  lidarPucks=new THREE.Group(); lidarRobot.add(lidarPucks);
 
   canvas.addEventListener('pointerdown',function(e){
     lidarDragging=true; lidarLastX=e.clientX; lidarLastY=e.clientY;
@@ -551,100 +554,79 @@ function initLidar3D(){
   canvas.addEventListener('pointermove',function(e){
     if(!lidarDragging) return;
     lidarYaw-=(e.clientX-lidarLastX)*0.008;
-    lidarPitch=Math.max(0.12,Math.min(1.35,lidarPitch+(e.clientY-lidarLastY)*0.008));
+    lidarPitch=Math.max(0.12,Math.min(1.45,lidarPitch+(e.clientY-lidarLastY)*0.008));
     lidarLastX=e.clientX; lidarLastY=e.clientY;
   });
   canvas.addEventListener('pointerup',function(){lidarDragging=false});
   canvas.addEventListener('pointercancel',function(){lidarDragging=false});
   canvas.addEventListener('wheel',function(e){
     e.preventDefault();
-    lidarRadius=Math.max(2.5,Math.min(22,lidarRadius*(1+Math.sign(e.deltaY)*0.12)));
+    lidarRadius=Math.max(1.5,Math.min(26,lidarRadius*(1+Math.sign(e.deltaY)*0.12)));
   },{passive:false});
   canvas.addEventListener('touchstart',function(e){
     if(e.touches.length===2){
-      var dx=e.touches[0].clientX-e.touches[1].clientX;
-      var dy=e.touches[0].clientY-e.touches[1].clientY;
+      var dx=e.touches[0].clientX-e.touches[1].clientX, dy=e.touches[0].clientY-e.touches[1].clientY;
       lidarPinchDist=Math.hypot(dx,dy); lidarPinchRadius=lidarRadius;
     }
   },{passive:true});
   canvas.addEventListener('touchmove',function(e){
     if(e.touches.length===2 && lidarPinchDist>0){
-      var dx=e.touches[0].clientX-e.touches[1].clientX;
-      var dy=e.touches[0].clientY-e.touches[1].clientY;
-      var d=Math.hypot(dx,dy);
-      lidarRadius=Math.max(2.5,Math.min(22,lidarPinchRadius*lidarPinchDist/d));
+      var dx=e.touches[0].clientX-e.touches[1].clientX, dy=e.touches[0].clientY-e.touches[1].clientY;
+      lidarRadius=Math.max(1.5,Math.min(26,lidarPinchRadius*lidarPinchDist/Math.hypot(dx,dy)));
     }
   },{passive:true});
-
-  window.addEventListener('resize',function(){
-    if(!lidarRenderer) return;
-    if(!$('tab-lidar').classList.contains('active')) return;
-    var r=canvas.getBoundingClientRect();
-    if(r.width<2||r.height<2) return;
-    lidarRenderer.setSize(r.width,r.height,false);
-    lidarCamera.aspect=r.width/r.height; lidarCamera.updateProjectionMatrix();
-  });
   return true;
 }
 
-function buildRoom3D(m,s){
-  if(!lidarRoom) return;
-  while(lidarRoom.children.length){
-    var c=lidarRoom.children[0];
-    lidarRoom.remove(c);
-    if(c.geometry)c.geometry.dispose();
-    if(c.material)c.material.dispose();
-  }
+function disposeObj(o){if(!o)return;if(o.parent)o.parent.remove(o);if(o.geometry)o.geometry.dispose();if(o.material){if(o.material.map)o.material.map.dispose();o.material.dispose()}}
 
-  var cell=m.cell_m||0.2, wallH=0.65;
-  var gw=m.gw, gh=m.gh;
-  var ox=-gw*cell/2, oz=-gh*cell/2;
-  var maxInst=gw*gh;
+// The saved map as a faint flat floor under the points (context only: the LiDARs themselves see slices, not blocks).
+function buildLidarFloor(m){
+  var sig=[m.gw,m.gh,m.width_m,m.height_m].concat(m.rows).join('|'); if(sig===lidarMapSig) return; lidarMapSig=sig;
+  disposeObj(lidarFloor); lidarFloor=null;
+  var c=document.createElement('canvas'); c.width=m.gw; c.height=m.gh; var g=c.getContext('2d');
+  for(var y=0;y<m.gh;y++){var row=m.rows[y];for(var x=0;x<m.gw;x++){var v=row[x];
+    if(v==='.')continue; g.fillStyle=v==='#'?'rgba(224,168,62,0.55)':v==='+'?'rgba(189,70,90,0.35)':'rgba(40,90,104,0.22)'; g.fillRect(x,y,1,1)}}
+  var tex=new THREE.CanvasTexture(c); tex.magFilter=THREE.NearestFilter; tex.minFilter=THREE.NearestFilter;
+  lidarFloor=new THREE.Mesh(new THREE.PlaneGeometry(m.width_m,m.height_m),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false}));
+  lidarFloor.rotation.x=-Math.PI/2; lidarFloor.position.set(m.width_m/2,0.002,m.height_m/2);
+  lidarScene.add(lidarFloor);
+}
 
-  var wallGeo=new THREE.BoxGeometry(cell,wallH,cell);
-  var wallMat=new THREE.MeshStandardMaterial({color:0xb57a2c,roughness:0.75,metalness:0.1});
-  var busyGeo=new THREE.BoxGeometry(cell*0.85,0.25,cell*0.85);
-  var busyMat=new THREE.MeshStandardMaterial({color:0xbd465a,roughness:0.85,transparent:true,opacity:0.55});
-  var floorGeo=new THREE.BoxGeometry(cell,0.02,cell);
-  var floorMat=new THREE.MeshStandardMaterial({color:0x1a3a44,roughness:0.9,metalness:0.05});
+// One scan -> world points. Returns {pos, col, beams, units, count, far}.
+function lidarScanToWorld(points,s){
+  var px=+s.pose.x, py=+s.pose.y, th=+s.pose.theta||0, c=Math.cos(th), sn=Math.sin(th);
+  var deskH=Number.isFinite(+s.desk_height_cm)&&+s.desk_height_cm>30?+s.desk_height_cm/100:0.74;
+  var pos=[], col=[], beams=[], units={}, far=0, n=0;
+  var LOW=[0.31,0.85,1.0], HIGH=[0.73,0.55,1.0], PERSON=[1.0,0.64,0.3];
+  for(var i=0;i<points.length;i++){var q=points[i]; var a=+q.angle*Math.PI/180, r=+q.range; if(!Number.isFinite(a)||!Number.isFinite(r)||r<=0)continue;
+    var ox=Number.isFinite(+q.ox)?+q.ox:0, oy=Number.isFinite(+q.oy)?+q.oy:0, high=q.layer==='high', h=high?deskH-0.06:LIDAR_LOW_H;
+    var wx0=px+c*ox-sn*oy, wy0=py+sn*ox+c*oy, wx=wx0+Math.cos(th+a)*r, wy=wy0+Math.sin(th+a)*r;
+    pos.push(wx,h,wy); var k=q.type==='person'?PERSON:high?HIGH:LOW; col.push(k[0],k[1],k[2]);
+    if(n%6===0)beams.push(wx0,h,wy0,wx,h,wy);
+    units[ox.toFixed(2)+','+oy.toFixed(2)+','+(high?1:0)]=[ox,oy,high]; if(r>far)far=r; n++}
+  return {pos:pos,col:col,beams:beams,units:units,count:n,far:far,deskH:deskH};
+}
 
-  var iw=new THREE.InstancedMesh(wallGeo,wallMat,maxInst);
-  var ib=new THREE.InstancedMesh(busyGeo,busyMat,maxInst);
-  var iff=new THREE.InstancedMesh(floorGeo,floorMat,maxInst*2);
-  var dummy=new THREE.Object3D();
-  var wi=0,bi=0,fi=0;
-
-  for(var y=0;y<gh;y++){
-    var row=m.rows[y];
-    for(var x=0;x<gw;x++){
-      var ch=row[x];
-      var wx=ox+(x+0.5)*cell;
-      var wz=oz+(y+0.5)*cell;
-      if(ch==='_'||ch==='#'||ch==='+'){
-        dummy.position.set(wx,0.01,wz); dummy.rotation.set(0,0,0); dummy.scale.set(1,1,1);
-        dummy.updateMatrix(); iff.setMatrixAt(fi++,dummy.matrix);
-      }
-      if(ch==='#'){
-        dummy.position.set(wx,wallH/2,wz); dummy.updateMatrix();
-        iw.setMatrixAt(wi++,dummy.matrix);
-      } else if(ch==='+'){
-        dummy.position.set(wx,0.125,wz); dummy.updateMatrix();
-        ib.setMatrixAt(bi++,dummy.matrix);
-      }
-    }
-  }
-  iw.count=wi; ib.count=bi; iff.count=fi;
-  iw.instanceMatrix.needsUpdate=true;
-  ib.instanceMatrix.needsUpdate=true;
-  iff.instanceMatrix.needsUpdate=true;
-  lidarRoom.add(iff); lidarRoom.add(iw); lidarRoom.add(ib);
-
-  if(s&&s.pose&&lidarRobot){
-    var rx=(s.pose.x - m.width_m/2);
-    var rz=(s.pose.y - m.height_m/2);
-    lidarRobot.position.set(rx,0,rz);
-    lidarRobot.rotation.y = -(s.pose.theta||0) + Math.PI;
-  }
+function showLidarScan(v,s){
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(v.pos,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(v.col,3));
+  var pts=new THREE.Points(geo,new THREE.PointsMaterial({size:0.045,vertexColors:true,sizeAttenuation:true,transparent:true,opacity:1,depthWrite:false}));
+  lidarScene.add(pts); lidarFrames.unshift(pts);
+  while(lidarFrames.length>4) disposeObj(lidarFrames.pop());
+  var fade=[1,0.45,0.22,0.1]; lidarFrames.forEach(function(f,i){f.material.opacity=fade[i]});
+  disposeObj(lidarBeams); lidarBeams=null;
+  if(v.beams.length){var bg=new THREE.BufferGeometry(); bg.setAttribute('position',new THREE.Float32BufferAttribute(v.beams,3));
+    lidarBeams=new THREE.LineSegments(bg,new THREE.LineBasicMaterial({color:0x4fd8ff,transparent:true,opacity:0.07,depthWrite:false})); lidarScene.add(lidarBeams)}
+  // The desk where it believes it is, its top at the current height, and a puck at each LiDAR that is sending.
+  lidarRobot.position.set(+s.pose.x,0,+s.pose.y); lidarRobot.rotation.y=-(+s.pose.theta||0);
+  lidarDeskTop.position.y=v.deskH; lidarLegs.forEach(function(l){l.scale.y=Math.max(0.2,v.deskH-0.14);l.position.y=0.14+(v.deskH-0.14)/2});
+  while(lidarPucks.children.length) disposeObj(lidarPucks.children[0]);
+  var us=Object.keys(v.units).map(function(k){return v.units[k]}); if(!us.length) us=LIDAR_DEFAULT_UNITS.map(function(u){return [u[0],u[1],u[2]==='high']});
+  us.forEach(function(u){var p=new THREE.Mesh(new THREE.CylinderGeometry(0.028,0.028,0.041,20),new THREE.MeshStandardMaterial({color:0x151515,emissive:u[2]?0x3a2266:0x0d4a5c,emissiveIntensity:0.9}));
+    p.position.set(u[0],u[2]?v.deskH-0.06:LIDAR_LOW_H,u[1]); lidarPucks.add(p)});
+  lidarTarget.x=+s.pose.x; lidarTarget.z=+s.pose.y;
 }
 
 function renderLidar3D(){
@@ -652,41 +634,34 @@ function renderLidar3D(){
   var canvas=$('lidarCanvas'); if(!canvas) return;
   var r=canvas.getBoundingClientRect();
   if(r.width<2||r.height<2) return;
-  var wantW=Math.round(r.width*lidarRenderer.getPixelRatio());
-  var wantH=Math.round(r.height*lidarRenderer.getPixelRatio());
-  if(canvas.width!==wantW||canvas.height!==wantH){
-    lidarRenderer.setSize(r.width,r.height,false);
-    lidarCamera.aspect=r.width/r.height; lidarCamera.updateProjectionMatrix();
-  }
-  var cx=Math.sin(lidarYaw)*Math.cos(lidarPitch)*lidarRadius;
-  var cy=Math.sin(lidarPitch)*lidarRadius+1.6;
-  var cz=Math.cos(lidarYaw)*Math.cos(lidarPitch)*lidarRadius;
-  lidarCamera.position.set(cx,cy,cz);
-  lidarCamera.lookAt(0,0.3,0);
+  var wantW=Math.round(r.width*lidarRenderer.getPixelRatio()), wantH=Math.round(r.height*lidarRenderer.getPixelRatio());
+  if(canvas.width!==wantW||canvas.height!==wantH){lidarRenderer.setSize(r.width,r.height,false);lidarCamera.aspect=r.width/r.height;lidarCamera.updateProjectionMatrix()}
+  var tx=lidarTarget.x, tz=lidarTarget.z;
+  lidarCamera.position.set(tx+Math.sin(lidarYaw)*Math.cos(lidarPitch)*lidarRadius, Math.sin(lidarPitch)*lidarRadius+0.4, tz+Math.cos(lidarYaw)*Math.cos(lidarPitch)*lidarRadius);
+  lidarCamera.lookAt(tx,0.35,tz);
   lidarRenderer.render(lidarScene,lidarCamera);
 }
 
 function pollLidar(){
-  Promise.all([api('/v1/map'),api('/v1/state')]).then(function(res){
-    var m=res[0], s=res[1];
-    if(!initLidar3D()){
-      var el=$('lidarStatus'); if(el) el.textContent='Waiting for WebGL canvas…';
-      return;
-    }
-    buildRoom3D(m,s);
-    var badge=$('lidarBadge');
-    badge.textContent='LIVE'; badge.className='tag live';
-    var wallCount=0;
-    for(var y=0;y<m.gh;y++)for(var x=0;x<m.gw;x++)if(m.rows[y][x]==='#')wallCount++;
-    setText('lidarPoints',String(wallCount));
-    setText('lidarRange',fmt(m.width_m,1)+' × '+fmt(m.height_m,1)+' m');
-    setText('lidarAge','Just now');
-    var st=$('lidarStatus'); if(st) st.textContent='Live 3D room model from the map.';
+  var wantMap=!lidarMapSig||Date.now()-lidarMapAt>5000;
+  Promise.all([api('/v1/lidar'),api('/v1/state'),wantMap?api('/v1/map').catch(function(){return null}):Promise.resolve(null)]).then(function(res){
+    var l=res[0], s=res[1], m=res[2];
+    if(!initLidar3D()){var el=$('lidarStatus'); if(el) el.textContent='Waiting for WebGL canvas…'; return}
+    if(m&&m.rows){lidarMapAt=Date.now(); buildLidarFloor(m)}
+    if(!s||!s.pose){setText('lidarStatus','Waiting for the desk position…');return}
+    var pts=Array.isArray(l&&l.points)?l.points:[], v=lidarScanToWorld(pts,s);
+    showLidarScan(v,s);
+    var real=l&&l.source==='lidar-view', badge=$('lidarBadge');
+    badge.textContent=real?'LIVE':pts.length?'BASIC':'NO DATA'; badge.className='tag '+(real?'live':pts.length?'':'error');
+    setText('lidarPoints',String(v.count));
+    setText('lidarRange',v.count?fmt(v.far,1)+' m':'—');
+    setText('lidarAge',real&&Number.isFinite(+l.age_ms)?(+l.age_ms<1000?'Just now':fmt(+l.age_ms/1000,1)+' s ago'):'Just now');
+    var low=pts.filter(function(q){return q.layer!=='high'}).length, high=pts.length-low;
+    setText('lidarStatus',real?'RPLIDAR C1 · floor '+low+' points'+(high?' · desk-top '+high+' points':'')+' (last scan)':pts.length?'Older desk software: rough points only.':'No LiDAR points yet.');
     renderLidar3D();
   }).catch(function(e){
-    var badge=$('lidarBadge');
-    if(badge){badge.textContent='NO MAP'; badge.className='tag error'}
-    var st=$('lidarStatus'); if(st) st.textContent='Could not load the map: '+e.message;
+    var badge=$('lidarBadge'); if(badge){badge.textContent='OFFLINE'; badge.className='tag error'}
+    setText('lidarStatus','Could not load the LiDAR points: '+e.message);
   });
 }
 
@@ -698,7 +673,7 @@ function lidarLoop(){
 function startLidar(){
   if(lidarTimer){clearInterval(lidarTimer); lidarTimer=null}
   pollLidar();
-  lidarTimer=setInterval(pollLidar,1200);
+  lidarTimer=setInterval(pollLidar,500);
   if(!lidarRAF) lidarLoop();
 }
 function stopLidar(){

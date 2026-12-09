@@ -129,6 +129,7 @@ bridge_stop_coalesce_purges=false
 bridge_stop_resets_nav_guard=false
 bridge_sim_token_loopback=false
 bridge_sim_token_lan_hidden=false
+bridge_lidar_view=false
 cleanup
 BP=
 if start_bridge; then
@@ -151,6 +152,19 @@ PY
   post /v1/stop '{}' "$TMP/stop3.json" >/dev/null
   c2=$(post /v1/return '{}' "$TMP/ret2.json") || c2=000
   [ "$c1" = 200 ] && [ "$c2" = 200 ] && bridge_stop_resets_nav_guard=true
+  # 2b. A state carrying lidar_view (the RPLIDAR C1 points) serves it on /v1/lidar and keeps it out of /v1/state.
+  post /v1/sim/state '{"pose":{"x":2,"y":2,"theta":0},"lidar_view":[{"angle":10,"range":1.5,"ox":0.57,"oy":0.25,"layer":"low"}]}' "$TMP/lv_post.json" >/dev/null
+  curl -fsS -H "$AUTH" "$BASE/v1/lidar" >"$TMP/lv.json" || :
+  curl -fsS -H "$AUTH" "$BASE/v1/state" >"$TMP/lv_state.json" || :
+  if python3 - "$TMP/lv.json" "$TMP/lv_state.json" <<'PY'
+import json, sys
+l, s = (json.load(open(f)) for f in sys.argv[1:])
+p = l.get("points") or []
+ok = (l.get("source") == "lidar-view" and l.get("max_range") == 12 and len(p) == 1
+      and p[0].get("layer") == "low" and abs(p[0].get("ox", 0) - 0.57) < 1e-9 and "lidar_view" not in s)
+sys.exit(0 if ok else 1)
+PY
+  then bridge_lidar_view=true; else echo "lidar view: $(head -c 300 "$TMP/lv.json")" >&2; fi
   # 3. The simulator page carries the token only for loopback requests.
   curl -fsS "$BASE/simulator" 2>/dev/null | grep -q 'SUMMON_BRIDGE_TOKEN="verify"' && bridge_sim_token_loopback=true
   LAN_IP=$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -v '^127\.' | grep -E '^[0-9.]+$' | head -1)
@@ -197,6 +211,7 @@ printf '{"check":"bridge_stop_coalesce_purges","ok":%s}\n' "$bridge_stop_coalesc
 printf '{"check":"bridge_stop_resets_nav_guard","ok":%s}\n' "$bridge_stop_resets_nav_guard"
 printf '{"check":"bridge_sim_token_loopback","ok":%s}\n' "$bridge_sim_token_loopback"
 printf '{"check":"bridge_sim_token_lan_hidden","ok":%s}\n' "$bridge_sim_token_lan_hidden"
+printf '{"check":"bridge_lidar_view","ok":%s}\n' "$bridge_lidar_view"
 printf '{"check":"bridge_zones_and_battery_plan","ok":%s}\n' "$bridge_zones"
 printf '{"check":"bridge_drive_older_packet_refused","ok":%s}\n' "$bridge_drive_seq"
 
@@ -207,6 +222,7 @@ printf '{"check":"bridge_drive_older_packet_refused","ok":%s}\n' "$bridge_drive_
 [ "$bridge_stop_resets_nav_guard" = true ] &&
 [ "$bridge_sim_token_loopback" = true ] &&
 [ "$bridge_sim_token_lan_hidden" = true ] &&
+[ "$bridge_lidar_view" = true ] &&
 [ "$bridge_zones" = true ] &&
 [ "$bridge_drive_seq" = true ] &&
 [ "$headless_ok" = 0 ]

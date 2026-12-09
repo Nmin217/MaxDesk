@@ -7,7 +7,7 @@ const PAIR=require(typeof PAIRING_JS!=='undefined'?PAIRING_JS:'./pairing').creat
 let lastT=Date.now();
 // When the visual browser simulator is open, it is the authoritative simulation state.
 let browserState=null,browserStateAt=0,browserMap=null,browserMapAt=0;
-let pendingCommands=[],nextCommandId=1,browserLidar=null,browserLidarAt=0;
+let pendingCommands=[],nextCommandId=1,browserLidar=null,browserLidarAt=0,lidarView=null,lidarViewAt=0;   // lidarView: the LiDARs' own points (RPLIDAR C1s), for the app's LiDAR view
 // Server-side duplicate suppression: the UI guard alone is not sufficient when stale tabs or repeated events exist.
 let lastNavSignature='',lastNavAt=0,lastStopAt=0;
 // Joystick packets carry {sid (one per phone page), seq}; an older packet than the last one seen from that page is
@@ -65,6 +65,7 @@ const server=require('http').createServer((req,res)=>{
   if(req.method==='POST'&&url==='/v1/pair/new'){const c=PAIR.newCode();console.log('Pairing code for a new phone: '+c.code+' (valid 10 minutes)');return send(res,200,c)}
   if(req.method==='GET'&&url==='/v1/state'){const live=!!browserState&&(Date.now()-browserStateAt<3000);return send(res,200,{...(live?browserState:stateJSON()),simulator_connected:live,epoch:epoch})}
   if(req.method==='GET'&&url==='/v1/map')return send(res,200,{...(browserMap&&(Date.now()-browserMapAt<5000)?browserMap:mapJSON()),epoch:epoch});
+  if(req.method==='GET'&&url==='/v1/lidar'&&lidarView&&Date.now()-lidarViewAt<3000){return send(res,200,{source:'lidar-view',sensor:'RPLIDAR C1',simulator_connected:true,max_range:12,frame:'robot',units:'meters',points:lidarView,age_ms:Date.now()-lidarViewAt,updated_at:lidarViewAt,epoch:epoch})}
   if(req.method==='GET'&&url==='/v1/lidar'){const live=!!browserLidar&&(Date.now()-browserLidarAt<3000);const points=live?browserLidar:(hits||[]).filter(h=>h&&h.hit&&Number.isFinite(h.d)&&h.d>0).map(h=>({angle:+(((h.a-T.th)*180/Math.PI+540)%360-180).toFixed(2),range:+(h.d*PX).toFixed(3),type:h.type||'obstacle'}));return send(res,200,{source:live?'simulator-live':'bridge-sim-core',simulator_connected:live,max_range:5.2,frame:'robot',units:'meters',points,updated_at:Date.now(),epoch:epoch})}
   if(req.method==='GET'&&url==='/v1/sim/poll'){
     // Defense in depth: never deliver commands from an older session.
@@ -76,6 +77,7 @@ const server=require('http').createServer((req,res)=>{
     if(url==='/v1/sim/state'){
       const hadBrowserSession=lastBrowserStateAt>0;
       const wasStale=!lastBrowserStateAt||(Date.now()-lastBrowserStateAt>=3000);
+      if(Array.isArray(body.lidar_view)){lidarView=body.lidar_view;lidarViewAt=Date.now()}delete body.lidar_view;   // kept apart so /v1/state stays small
       browserState=body;browserStateAt=Date.now();lastBrowserStateAt=browserStateAt;
       if(wasStale){
         epoch++;

@@ -253,6 +253,11 @@ async function rig(worldOpts = {}, { gyro = !!process.env.GYRO } = {}) {
       assert.deepEqual([by.low_fl.points, by.low_fl.ignored], [360, 21]);
       assert.equal(by.low_br.error, null);
       assert.ok('lidar_ms' in sf && 'upper_lidar_ms' in sf, 'the old fields are still sent');
+      // The 3D view's points: each from its own unit's spot, at its own range (every scan point here is 2 m away).
+      const lv = bridge.lastState().lidar_view;
+      assert.ok(Array.isArray(lv) && lv.length > 100, `lidar_view sent (${lv && lv.length})`);
+      assert.ok(lv.some(q => q.layer === 'low') && !lv.some(q => q.layer === 'high'), 'floor points; no desk-top points while high_fr has never sent (same rule as the safety code)');
+      assert.ok(lv.every(q => Number.isFinite(q.angle) && Math.abs(q.range - 2) < 0.05 && Math.hypot(q.ox, q.oy) > 0.3), 'range from the unit, unit offset given');
     } finally { runtime.stop(); await bridge.close(); }
     // The fake world's LiDAR has no per-unit status: the field is left out, as for the simulator.
     const r = await rig();

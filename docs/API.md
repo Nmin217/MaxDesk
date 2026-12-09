@@ -26,7 +26,7 @@ simulator bridge in `bridge/` implements it and has been tested with curl.
 | `GET /v1/health` | none | `{ "ok": true, name, version, epoch }` (no token needed) |
 | `GET /v1/state` | none | state object, see below |
 | `GET /v1/map` | none | `{ width_m, height_m, cell_m, gw, gh, rows }` rows: `.` never seen, `_` free, `#` remembered obstacle, `+` busy |
-| `GET /v1/lidar` | none | `{ source, simulator_connected, max_range, frame: "robot", units: "meters", points, updated_at, epoch }` points: `[{ angle (degrees, -180..180), range, type }]` |
+| `GET /v1/lidar` | none | `{ source, simulator_connected, max_range, frame: "robot", units: "meters", points, updated_at, epoch }` points: `[{ angle (degrees, -180..180), range, type }]`. When the desk or simulator sent the RPLIDAR C1 points in the last 3 s, `source` is `"lidar-view"`, `sensor: "RPLIDAR C1"`, `max_range: 12`, and each point also has `ox, oy` (the unit's spot on the desk, m) and `layer` (`low` or `high`); `range` is then measured from that unit. |
 | `POST /v1/summon` | `{ "x": 14.0, "y": 8.6 }` | `{ accepted, status, severity, command_id }` |
 | `POST /v1/drive` | `{ "x": 0.5, "y": 0, "turn": 0, "speed": 0.4 }` | same. Manual joystick: x, y, turn clamped to -1..1, speed to 0.08..1; only the newest packet is kept. Sets mode `manual`. Optional `sid` (one random id per phone page) and `seq` (increasing): a packet with `seq` not above the last one from that `sid` gets 409 `stale_drive`, so a delayed packet can't overtake a newer one |
 | `POST /v1/return` | `{}` | same |

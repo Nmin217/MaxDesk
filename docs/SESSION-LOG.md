@@ -4,6 +4,12 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-09
+- **3D tab now shows what the four RPLIDAR C1s really see** (cloud chat): dots, not blocks. Each C1 is one flat
+  slice: the floor pair at 23 cm (blue), the pair under the desk top (violet), people orange; ~500 points a turn,
+  12 m, ±3 cm noise, blind behind things. The last 4 scans fade out; the saved map is a faint floor; the desk is
+  drawn to scale with its 4 LiDARs. Data: the simulator and the Pi (hardware mode) send `lidar_view` at most twice
+  a second; the bridge serves it on `/v1/lidar` and keeps it out of `/v1/state`. Tests: `bridge_lidar_view` in
+  `tests/bridge/run.sh`, `lidar_view` checks in `test_hw_loop.js`. verify.sh 37/37.
 - **Per-LiDAR status in the phone app** (cloud chat): the Pi sends `safety.lidars` (name, layer, ms, points,
   ignored, error) in hardware mode only; the Safety & dock line names the late or silent unit ("Floor: OK ·
   Desk-top: high_fr not sending") and a small list shows each LiDAR (OK/late/off, points, % ignored, error).

@@ -1800,6 +1800,30 @@ cam.position.set(TX+Math.sin(yaw)*Math.cos(pit)*R,TY+Math.sin(pit)*R,TZ+Math.cos
       people:people.map(p=>({x:+(p.x*px).toFixed(2),y:+(p.y*px).toFixed(2),settled:!!p.settled})),
       lidar:hits.filter(h=>h&&h.hit&&Number.isFinite(h.d)&&h.d>0).map(h=>({angle:+(((h.a-T.th)*180/Math.PI+540)%360-180).toFixed(2),range:+(h.d*px).toFixed(3),type:h.type||'obstacle'})),...extraStateJSON()};
   }
+  // What the desk's four RPLIDAR C1s would really return, for the phone app's LiDAR view only (the brain's own scan,
+  // 90 rays to 5.2 m, is untouched). Each unit sits at its real spot and height (lidar_bus.js DESK_LIDARS, desk frame
+  // turned into this page's frame), turns 500 points a revolution, reaches 12 m and reads within about +-3 cm. It sees
+  // only what crosses its own flat slice: the floor pair at 23 cm, the pair under the desk top just below it.
+  const C1_UNITS=[{name:'low_fl',x:-28.6,y:12.7,layer:'low'},{name:'low_br',x:28.6,y:-12.7,layer:'low'},
+    {name:'high_fr',x:26.4,y:15,layer:'high'},{name:'high_bl',x:-26.4,y:-15,layer:'high'}];
+  const C1_POINTS=500,C1_RANGE=12/px,C1_NOISE=.03/px;
+  function c1View(){const out=[],c0=Math.cos(G.th),s0=Math.sin(G.th);
+    for(const u of C1_UNITS){const h=u.layer==='high'?deskH-.06:.23,sees=o=>objZ0(o)<=h&&h<=objZ1(o);
+      const ox=G.x+c0*u.x-s0*u.y,oy=G.y+s0*u.x+c0*u.y,R=C1_RANGE;
+      const nr=rects.filter(r=>sees(r)&&Math.max(r.x-ox,ox-r.x-r.w,r.y-oy,oy-r.y-r.h)<R),nc=circs.filter(q=>sees(q)&&Math.hypot(q.x-ox,q.y-oy)<R+q.r),
+        np=h<=1.7?people:[];
+      for(let i=0;i<C1_POINTS;i++){const al=i/C1_POINTS*6.2832,aw=G.th+al,c=Math.cos(aw),sn=Math.sin(aw);
+        const d0=Math.max(rayExitBox(u.x,u.y,Math.cos(al),Math.sin(al),HW,HH)+2,3);   // past the desk's own body
+        let best=1e9,type='obstacle';const take=(sp,t)=>{if(!sp||sp[1]<d0)return;const d=Math.max(sp[0],d0);if(d<best){best=d;type=t}};
+        for(const r of nr)take(spanRect(ox,oy,c,sn,r),'obstacle');
+        for(const q of nc)take(spanCircle(ox,oy,c,sn,q.x,q.y,q.r),'obstacle');
+        if(h<=1.7){for(const q of np)take(spanCircle(ox,oy,c,sn,q.x,q.y,q.r),'person');take(spanCircle(ox,oy,c,sn,user.x,user.y,user.r),'person')}
+        const tw=rayExitBox(ox,oy,c,sn,W,H,0,0);if(tw>=d0&&tw<best){best=tw;type='obstacle'}
+        if(best>=R)continue;
+        const d=Math.max(.05/px,best+(Math.random()+Math.random()-1)*C1_NOISE),pt={angle:+((al*180/Math.PI+540)%360-180).toFixed(2),range:+(d*px).toFixed(3),ox:+(u.x*px).toFixed(3),oy:+(u.y*px).toFixed(3),layer:u.layer};
+        if(type!=='obstacle')pt.type=type;out.push(pt)}}
+    return out}
+  let lastViewAt=0;
   function mapSnapshot(){const rows=[];for(let y=0;y<GH;y++){let row='';for(let x=0;x<GW;x++){const i=y*GW+x;row+=smap[i]>0?'#':traffic[i]>2?'+':seen[i]?'_':'.'}rows.push(row)}return {width_m:W*px,height_m:H*px,cell_m:CS*px,gw:GW,gh:GH,rows}}
   function apply(c){
     if(c.type==='summon'){manualDrive.enabled=false;manualDrive.x=manualDrive.y=manualDrive.turn=0;user.x=c.x/px;user.y=c.y/px;$('go').click()}
@@ -1814,7 +1838,8 @@ cam.position.set(TX+Math.sin(yaw)*Math.cos(pit)*R,TY+Math.sin(pit)*R,TZ+Math.cos
   async function tick(){
     if(ticking)return;ticking=true;   // a slow network must not stack up overlapping syncs
     try{
-      await send('/v1/sim/state',snapshot());
+      const snap=snapshot(),nowV=Date.now();if(nowV-lastViewAt>=500){lastViewAt=nowV;try{snap.lidar_view=c1View()}catch(e){console.warn('LiDAR view:',e.message)}}
+      await send('/v1/sim/state',snap);
       const now=Date.now();if(now-lastMapAt>1200){await send('/v1/sim/map',mapSnapshot());lastMapAt=now}
       const result=await get('/v1/sim/poll');
       for(const c of result.commands||[]){

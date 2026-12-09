@@ -195,6 +195,7 @@ function createRuntime({
   const hwMode = !!io.isHardware;
   if (hwMode) sim.setHardwareInput(true);
   let lastPose = null, lastScanSeq, lidarAgeMs = Infinity, batT = 0, lastUpSeq, upAgeMs = null;   // upAgeMs null = no upper LiDARs
+  let viewLow = null, viewHigh = null, lastViewMs = -Infinity;   // the last real scans, for the app's LiDAR view
   let lidarUnits = null;   // per-unit LiDAR status (lidar_bus.js units()) for the app; null = not available
   // Black box: what the desk did over the last minute, saved when something goes wrong (view: tools/blackbox_viewer.html).
   const bb = blackBox && dataDir !== null ? createBlackBox({ dir: path.join(dataDir, 'blackbox'), nowMs }) : null;
@@ -244,22 +245,24 @@ function createRuntime({
     try { l = io.readLidar(); } catch (_) {}
     if (l && Array.isArray(l.rays) && Number.isFinite(l.ageMs)) {
       lidarAgeMs = l.ageMs;
+      viewLow = l.rays;
       if (l.seq !== lastScanSeq) {
         lastScanSeq = l.seq;
         bayRays = l.rays;
         sim.hwScan(l.rays.filter(r => !(r[4] && Math.abs(r[2]) <= DESK_HALF_FWD && Math.abs(r[3]) <= DESK_HALF_LEFT)));
       }
-    } else lidarAgeMs = Infinity;
+    } else { lidarAgeMs = Infinity; viewLow = null; }
     // The LiDARs under the desk top, if fitted: obstacles at desk-top height (tables, counters) for the planner only.
     let u = null;
     if (typeof io.readLidarUpper === 'function') { try { u = io.readLidarUpper(); } catch (_) { u = { rays: [], ageMs: Infinity }; } }
     if (u && Array.isArray(u.rays)) {
       upAgeMs = Number.isFinite(u.ageMs) ? u.ageMs : Infinity;
+      viewHigh = Number.isFinite(u.ageMs) ? u.rays : null;
       if (u.seq !== lastUpSeq && Number.isFinite(u.ageMs)) {
         lastUpSeq = u.seq;
         sim.hwUpperScan(u.rays.filter(r => !(r[4] && Math.abs(r[2]) <= DESK_HALF_FWD && Math.abs(r[3]) <= DESK_HALF_LEFT)));
       }
-    } else upAgeMs = null;
+    } else { upAgeMs = null; viewHigh = null; }
     // Each LiDAR's own status, so the app can say WHICH one stopped (the ages above are the oldest of each layer).
     let lu = null;
     if (typeof io.readLidarUnits === 'function') { try { lu = io.readLidarUnits(); } catch (_) { lu = null; } }
@@ -284,6 +287,21 @@ function createRuntime({
 
   async function pushStateNow() {
     const s = sim.getState();
+    // The LiDARs' own points for the app's LiDAR view (real desk only, at most twice a second): each hit as angle and
+    // range from its unit, the unit's spot, and its layer, in the brain's desk frame (deskToWorld: local = (-left, -fwd)).
+    let lidarView;
+    if (hwMode && (viewLow || viewHigh) && nowMs() - lastViewMs >= 500) {
+      lastViewMs = nowMs(); lidarView = [];
+      for (const [rays, layer] of [[viewLow, 'low'], [viewHigh, 'high']]) {
+        if (!Array.isArray(rays)) continue;
+        for (const r of rays) {
+          if (!r || !r[4]) continue;
+          const lox = -r[1], loy = -r[0], dx = -r[3] - lox, dy = -r[2] - loy, d = Math.hypot(dx, dy);
+          if (!(d > 0)) continue;
+          lidarView.push({ angle: +(Math.atan2(dy, dx) * 180 / Math.PI).toFixed(2), range: +d.toFixed(3), ox: +lox.toFixed(3), oy: +loy.toFixed(3), layer });
+        }
+      }
+    }
     const payload = {
       time: s.time, mode: s.mode, status: sim.getStatusText(), severity: 'info',
       active: !!s.active, estop: !!s.estop,
@@ -298,6 +316,7 @@ function createRuntime({
         x: +(p.x * PX).toFixed(2), y: +(p.y * PX).toFixed(2), settled: !!p.settled
       })),
       ...sim.getExtras(),   // keep-out zones, battery plan, alert text, trip log
+      ...(lidarView ? { lidar_view: lidarView } : {}),
       safety: { ...safety,
         lidar_ms: hwMode && Number.isFinite(lidarAgeMs) ? Math.round(lidarAgeMs) : null,
         upper_lidar_ms: upAgeMs === null ? null : Number.isFinite(upAgeMs) ? Math.round(upAgeMs) : -1,   // -1 = fitted, never heard
