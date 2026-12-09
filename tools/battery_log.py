@@ -122,8 +122,8 @@ def main(argv=None):
                 time.sleep(1.0)
                 try:
                     sock = socket.socket(socket.AF_CAN, socket.SOCK_RAW, socket.CAN_RAW)
+                    sock.settimeout(0.5)   # before bind: an unbound socket must not block recv() forever
                     sock.bind((a.iface,))
-                    sock.settimeout(0.5)
                 except OSError:
                     pass   # still gone: the next recv fails again and we retry; rows meanwhile say 0 SPARKs heard
             now = time.monotonic()
