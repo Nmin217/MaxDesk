@@ -29,6 +29,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   settings and all modules stay STOPPED. **Redeployed 2026-12-09** from `firmware/module-test`; if a start-up configure still fails, Restart Robot Code
   while disabled.
 - Safety pins: 29 (front) passed; 31, 32, 37, 13, 7 need a female-female jumper.
+- **Phone app on the real Pi passed** (Pi on Building 21 Wi-Fi, dry run, phone paired at http://<pi>:8787). The Pi
+  doesn't send live LiDAR dots yet (cloud chat).
 - Per-LiDAR app status is with the cloud chat (`CHAT-BRIEF-2026-12-09-lidar-app.md` on the laptop).
 
 ## Pi 4 speed test PASSED + Pi access notes (2026-12-07) -> for every chat

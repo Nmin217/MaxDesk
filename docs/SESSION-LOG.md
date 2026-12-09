@@ -64,6 +64,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **Bench program redeployed** to the roboRIO from `firmware/module-test` (WPILib 2026 on the laptop, team 0,
   over USB): the enable-time retry no longer tries to save settings. **Self test after it: all 4 modules PASS**
   (steering 0/90/180/270 within 0.6 deg; drive +-10 % moved 0.91-0.93 m each; 33.6 A peak, 0.27 Wh).
+- **Phone app on the real Pi: PASSED** (Job A). The Pi joined Building 21 Wi-Fi (NetworkManager, the owner typed the
+  password); `tools/pi_dry_run.js --no-demo` on the Pi; the phone paired at http://<pi>:8787. The app showed "Real
+  desk", E-stop clear, cord unplugged, interlock on, bumpers not fitted, at the desk clear, LiDARs Floor OK; manual
+  driving moved the pretend desk. Gaps for the cloud chat: the Pi runtime never sends live LiDAR hits (blue dots),
+  and the dry run's fake LiDAR has no `units()`, so the per-LiDAR list can only be seen with real C1s (Friday).
 - Left open: female jumpers -> the other 5 safety pins; floor drive test (needs the
   belly pan and tidy wiring); phone app on the real Pi; a clean standby test from a full, rested battery.
 - Next: get a CANable / HAT, then `fw25_enable_test.py` -> Readout -> Self test -> Joystick.
