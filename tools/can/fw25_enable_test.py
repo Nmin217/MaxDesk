@@ -74,6 +74,13 @@ def main(iface='can0'):
         print('HELPER ERROR:', e)
     if last:
         print('helper enabled flag at the end:', last['enabled'])
+        tx = last.get('tx')
+        if tx:
+            total = tx['ok'] + tx['fail']
+            print(f"frames the adapter took: {tx['ok']} of {total}" + (
+                f"  <-- {tx['fail']} REFUSED: the SPARKs did not get a steady heartbeat, so this run does not show"
+                " whether they would enable (2026-12-09: the CANivore on Linux could not keep up sending)."
+                if tx['fail'] > total * 0.05 else '  (all sent: the result is down to the SPARKs)'))
         for k, r in sorted(last['dev'].items(), key=lambda kv: int(kv[0])):
             print(f"  SPARK {k}: heard {r['age']} ms ago, applied duty {r['duty']}, {r['amps']} A")
     print('After: ', *counters(iface))

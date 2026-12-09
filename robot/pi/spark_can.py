@@ -148,8 +148,8 @@ FRC_HEARTBEAT_ID = 0x01011840     # roboRIO universal heartbeat (device type 1, 
 # bit 4 = system watchdog, bit 0 = red alliance); bytes 5-7 read 00 00 FF. Bytes 0-3 are the time of day in UTC,
 # ticking every second, as a big-endian 32-bit number: hour (5 bits), minute (6), second (6), day (5),
 # month counted from 0 (4), year - 1964 (6). Checked against the capture: 2026-11-25 23:43:57 UTC = BD 7C E6 BE.
-# (2026-12-09: with bytes 0-3 left at 0 the firmware-25 SPARKs did NOT enable through the CANivore and flashed
-# orange more; the real clock is the only difference left from the roboRIO's heartbeat.)
+# (Bytes 0-3 were 0 until 2026-12-09; now the heartbeat matches the roboRIO's byte for byte. Whether firmware 25
+# needs the clock is not known: the CANivore test that day failed for another reason, see 'tx' in the status.)
 FRC_HEARTBEAT_FLAGS_ENABLED = bytes([0x13, 0, 0, 0xFF])
 
 
@@ -246,7 +246,9 @@ class Helper:
     """All the logic, with the socket, the clock and the Node pipe passed in, so tests can drive it."""
 
     def __init__(self, send_frame, emit, now, firmware=24):
-        self.send_frame = send_frame   # (can_id_without_flag, data_bytes) -> None
+        self._send = send_frame        # (can_id_without_flag, data_bytes) -> None, or False if it was not sent
+        self.tx_ok = 0                 # frames handed to the adapter / refused by it (queue full, bus off). The
+        self.tx_fail = 0               # status line reports both, so an adapter that can't send shows up plainly.
         self.emit = emit               # (dict) -> None, one JSON line to Node
         self.now = now
         self.fw25 = int(firmware) == 25
@@ -258,6 +260,12 @@ class Helper:
         self.was_enabled = False
         self.roborio_at = -1e9         # last roboRIO heartbeat heard (we never hear our own frames)
         self.told_roborio = False
+
+    def send_frame(self, can_id, data):
+        if self._send(can_id, data) is False:
+            self.tx_fail += 1
+        else:
+            self.tx_ok += 1
 
     # ---- from Node ----
     def command(self, msg):
@@ -376,7 +384,8 @@ class Helper:
                 self.set_periods(d)
         if t - self.last_status_out >= STATUS_OUT_S:
             self.last_status_out = t
-            self.emit({'t': round(t, 4), 'enabled': enabled, 'dev': {str(d.dev): self.report(d, t) for d in self.devs.values()}})
+            self.emit({'t': round(t, 4), 'enabled': enabled, 'tx': {'ok': self.tx_ok, 'fail': self.tx_fail},
+                       'dev': {str(d.dev): self.report(d, t) for d in self.devs.values()}})
         return enabled
 
     def control(self, d, t):
@@ -586,7 +595,9 @@ def main(argv=None):
             try:
                 sock.send(FRAME.pack(can_id | EFF_FLAG, len(data), data.ljust(8, b'\x00')))
             except OSError:
-                pass   # TX buffer full / bus off: the next tick tries again; silence also stops the motors
+                return False   # TX buffer full / bus off: counted (status 'tx'); the next tick tries again, and
+                               # silence also stops the motors
+            return True
 
     h = Helper(send, emit, time.monotonic, firmware=args.firmware)
     stdin = sys.stdin.buffer.raw if hasattr(sys.stdin.buffer, 'raw') else sys.stdin.buffer

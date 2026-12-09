@@ -174,6 +174,26 @@ class TestSafety25(unittest.TestCase):
                         'bytes 0-3 carry the current time of day')
         self.assertNotIn(sc.HEARTBEAT_ID, ids, 'the firmware-24 heartbeat is never sent in firmware-25 mode')
 
+    def test_sends_the_adapter_refuses_are_counted_in_the_status(self):
+        # 2026-12-09, CANivore on Linux: its 10-frame queue filled in 50 ms and stayed full, so only 6 heartbeats
+        # reached the bus while the helper said "enabled". The status now says how many sends were refused.
+        r = Rig()
+        r.cfg(1, 'drive')
+        real, n = r.sim.send, [0]
+
+        def jammed(i, d):
+            n[0] += 1
+            return real(i, d) if n[0] <= 6 else False
+        r.h._send = jammed
+        r.run(1.0, every=lambda: r.h.command({'op': 'hb', 'on': True}))
+        last = [m for m in r.lines if 'tx' in m][-1]
+        self.assertEqual(last['tx']['ok'], 6)
+        self.assertGreater(last['tx']['fail'], 50)
+        ok = Rig()
+        ok.cfg(1, 'drive')
+        ok.run(0.5, every=lambda: ok.h.command({'op': 'hb', 'on': True}))
+        self.assertEqual([m for m in ok.lines if 'tx' in m][-1]['tx']['fail'], 0, 'a working bus refuses nothing')
+
     def test_heartbeat_stops_when_node_stops(self):
         r = Rig()
         r.cfg(1, 'drive')
