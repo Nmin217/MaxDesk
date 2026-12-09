@@ -102,6 +102,9 @@ plugged into (`robot/pi/README.md`, "LiDARs"), then check them with `node tools/
   should show as near with the area clear. A unit can't ignore half its turn or more (the desk refuses to start).
   The filter only uses these angles, never "inside the desk outline": bay watch needs the points inside the open bay
   to see a person or chair.
+- **Checking the LiDARs from the phone:** the app's *Safety & dock* panel names a LiDAR that is late or silent
+  ("Floor: OK · Desk-top: high_fr not sending") and lists each one: OK / late / off, points per scan, % ignored and
+  its last error (e.g. a serial port that won't open).
 
 ## 7. First runs, then auto-start
 

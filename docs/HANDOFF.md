@@ -87,7 +87,7 @@ avoids people and obstacles, and is controlled from a phone app.
   chains, default BCM pins front 5 / back 6 / left 12 / right 26 / E-stop 27 / cord 4 (clear of the CAN HAT), fail closed on stale
   readings), `robot/pi/systemd/maxdesk.service` + `install.sh` (auto-start, can0 up). Bumper GPIO reader = done.
 - **App shows the desk's safety checks (2026-12-01):** the runtime pushes `safety` = { bumpers: [pressed sides] | null,
-  bumpers_ok, bay: clear|chair|person|null, backing_out, lidar_ms, upper_lidar_ms (-1 = fitted, never heard) }. The app
+  bumpers_ok, bay: clear|chair|person|null, backing_out, lidar_ms, upper_lidar_ms (-1 = fitted, never heard), lidars (real desk only: [{ name, layer, ms, points, ignored, error }], ms -1 = never heard) }. The app
   puts "Bumper pressed" / "Bumper switches not reading" / "Someone is at the desk" in the problem banner, shows
   Bumpers / At the desk / LiDARs rows in Safety & dock, and an alert while backing away from a chair. Safety stops end
   trips as their own outcome (bump, person, chair; unreadable bumpers = hardware), not "Wheel jammed".

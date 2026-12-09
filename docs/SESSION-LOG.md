@@ -4,6 +4,14 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-09
+- **Per-LiDAR status in the phone app** (cloud chat): the Pi sends `safety.lidars` (name, layer, ms, points,
+  ignored, error) in hardware mode only; the Safety & dock line names the late or silent unit ("Floor: OK ·
+  Desk-top: high_fr not sending") and a small list shows each LiDAR (OK/late/off, points, % ignored, error).
+  Simulator and older Pi code look the same as before. Tests: `tests/pi/test_app_lidar.js` (new, in verify.sh) +
+  one in `test_hw_loop.js`. verify.sh 37/37. Simulator fake units skipped: the simulator sends no safety block, so
+  adding one would change how the simulator's app looks.
+- Next (cloud chat, each its own commit): bay watch at 9 in, `tools/pi_check.js`, doc cleanup, then the
+  `DESK_LIDARS` defaults.
 - Pi 4 cable fix applied (DHCP timeout infinity): it no longer drops off the Ethernet cable every few minutes.
 - **CANivore enable test: the SPARKs did not enable, because the CANivore can't send.** On Linux it accepted only
   95 of 7,191 frames (its send queue stays full); the SPARKs got 6 heartbeats and then silence, and flashed orange

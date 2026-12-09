@@ -125,6 +125,8 @@ function createPiIO({
     readLidar() { if (!lidar) throw new Error('no LiDAR configured'); return lidar.read(); },
     // The LiDARs under the desk top (lidar_bus.js readUpper): obstacles at desk-top height. null if there are none.
     readLidarUpper() { return lidar && typeof lidar.readUpper === 'function' ? lidar.readUpper() : null; },
+    // Each LiDAR's status (lidar_bus.js units(): name, layer, ageMs, points, ignored, error), or null if unknown.
+    readLidarUnits() { return lidar && typeof lidar.units === 'function' ? lidar.units() : null; },
 
     // Not wired = not safe: without inputs, the E-stop reads as engaged and the cord as locked.
     estopEngaged() { if (!inputs) throw new Error('no E-stop input configured'); return !!inputs.estopEngaged(); },

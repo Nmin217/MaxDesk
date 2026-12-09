@@ -26,9 +26,11 @@ function stubBridge() {
     const url = req.url.split('?')[0], send = (c, o) => { const b = JSON.stringify(o); res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(b); };
     if (url === '/v1/health') return send(200, { ok: true });
     if (url === '/v1/sim/poll') return send(200, { commands: pending.splice(0), epoch: 1 });
-    let body = ''; req.on('data', c => body += c); req.on('end', () => send(200, { ok: true }));
+    let body = ''; req.on('data', c => body += c);
+    req.on('end', () => { if (url === '/v1/sim/state') { try { state.last = JSON.parse(body); } catch (_) { /* ignore */ } } send(200, { ok: true }); });
   });
-  return new Promise(r => server.listen(0, '127.0.0.1', () => r({ url: `http://127.0.0.1:${server.address().port}`, queue: c => pending.push(c), close: () => new Promise(q => server.close(q)) })));
+  const state = { last: null };
+  return new Promise(r => server.listen(0, '127.0.0.1', () => r({ url: `http://127.0.0.1:${server.address().port}`, queue: c => pending.push(c), lastState: () => state.last, close: () => new Promise(q => server.close(q)) })));
 }
 
 let passed = 0, failed = 0;
@@ -51,7 +53,7 @@ async function rig(worldOpts = {}, { gyro = !!process.env.GYRO } = {}) {
   const err = () => { const b = believed(), p = world.pose; return Math.hypot(b.x - p.x, b.y - p.y); };
   const summon = async (x, y) => { bridge.queue({ type: 'summon', x, y, epoch: 1, id: Math.random() }); await runtime.pollNow(); };
   const done = async () => { runtime.stop(); await bridge.close(); };
-  return { bus, world, io, runtime, tick, believed, err, summon, done, queue: c => bridge.queue(c) };
+  return { bus, world, io, runtime, tick, believed, err, summon, done, queue: c => bridge.queue(c), lastState: () => bridge.lastState() };
 }
 
 (async () => {
@@ -220,6 +222,47 @@ async function rig(worldOpts = {}, { gyro = !!process.env.GYRO } = {}) {
       return r;
     } finally { runtime.stop(); await bridge.close(); }
   }
+  await test('the app gets each LiDAR\'s own status (real desk): one late, one never heard, error text; fake-world LiDAR = no list', async () => {
+    const { createLidarBus, DESK_LIDARS } = require('../../robot/pi/lidar_bus');
+    const bridge = await stubBridge();
+    const bus = createFakeSparkBus();
+    const units = DESK_LIDARS.map(u => u.name === 'low_fl' ? { ...u, ignore: [[80, 100]] } : u);
+    const lidar = createLidarBus({ units, spawnImpl: null });
+    const io = createPiIO({ bus, inputs, lidar });
+    const runtime = createRuntime({ io, bridgeUrl: bridge.url, token: 't', statePushMs: 1e12, pollMs: 1e12, nowMs: () => fakeMs, autoLoop: false,
+      dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'maxdesk-hw-')) });
+    await runtime.start();
+    try {
+      const scan = n => Array.from({ length: n }, (_, i) => [i * 360 / n, 2]);
+      lidar._line(JSON.stringify({ unit: 'low_br', pts: scan(300) }));            // low_br: 0.8 s before the others = late
+      fakeMs += 800;
+      lidar._line(JSON.stringify({ unit: 'low_fl', pts: scan(360) }));            // 21 of its 360 points (80..100 deg) are ignored
+      lidar._line(JSON.stringify({ unit: 'high_bl', pts: scan(200) }));
+      lidar._line(JSON.stringify({ unit: 'high_fr', error: 'cannot open /dev/lidar_high_fr' }));   // never sent a scan
+      fakeMs += 50;
+      await runtime.tickOnce(dt);
+      await runtime.pushStateNow();
+      const sf = bridge.lastState().safety;
+      assert.ok(Array.isArray(sf.lidars) && sf.lidars.length === 4, 'four units listed');
+      const by = Object.fromEntries(sf.lidars.map(u => [u.name, u]));
+      assert.deepEqual([by.low_fl.layer, by.high_fr.layer], ['low', 'high']);
+      assert.ok(by.low_fl.ms >= 0 && by.low_fl.ms <= 300, `low_fl ${by.low_fl.ms} ms`);
+      assert.ok(by.low_br.ms > 300 && by.low_br.ms < 2000, `low_br ${by.low_br.ms} ms (late)`);
+      assert.equal(by.high_fr.ms, -1, 'never heard');
+      assert.equal(by.high_fr.error, 'cannot open /dev/lidar_high_fr');
+      assert.deepEqual([by.low_fl.points, by.low_fl.ignored], [360, 21]);
+      assert.equal(by.low_br.error, null);
+      assert.ok('lidar_ms' in sf && 'upper_lidar_ms' in sf, 'the old fields are still sent');
+    } finally { runtime.stop(); await bridge.close(); }
+    // The fake world's LiDAR has no per-unit status: the field is left out, as for the simulator.
+    const r = await rig();
+    try {
+      await r.tick(30); await r.runtime.pushStateNow();
+      const s2 = r.lastState().safety;
+      assert.ok(s2 && !('lidars' in s2), 'no lidars field without per-unit status');
+    } finally { await r.done(); }
+  });
+
   // A legless tabletop 60-78 cm up, right across the summon route: the floor-level LiDARs see nothing of it.
   const TABLETOP = { x0: 9.4, x1: 10.6, y0: -4.6, y1: -3.8, z0: 0.60, z1: 0.78 };
 

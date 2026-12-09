@@ -195,6 +195,7 @@ function createRuntime({
   const hwMode = !!io.isHardware;
   if (hwMode) sim.setHardwareInput(true);
   let lastPose = null, lastScanSeq, lidarAgeMs = Infinity, batT = 0, lastUpSeq, upAgeMs = null;   // upAgeMs null = no upper LiDARs
+  let lidarUnits = null;   // per-unit LiDAR status (lidar_bus.js units()) for the app; null = not available
   // Black box: what the desk did over the last minute, saved when something goes wrong (view: tools/blackbox_viewer.html).
   const bb = blackBox && dataDir !== null ? createBlackBox({ dir: path.join(dataDir, 'blackbox'), nowMs }) : null;
   const BAD_TRIPS = new Set(['jam', 'hardware', 'e-stop', 'blocked', 'cord']);
@@ -259,6 +260,10 @@ function createRuntime({
         sim.hwUpperScan(u.rays.filter(r => !(r[4] && Math.abs(r[2]) <= DESK_HALF_FWD && Math.abs(r[3]) <= DESK_HALF_LEFT)));
       }
     } else upAgeMs = null;
+    // Each LiDAR's own status, so the app can say WHICH one stopped (the ages above are the oldest of each layer).
+    let lu = null;
+    if (typeof io.readLidarUnits === 'function') { try { lu = io.readLidarUnits(); } catch (_) { lu = null; } }
+    lidarUnits = Array.isArray(lu) && lu.length ? lu : null;
     if ((batT -= dt) <= 0) { batT = 1; try { sim.hwBattery(io.readBattery()); } catch (_) {} }
   }
   let connected = false;
@@ -295,7 +300,12 @@ function createRuntime({
       ...sim.getExtras(),   // keep-out zones, battery plan, alert text, trip log
       safety: { ...safety,
         lidar_ms: hwMode && Number.isFinite(lidarAgeMs) ? Math.round(lidarAgeMs) : null,
-        upper_lidar_ms: upAgeMs === null ? null : Number.isFinite(upAgeMs) ? Math.round(upAgeMs) : -1 }   // -1 = fitted, never heard
+        upper_lidar_ms: upAgeMs === null ? null : Number.isFinite(upAgeMs) ? Math.round(upAgeMs) : -1,   // -1 = fitted, never heard
+        // Per LiDAR (real desk only): ms since its last scan (-1 = never heard), points in that scan, how many of them
+        // fall in its ignore sectors, and its last error. Left out in the simulator and when the io can't say.
+        ...(hwMode && lidarUnits ? { lidars: lidarUnits.map(u => ({ name: String(u.name), layer: u.layer === 'high' ? 'high' : 'low',
+          ms: Number.isFinite(u.ageMs) ? Math.max(0, Math.round(u.ageMs)) : -1, points: Math.max(0, u.points | 0),
+          ignored: Math.max(0, u.ignored | 0), error: u.error ? String(u.error).slice(0, 200) : null })) } : {}) }
     };
     try {
       const r = await httpJson('POST', bridgeUrl + '/v1/sim/state', token, payload);

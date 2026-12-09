@@ -9,7 +9,7 @@
  *   createPiIO({ bus, lidar, ... })                 // pi_io calls lidar.read()
  *   lidar.read()      -> { rays: [[ox, oy, ex, ey, 1], ...], ageMs, seq }   the LOW pair: mapping and position
  *   lidar.readUpper() -> the same for the pair under the desk top (tables, counters): obstacles only, never mapping
- *   lidar.units()     -> per unit: { name, layer, ageMs, points, error }
+ *   lidar.units()     -> per unit: { name, layer, ageMs, points, ignored, error } (the app shows it per LiDAR)
  *
  * ageMs is the age of the OLDEST unit in that layer (Infinity until every unit has sent a scan), so one silent
  * LiDAR makes the runtime hold the wheels (scan older than 0.3 s) and then report a fault (2 s), as for one.
