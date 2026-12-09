@@ -3,6 +3,7 @@
 What the capture proves: the status layouts and units, and what the roboRIO sends (FRC heartbeat, duty cycle).
 What it can't prove: that the SPARKs move for the Pi. That needs the supervised bench test in robot/pi/README.md.
 """
+import datetime
 import json
 import math
 import os
@@ -80,7 +81,17 @@ class TestCapturedFrames(unittest.TestCase):
 
     def test_heartbeat_matches_the_roborio_enabled_byte(self):
         self.assertEqual(sc.FRC_HEARTBEAT_ID, 0x01011840)
-        self.assertEqual(sc.FRC_HEARTBEAT_ENABLED[4], 0x13)   # captured: 0x13 enabled, 0x01 disabled
+        self.assertEqual(sc.FRC_HEARTBEAT_FLAGS_ENABLED[0], 0x13)   # captured: 0x13 enabled, 0x01 disabled
+
+    def test_heartbeat_time_of_day_matches_the_roborio(self):
+        # Captured roboRIO heartbeats (2026-11-25, 18:43-18:44 EST = 23:43-23:44 UTC): bytes 0-3 are the UTC time.
+        utc = datetime.timezone.utc
+        for when, hexed in ((datetime.datetime(2026, 11, 25, 23, 43, 57, tzinfo=utc), 'BD7CE6BE010000FF'),
+                            (datetime.datetime(2026, 11, 25, 23, 44, 0, tzinfo=utc), 'BD8066BE010000FF'),
+                            (datetime.datetime(2026, 11, 25, 23, 44, 4, tzinfo=utc), 'BD8266BE010000FF')):
+            self.assertEqual(sc.frc_time_of_day(when), bytes.fromhex(hexed)[:4], when)
+        self.assertEqual(sc.frc_heartbeat_enabled(datetime.datetime(2026, 11, 25, 23, 43, 57, tzinfo=utc)),
+                         bytes.fromhex('BD7CE6BE130000FF'))
 
 
 class TestReplay(unittest.TestCase):
@@ -157,7 +168,10 @@ class TestSafety25(unittest.TestCase):
         ids = {i for _, i, _ in r.sim.sent}
         self.assertEqual(ids, {sc.FRC_HEARTBEAT_ID, sc.arb_id(sc.API_DUTY_CYCLE, 1), sc.arb_id(sc.API_DUTY_CYCLE, 2)})
         hb = [d for _, i, d in r.sim.sent if i == sc.FRC_HEARTBEAT_ID]
-        self.assertTrue(all(d == sc.FRC_HEARTBEAT_ENABLED for d in hb))
+        self.assertTrue(all(d[4:] == sc.FRC_HEARTBEAT_FLAGS_ENABLED for d in hb))
+        now = sc.frc_time_of_day()
+        self.assertTrue(all(abs(int.from_bytes(d[:4], 'big') - int.from_bytes(now, 'big')) < (1 << 12) for d in hb),
+                        'bytes 0-3 carry the current time of day')
         self.assertNotIn(sc.HEARTBEAT_ID, ids, 'the firmware-24 heartbeat is never sent in firmware-25 mode')
 
     def test_heartbeat_stops_when_node_stops(self):

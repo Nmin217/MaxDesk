@@ -46,6 +46,7 @@ Usage:  python3 spark_can.py --iface can0        (real bus, firmware 24)
 """
 
 import argparse
+import datetime
 import json
 import math
 import os
@@ -144,8 +145,26 @@ def decode_status(can_id, data):
 # ---------------------------------------------------------------------------------------------------------
 FRC_HEARTBEAT_ID = 0x01011840     # roboRIO universal heartbeat (device type 1, NI); 20 ms apart on the capture
 # Byte 4 read 0x13 while the Driver Station had the robot enabled and 0x01 while disabled (bit 1 = enabled,
-# bit 4 = system watchdog, bit 0 = red alliance). Bytes 0-3 (match time and number) are left at 0.
-FRC_HEARTBEAT_ENABLED = bytes([0, 0, 0, 0, 0x13, 0, 0, 0xFF])
+# bit 4 = system watchdog, bit 0 = red alliance); bytes 5-7 read 00 00 FF. Bytes 0-3 are the time of day in UTC,
+# ticking every second, as a big-endian 32-bit number: hour (5 bits), minute (6), second (6), day (5),
+# month counted from 0 (4), year - 1964 (6). Checked against the capture: 2026-11-25 23:43:57 UTC = BD 7C E6 BE.
+# (2026-12-09: with bytes 0-3 left at 0 the firmware-25 SPARKs did NOT enable through the CANivore and flashed
+# orange more; the real clock is the only difference left from the roboRIO's heartbeat.)
+FRC_HEARTBEAT_FLAGS_ENABLED = bytes([0x13, 0, 0, 0xFF])
+
+
+def frc_time_of_day(when=None):
+    """Bytes 0-3 of the FRC universal heartbeat for a UTC datetime (default: now), as the roboRIO sends them."""
+    t = when or datetime.datetime.now(datetime.timezone.utc)
+    v = t.hour
+    for value, bits in ((t.minute, 6), (t.second, 6), (t.day, 5), (t.month - 1, 4), ((t.year - 1964) & 63, 6)):
+        v = (v << bits) | value
+    return v.to_bytes(4, 'big')
+
+
+def frc_heartbeat_enabled(when=None):
+    """The whole 8-byte 'enabled' heartbeat: the time of day, then the enabled flags."""
+    return frc_time_of_day(when) + FRC_HEARTBEAT_FLAGS_ENABLED
 STATUS25_CLASS = 46
 ROBORIO_GONE_S = 1.0              # no roboRIO heartbeat heard for this long = no roboRIO on the bus
 # Units firmware/module-test (TestModule.java) saves into the SPARKs: drive position in metres
@@ -345,7 +364,7 @@ class Helper:
                 self.control(d, t)
             # Commands first, then the heartbeat: a SPARK never gets enabled with a stale command still loaded.
             if self.fw25:
-                self.send_frame(FRC_HEARTBEAT_ID, FRC_HEARTBEAT_ENABLED)
+                self.send_frame(FRC_HEARTBEAT_ID, frc_heartbeat_enabled())
             else:
                 self.send_frame(HEARTBEAT_ID, HEARTBEAT_DATA)
         elif self.was_enabled:
