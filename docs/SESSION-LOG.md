@@ -4,6 +4,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-09
+- **Room plan on the Pi showed only ~a quarter of the room** (owner testing the Pi with the app). Cause: the Pi's desk
+  program never sent its map, so the app drew the bridge's own idle practice room (only what it sees from its dock),
+  with the Pi's desk position on top. Fix: runtime.js sends its map to `/v1/sim/map` every 1.2 s, like the browser
+  simulator. Test: after Learn the room, the map the Pi sent shows >60 % of the room. Owner: `git pull` on the Pi
+  and restart the desk program.
 - **Bay watch updated for the C1 at 23 cm** (cloud chat). A simulated C1 scan (real corners, 500 points, +-3 cm)
   showed two faults: an empty chair read as a person 16-72% of scans (summons refused), and one ankle alone could read
   as a chair. Fix: width measured across the beams (the C1's angles are exact, distances aren't), and a lone object

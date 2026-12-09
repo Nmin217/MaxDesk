@@ -27,10 +27,10 @@ function stubBridge() {
     if (url === '/v1/health') return send(200, { ok: true });
     if (url === '/v1/sim/poll') return send(200, { commands: pending.splice(0), epoch: 1 });
     let body = ''; req.on('data', c => body += c);
-    req.on('end', () => { if (url === '/v1/sim/state') { try { state.last = JSON.parse(body); } catch (_) { /* ignore */ } } send(200, { ok: true }); });
+    req.on('end', () => { if (url === '/v1/sim/state') { try { state.last = JSON.parse(body); } catch (_) { /* ignore */ } } if (url === '/v1/sim/map') { try { state.map = JSON.parse(body); } catch (_) { /* ignore */ } } send(200, { ok: true }); });
   });
-  const state = { last: null };
-  return new Promise(r => server.listen(0, '127.0.0.1', () => r({ url: `http://127.0.0.1:${server.address().port}`, queue: c => pending.push(c), lastState: () => state.last, close: () => new Promise(q => server.close(q)) })));
+  const state = { last: null, map: null };
+  return new Promise(r => server.listen(0, '127.0.0.1', () => r({ url: `http://127.0.0.1:${server.address().port}`, queue: c => pending.push(c), lastState: () => state.last, lastMap: () => state.map, close: () => new Promise(q => server.close(q)) })));
 }
 
 let passed = 0, failed = 0;
@@ -53,7 +53,7 @@ async function rig(worldOpts = {}, { gyro = !!process.env.GYRO } = {}) {
   const err = () => { const b = believed(), p = world.pose; return Math.hypot(b.x - p.x, b.y - p.y); };
   const summon = async (x, y) => { bridge.queue({ type: 'summon', x, y, epoch: 1, id: Math.random() }); await runtime.pollNow(); };
   const done = async () => { runtime.stop(); await bridge.close(); };
-  return { bus, world, io, runtime, tick, believed, err, summon, done, queue: c => bridge.queue(c), lastState: () => bridge.lastState() };
+  return { bus, world, io, runtime, tick, believed, err, summon, done, queue: c => bridge.queue(c), lastState: () => bridge.lastState(), lastMap: () => bridge.lastMap() };
 }
 
 (async () => {
@@ -66,6 +66,13 @@ async function rig(worldOpts = {}, { gyro = !!process.env.GYRO } = {}) {
       let t = 0, worst = 0;
       for (; t < 400 && (t < 1 || r.runtime.sim.getState().active || r.runtime.sim.getState().parkTh !== null); t += dt) { await r.tick(); worst = Math.max(worst, r.err()); }
       const learnSec = Math.round(t), learnWorst = worst;
+      // The app's room plan comes from the Pi's own map (it used to be the bridge's idle practice room: ~a quarter seen).
+      await r.runtime.pushStateNow();
+      const m = r.lastMap();
+      assert.ok(m && m.rows.length === m.gh && m.rows[0].length === m.gw && m.width_m > 0, 'the Pi sent its room map');
+      const cells = m.rows.join(''), seenPart = (cells.length - cells.split('.').length + 1) / cells.length;
+      assert.ok(seenPart > 0.6, `after learning, most of the room is on the plan (${Math.round(seenPart * 100)} % seen)`);
+      assert.ok(cells.includes('#'), 'walls/furniture on the plan');
       await r.tick(120);
       await r.summon(14, 8.6);
       worst = 0;

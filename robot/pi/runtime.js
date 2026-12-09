@@ -103,6 +103,13 @@ function loadSim() {
       hwUpperScan: function (rays) { hwUpperScan(rays); },
       hwBattery: function (b) { hwBattery(b); },
       getExtras: function () { return extraStateJSON(); },
+      // The room plan the app draws (same format as the browser simulator's /v1/sim/map): '#' obstacle,
+      // '+' busy, '_' seen floor, '.' never seen.
+      getMap: function () {
+        const rows = [];
+        for (let y = 0; y < GH; y++) { let r = ''; for (let x = 0; x < GW; x++) { const i = y * GW + x; r += smap[i] > 0 ? '#' : traffic[i] > 2 ? '+' : seen[i] ? '_' : '.'; } rows.push(r); }
+        return { width_m: W * 0.02, height_m: H * 0.02, cell_m: CS * 0.02, gw: GW, gh: GH, rows };
+      },
       setZones: function (z) { return setZonesM(z); },
       getState: function () {
         return {
@@ -196,6 +203,7 @@ function createRuntime({
   if (hwMode) sim.setHardwareInput(true);
   let lastPose = null, lastScanSeq, lidarAgeMs = Infinity, batT = 0, lastUpSeq, upAgeMs = null;   // upAgeMs null = no upper LiDARs
   let viewLow = null, viewHigh = null, lastViewMs = -Infinity;   // the last real scans, for the app's LiDAR view
+  const MAP_PUSH_MS = 1200; let lastMapPushMs = -Infinity;   // the room plan for the app, as often as the browser simulator sends it
   let lidarUnits = null;   // per-unit LiDAR status (lidar_bus.js units()) for the app; null = not available
   // Black box: what the desk did over the last minute, saved when something goes wrong (view: tools/blackbox_viewer.html).
   const bb = blackBox && dataDir !== null ? createBlackBox({ dir: path.join(dataDir, 'blackbox'), nowMs }) : null;
@@ -329,6 +337,11 @@ function createRuntime({
     try {
       const r = await httpJson('POST', bridgeUrl + '/v1/sim/state', token, payload);
       if (r.status === 200) lastBridgeOk = nowMs();
+      // The room plan: without it the app drew the bridge's own idle practice room (only the part seen from its dock).
+      if (r.status === 200 && nowMs() - lastMapPushMs >= MAP_PUSH_MS) {
+        lastMapPushMs = nowMs();
+        try { await httpJson('POST', bridgeUrl + '/v1/sim/map', token, sim.getMap()); } catch (_) {}
+      }
       return r.status === 200;
     } catch (_) { return false; }
   }
