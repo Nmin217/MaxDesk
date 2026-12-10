@@ -11,6 +11,7 @@ const { createBlackBox } = require('./black_box');
 const { createSlewLimiter, createJamDetector } = require('./motion_guard');
 const { createBayWatch } = require('./bay_watch');
 const { createWheelWatch } = require('./wheel_watch');
+const { closestGap } = require('./clearance');
 
 // Fake DOM so the simulator core runs headlessly. Mirrors bridge/bridge_sim.js.
 global.els = {};
@@ -353,6 +354,8 @@ function createRuntime({
       // its centre, so the app places each dot exactly. At most ~240 points, to keep the 10-a-second update small.
       ...(Array.isArray(s.hits) && s.hits.length ? { lidar: lidarDots(s) } : {}),
       ...(lastMods ? { wheels: wheelWatch.wheels(lastMods) } : {}), wheel_events: wheelWatch.events(),
+      // Closest gap between the desk's outline and anything the LiDARs see, for the app (clearance.js). Display only.
+      closest: closestGap(s.hits, s.T, { pxToM: PX, halfFwd: DESK_HALF_FWD - 0.03, halfLeft: DESK_HALF_LEFT - 0.03 }),
       safety: { ...safety,
         lidar_ms: hwMode && Number.isFinite(lidarAgeMs) ? Math.round(lidarAgeMs) : null,
         upper_lidar_ms: upAgeMs === null ? null : Number.isFinite(upAgeMs) ? Math.round(upAgeMs) : -1,   // -1 = fitted, never heard

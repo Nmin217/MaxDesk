@@ -47,6 +47,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   in the dry run's throw-away map folder; it's now in `~/.maxdesk/wheel-events.json` (runtime option `wheelEventsFile`).
   A bench jam clears with disable → enable in the Driver Station.
 - **Why the phone drive stopped after each Pi restart:** the virtual desk's clock starts again at 0 on a restart, and the mirror only accepted states with a later time, so it sent zeros. It now starts over when the clock goes back (test added).
+- **Closest-gap readout:** shown in the room plan's header (on the Control and Drive tabs) as *"Closest 14 cm · front-left corner"*. Amber under 25 cm, red under 10 cm, and it labels a person. Computed on the Pi from every LiDAR point against the desk's 48 × 30 in outline (`robot/pi/clearance.js`, `tests/pi/test_clearance.js`). Display only.
 - Reset-from-the-app **tested on the desk 2026-12-10: worked** (FL jammed with the zeroing tool, then reset from the phone).
 - **Reset jam and Clear history from the app:**
   - A jammed wheel's card shows **"Fixed it: reset jam"**, which asks you to confirm.
