@@ -6,10 +6,13 @@ import edu.wpi.first.math.geometry.Translation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import edu.wpi.first.math.kinematics.SwerveDriveKinematics;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
+import edu.wpi.first.networktables.DoubleArrayPublisher;
 import edu.wpi.first.networktables.DoubleArraySubscriber;
 import edu.wpi.first.networktables.NetworkTableInstance;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.GenericHID.RumbleType;
+import edu.wpi.first.wpilibj.PowerDistribution;
+import edu.wpi.first.wpilibj.RobotController;
 import edu.wpi.first.wpilibj.TimedRobot;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj.XboxController;
@@ -57,6 +60,12 @@ public class Robot extends TimedRobot {
   private final DoubleArraySubscriber appCommand = NetworkTableInstance.getDefault()
       .getDoubleArrayTopic("/AppDrive/cmd").subscribe(new double[0]);
   private double appLastSeq = Double.NaN;
+  /** [volts, total amps] of the real battery, for the laptop mirror to pass on to the Pi's app (2026-12-10). */
+  private final DoubleArrayPublisher batteryOut = NetworkTableInstance.getDefault()
+      .getDoubleArrayTopic("/MaxDesk/battery").publish();
+  private PowerDistribution pdh;   // the REV PDH (CAN ID 1); null if it can't be opened: volts only then
+  private double lastBatteryPub = 0;
+  private boolean pdhTried = false;
   private double appFreshSince = Double.NEGATIVE_INFINITY;
   /** Null if the module positions can't make a swerve (fewer than 2 modules): the Cart modes refuse. */
   private final SwerveDriveKinematics kinematics = makeKinematics();
@@ -88,6 +97,7 @@ public class Robot extends TimedRobot {
 
   @Override
   public void robotPeriodic() {
+    publishBattery();
     for (TestModule m : modules) m.publish();
     pickModeFromController();
     SmartDashboard.putString("Running Mode", isEnabled() ? mode.toString() : "DISABLED");
@@ -137,6 +147,20 @@ public class Robot extends TimedRobot {
   }
 
   private double lastConfigRetry = 0;
+
+  /** Battery volts (roboRIO's own reading) and the PDH's total current, 4 times a second. */
+  private void publishBattery() {
+    double now = Timer.getFPGATimestamp();
+    if (now - lastBatteryPub < 0.25) return;
+    lastBatteryPub = now;
+    if (pdh == null && !pdhTried) {
+      pdhTried = true;
+      try { pdh = new PowerDistribution(1, PowerDistribution.ModuleType.kRev); } catch (RuntimeException e) { pdh = null; }
+    }
+    double amps = Double.NaN;
+    if (pdh != null) { try { amps = pdh.getTotalCurrent(); } catch (RuntimeException e) { amps = Double.NaN; } }
+    batteryOut.set(new double[] {RobotController.getBatteryVoltage(), amps});
+  }
 
   // Straighten on enable (owner's request 2026-12-10): in Joystick and Phone app mode, every wheel first turns to
   // straight ahead (0 deg) with the drive off, and is checked, before any driving.

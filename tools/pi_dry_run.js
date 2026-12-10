@@ -62,6 +62,20 @@ function waitForBridge(tries = 100) {
   const demo = () => { if (!DEMO) return; demoT += DT; if (demoT < 20) return; demoT = 0;
     if (demoLeg++ % 2 === 0) { rt.sim.setUser({ x: 700, y: 430, r: 13 }); rt.sim.clickGo(); } else rt.sim.clickBack(); };
 
+  // Real battery (bench setup): mirror_link.py relays the roboRIO's battery volts to the bridge; when one is fresh
+  // (< 5 s) the pretend SPARKs report it, so the app's battery % / volts are the real battery's.
+  let realBatAt = 0;
+  setInterval(() => {
+    http.get({ host: '127.0.0.1', port: PORT, path: '/v1/real-battery', headers: { Authorization: 'Bearer ' + token } }, r => {
+      let b = ''; r.on('data', c => { b += c; }); r.on('end', () => {
+        try { const j = JSON.parse(b); if (Number.isFinite(j.volts) && j.age_ms < 5000) {
+          if (!realBatAt) console.log('Using the real battery from the ' + (j.source || 'roboRIO') + ': ' + j.volts.toFixed(2) + ' V');
+          realBatAt = Date.now(); bus.setBusVolts(j.volts); }
+          else if (realBatAt && Date.now() - realBatAt > 5000) { realBatAt = 0; bus.setBusVolts(12.6); console.log('Real battery reading stopped: back to a pretend 12.6 V.'); } } catch (_) {}
+      });
+    }).on('error', () => {});
+  }, 1000).unref();
+
   let lastUser = {};
   let steps = 0, sum = 0, worst = 0, over = 0, lateWorst = 0, n10 = 0, polling = false, pushing = false;
   let lastPoll = 0, lastPush = 0, cpu0 = process.cpuUsage(), t0 = Date.now(), next = performance.now();

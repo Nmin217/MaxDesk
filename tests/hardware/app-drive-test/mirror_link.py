@@ -55,6 +55,14 @@ def command(fwd, left, ccw, vmax=VMAX, wmax=WMAX):
     return c(fwd / vmax), c(left / vmax), c(ccw / wmax)
 
 
+def battery_body(value):
+    """/MaxDesk/battery from the bench program, [volts, total amps] -> body for the Pi's /v1/real-battery, or None."""
+    if not value or not (isinstance(value[0], (int, float)) and 3.0 < value[0] < 20.0):
+        return None
+    amps = value[1] if len(value) > 1 and isinstance(value[1], (int, float)) and math.isfinite(value[1]) else None
+    return {'volts': round(float(value[0]), 2), 'amps': None if amps is None else round(float(amps), 1), 'source': 'roboRIO'}
+
+
 class Mirror:
     """Virtual-desk states in, bench commands out. The Pi posts new states less often than we read them: a read with
     no new state repeats the last command (2026-12-09: sending Stop on those made the wheels twitch go-stop-go)."""
@@ -109,6 +117,11 @@ class Pi:
             raise SystemExit('Pairing with the Pi failed: ' + str(r.get('status')))
         self.h = {'Authorization': 'Bearer ' + r['token']}   # kept in memory only
 
+    def post_battery(self, body):
+        req = urllib.request.Request(self.base + '/v1/real-battery', data=json.dumps(body).encode(), method='POST',
+                                     headers={**self.h, 'Content-Type': 'application/json'})
+        urllib.request.urlopen(req, timeout=1).read()
+
     def state(self):
         return json.load(urllib.request.urlopen(urllib.request.Request(self.base + '/v1/state', headers=self.h),
                                                 timeout=1))
@@ -131,6 +144,8 @@ def main(argv=None):
     if not a.print:
         from app_link import NtLink
         nt = NtLink(a.rio)
+    bat_sub = nt.inst.getDoubleArrayTopic('/MaxDesk/battery').subscribe([]) if nt else None
+    last_bat = 0.0
     print(f'Mirroring the virtual desk to the roboRIO at {HZ} Hz. Bench program: mode "Phone app", Enable.'
           ' Ctrl+C to stop.', flush=True)
     seq, mirror, stopped, last_print = 0, Mirror(a.vmax, a.wmax), True, 0
@@ -150,6 +165,14 @@ def main(argv=None):
                     print('Pi not answering:', e, flush=True)
                     last_print = time.time()
             fresh = out is not None
+            if bat_sub is not None and t - last_bat >= 1.0:   # real battery: roboRIO -> Pi app, once a second
+                last_bat = t
+                body = battery_body(list(bat_sub.get()))
+                if body:
+                    try:
+                        pi.post_battery(body)
+                    except Exception:
+                        pass
             x, y, turn = out if fresh else (0.0, 0.0, 0.0)
             if log:
                 try:

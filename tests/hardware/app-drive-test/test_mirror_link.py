@@ -66,5 +66,13 @@ class TestMirror(unittest.TestCase):
         self.assertTrue(all(o[0] == 0 and o[1] == 0 for o in outs if o))
 
 
+class TestBattery(unittest.TestCase):
+    def test_battery_body(self):
+        self.assertEqual(m.battery_body([12.456, 3.21]), {'volts': 12.46, 'amps': 3.2, 'source': 'roboRIO'})
+        self.assertEqual(m.battery_body([12.4, float('nan')])['amps'], None)
+        self.assertIsNone(m.battery_body([]))
+        self.assertIsNone(m.battery_body([0.0, 1.0]))   # roboRIO not reading yet
+
+
 if __name__ == '__main__':
     unittest.main()

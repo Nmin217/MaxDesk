@@ -32,6 +32,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   app mode, with a DS message "Wheels straight…" or "Wheels NOT all straight…" and dashboard `Wheels straight`.
   Pi: at start and after an e-stop is released (`pi_io.straighten()`), with an app alert plus a Wheel problems entry.
 - **Battery % / volts toggle (app):** tap the battery in the header, or the small V / % button on the Robot battery card. It only shows when the desk reports volts (the Pi sends `battery.robot_volts`, the SPARKs' measured bus voltage). The choice is kept per browser.
+- **Real battery in the app (bench setup):** the bench program publishes `/MaxDesk/battery` = [roboRIO volts, PDH
+  total amps] 4×/s. `mirror_link.py` posts it once a second to the Pi bridge's new `/v1/real-battery`. The dry run
+  then uses it as the pretend SPARKs' bus voltage, so the app's % / V show the real battery. It falls back to a
+  pretend 12.6 V when nothing fresh (5 s) arrives.
 - The app's battery % in the dry run is **simulated** (pretend SPARKs). On the real desk, the Pi reads the SPARKs'
   bus voltage: 11.5 V counts as 0%, 12.7 V as 100%. That's rough and drops under load.
 - Jam test (12-09) passed after the steering-stall fix. Asked for next: a jammed module goes to **coast** (loose

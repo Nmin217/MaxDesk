@@ -15,7 +15,7 @@ let lastNavSignature='',lastNavAt=0,lastStopAt=0;
 const driveSeqs=new Map();
 // Command epoch: bumped when the simulator was stale and has just come back.
 // Commands may carry the client's last-seen epoch; a mismatch is rejected.
-let epoch=1,lastBrowserStateAt=0;
+let epoch=1,lastBrowserStateAt=0,realBattery=null;
 setInterval(()=>{const n=Date.now();const dt=Math.min(.05,(n-lastT)/1000);lastT=n;drainHeadless();update(dt)},16);
 function drainHeadless(){
   // Headless mode is allowed only before a browser simulator has connected.
@@ -63,6 +63,10 @@ const server=require('http').createServer((req,res)=>{
   if(!PAIR.checkAuth(req.headers.authorization))return send(res,401,{error:'unauthorized',status:'This device is not paired with the desk.',pair_required:true});
   // A paired phone (or the desk computer itself) makes a code for the next phone.
   if(req.method==='POST'&&url==='/v1/pair/new'){const c=PAIR.newCode();console.log('Pairing code for a new phone: '+c.code+' (valid 10 minutes)');return send(res,200,c)}
+  // Real battery from the roboRIO (bench setup, 2026-12-10): the laptop mirror posts {volts, amps}; the Pi's dry run reads it.
+  if(req.method==='POST'&&url==='/v1/real-battery')return readBody(req,body=>{const v=Number(body&&body.volts),a=Number(body&&body.amps);
+    if(!Number.isFinite(v)||v<0||v>20)return send(res,400,{error:'volts 0..20 needed'});realBattery={volts:v,amps:Number.isFinite(a)?a:null,source:String(body.source||'roboRIO').slice(0,40),at:Date.now()};return send(res,200,{ok:true})});
+  if(req.method==='GET'&&url==='/v1/real-battery')return send(res,200,realBattery?{...realBattery,age_ms:Date.now()-realBattery.at}:{});
   if(req.method==='GET'&&url==='/v1/state'){const live=!!browserState&&(Date.now()-browserStateAt<3000);return send(res,200,{...(live?browserState:stateJSON()),simulator_connected:live,epoch:epoch})}
   if(req.method==='GET'&&url==='/v1/map')return send(res,200,{...(browserMap&&(Date.now()-browserMapAt<5000)?browserMap:mapJSON()),epoch:epoch});
   if(req.method==='GET'&&url==='/v1/lidar'&&lidarView&&Date.now()-lidarViewAt<3000){return send(res,200,{source:'lidar-view',sensor:'RPLIDAR C1',simulator_connected:true,max_range:12,frame:'robot',units:'meters',points:lidarView,age_ms:Date.now()-lidarViewAt,updated_at:lidarViewAt,epoch:epoch})}
