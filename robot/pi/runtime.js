@@ -12,6 +12,7 @@ const { createSlewLimiter, createJamDetector } = require('./motion_guard');
 const { createBayWatch } = require('./bay_watch');
 const { createWheelWatch } = require('./wheel_watch');
 const { closestGap } = require('./clearance');
+const { createSurfaceMap } = require('./surface_map');
 
 // Fake DOM so the simulator core runs headlessly. Mirrors bridge/bridge_sim.js.
 global.els = {};
@@ -216,6 +217,8 @@ function createRuntime({
   if (hwMode) sim.setHardwareInput(true);
   let lastPose = null, lastScanSeq, lidarAgeMs = Infinity, batT = 0, lastUpSeq, upAgeMs = null;   // upAgeMs null = no upper LiDARs
   let viewLow = null, viewHigh = null, lastViewMs = -Infinity;   // the last real scans, for the app's LiDAR view
+  // Walls where the LiDARs really hit them, in 5 cm cells, sent with the room plan so the app draws them in the right place.
+  const surfaceMap = createSurfaceMap();
   const MAP_PUSH_MS = 1200; let lastMapPushMs = -Infinity;   // the room plan for the app, as often as the browser simulator sends it
   let lidarUnits = null;   // per-unit LiDAR status (lidar_bus.js units()) for the app; null = not available
   // Black box: what the desk did over the last minute, saved when something goes wrong (view: tools/blackbox_viewer.html).
@@ -355,7 +358,7 @@ function createRuntime({
       ...(Array.isArray(s.hits) && s.hits.length ? { lidar: lidarDots(s) } : {}),
       ...(lastMods ? { wheels: wheelWatch.wheels(lastMods) } : {}), wheel_events: wheelWatch.events(),
       // Closest gap between the desk's outline and anything the LiDARs see, for the app (clearance.js). Display only.
-      closest: closestGap(s.hits, s.T, { pxToM: PX, halfFwd: DESK_HALF_FWD - 0.03, halfLeft: DESK_HALF_LEFT - 0.03 }),
+      closest: (surfaceMap.add(s.hits, PX), closestGap(s.hits, s.T, { pxToM: PX, halfFwd: DESK_HALF_FWD - 0.03, halfLeft: DESK_HALF_LEFT - 0.03 })),
       safety: { ...safety,
         lidar_ms: hwMode && Number.isFinite(lidarAgeMs) ? Math.round(lidarAgeMs) : null,
         upper_lidar_ms: upAgeMs === null ? null : Number.isFinite(upAgeMs) ? Math.round(upAgeMs) : -1,   // -1 = fitted, never heard
@@ -371,7 +374,7 @@ function createRuntime({
       // The room plan: without it the app drew the bridge's own idle practice room (only the part seen from its dock).
       if (r.status === 200 && nowMs() - lastMapPushMs >= MAP_PUSH_MS) {
         lastMapPushMs = nowMs();
-        try { await httpJson('POST', bridgeUrl + '/v1/sim/map', token, sim.getMap()); } catch (_) {}
+        try { const m = sim.getMap(); await httpJson('POST', bridgeUrl + '/v1/sim/map', token, { ...m, surface: surfaceMap.json(m) }); } catch (_) {}
       }
       return r.status === 200;
     } catch (_) { return false; }

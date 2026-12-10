@@ -539,7 +539,11 @@ function buildMapLayer(Wp,Hp){const m=mapData;if(!m)return null;const c=document
  g.fillStyle=css('--unknown');g.fillRect(0,0,Wp,Hp);const cw=Wp/m.gw,ch=Hp/m.gh,floor=css('--floor'),wall=css('--wall'),busyC=css('--busy');
  for(let y=0;y<m.gh;y++){const row=m.rows[y];for(let x=0;x<m.gw;x++){const v=row[x];if(v==='.'||v==='#')continue;g.fillStyle=v==='+'?busyC:floor;g.fillRect(Math.floor(x*cw),Math.floor(y*ch),Math.ceil(cw),Math.ceil(ch))}}
  g.strokeStyle=css('--grid');g.lineWidth=1;g.beginPath();const sx=Wp/m.width_m,sy=Hp/m.height_m;for(let mx=1;mx<m.width_m;mx++){g.moveTo(Math.round(mx*sx)+.5,0);g.lineTo(Math.round(mx*sx)+.5,Hp)}for(let my=1;my<m.height_m;my++){g.moveTo(0,Math.round(my*sy)+.5);g.lineTo(Wp,Math.round(my*sy)+.5)}g.stroke();
- g.fillStyle=wall;for(let y=0;y<m.gh;y++){const row=m.rows[y];for(let x=0;x<m.gw;x++)if(row[x]==='#')g.fillRect(Math.floor(x*cw),Math.floor(y*ch),Math.ceil(cw),Math.ceil(ch))}
+ const fine=m.surface&&Array.isArray(m.surface.cells)&&m.surface.cells.length?m.surface:null;
+ g.fillStyle=wall;g.globalAlpha=fine?0.28:1;for(let y=0;y<m.gh;y++){const row=m.rows[y];for(let x=0;x<m.gw;x++)if(row[x]==='#')g.fillRect(Math.floor(x*cw),Math.floor(y*ch),Math.ceil(cw),Math.ceil(ch))}
+ g.globalAlpha=1;
+ // Where the LiDARs really hit (5 cm cells from the Pi): drawn solid, so walls sit where they are, not a whole 20 cm square inward.
+ if(fine){const fw=fine.cell_m*sx,fh=fine.cell_m*sy,cl=fine.cells;for(let k=0;k+1<cl.length;k+=2)g.fillRect(Math.floor(cl[k]*fw),Math.floor(cl[k+1]*fh),Math.max(1,Math.ceil(fw)),Math.max(1,Math.ceil(fh)))}
  return c}
 function drawPlan(){
  const cv=$('map');if(!cv)return;const r=cv.getBoundingClientRect();if(r.width<2)return;
@@ -660,11 +664,16 @@ function disposeObj(o){if(!o)return;if(o.parent)o.parent.remove(o);if(o.geometry
 
 // The saved map as a faint flat floor under the points (context only: the LiDARs themselves see slices, not blocks).
 function buildLidarFloor(m){
-  var sig=[m.gw,m.gh,m.width_m,m.height_m].concat(m.rows).join('|'); if(sig===lidarMapSig) return; lidarMapSig=sig;
+  var fine=m.surface&&Array.isArray(m.surface.cells)&&m.surface.cells.length?m.surface:null;
+  var sig=[m.gw,m.gh,m.width_m,m.height_m].concat(m.rows).join('|')+(fine?'|'+fine.cells.join(','):''); if(sig===lidarMapSig) return; lidarMapSig=sig;
   disposeObj(lidarFloor); lidarFloor=null;
-  var c=document.createElement('canvas'); c.width=m.gw; c.height=m.gh; var g=c.getContext('2d');
+  // With the Pi's 5 cm surface map the texture is drawn at that size: the 20 cm wall squares go faint and the real
+  // surfaces are solid, so walls line up with the LiDAR dots.
+  var k=fine?Math.max(1,Math.round((+m.cell_m||m.width_m/m.gw)/fine.cell_m))||1:1;
+  var c=document.createElement('canvas'); c.width=m.gw*k; c.height=m.gh*k; var g=c.getContext('2d');
   for(var y=0;y<m.gh;y++){var row=m.rows[y];for(var x=0;x<m.gw;x++){var v=row[x];
-    if(v==='.')continue; g.fillStyle=v==='#'?'rgba(224,168,62,0.55)':v==='+'?'rgba(189,70,90,0.35)':'rgba(40,90,104,0.22)'; g.fillRect(x,y,1,1)}}
+    if(v==='.')continue; g.fillStyle=v==='#'?(fine?'rgba(224,168,62,0.16)':'rgba(224,168,62,0.55)'):v==='+'?'rgba(189,70,90,0.35)':'rgba(40,90,104,0.22)'; g.fillRect(x*k,y*k,k,k)}}
+  if(fine){g.fillStyle='rgba(224,168,62,0.85)';for(var q=0;q+1<fine.cells.length;q+=2)g.fillRect(fine.cells[q],fine.cells[q+1],1,1)}
   var tex=new THREE.CanvasTexture(c); tex.magFilter=THREE.NearestFilter; tex.minFilter=THREE.NearestFilter;
   lidarFloor=new THREE.Mesh(new THREE.PlaneGeometry(m.width_m,m.height_m),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false}));
   lidarMapSize={w:m.width_m,h:m.height_m};
@@ -762,7 +771,7 @@ function stopLidar(){
 
 function activateTab(name){document.querySelectorAll('.tab').forEach(t=>{const on=t.dataset.tab===name;t.classList.toggle('active',on);t.setAttribute('aria-selected',on?'true':'false')});document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.id==='tab-'+name));if(name==='lidar'){requestAnimationFrame(()=>startLidar())}else stopLidar();placePlan(name);if(name==='control'||name==='drive')startPlanLoop()}
 async function refresh(){try{const t0=performance.now();const s=await api('/v1/state');latencyMs=Math.round(performance.now()-t0);render(s);if(!lastMap||Date.now()-lastMap>MAP_MS)await refreshMap()}catch(e){const np=e.statusCode===401;latencyMs=null;render({simulator_connected:false});$('connection').textContent=np?'Not paired':'Disconnected';$('connection').classList.remove('online');setText('status',np?'Not paired':'Offline');setText('mode',np?'Enter the pairing code above':'Check the bridge and Wi-Fi');if(!np)say(e.message,'danger')}}
-async function refreshMap(){try{const m=await api('/v1/map');const signature=[m.gw,m.gh,m.width_m,m.height_m,...m.rows].join('|');lastMap=Date.now();if(signature===lastMapSignature)return;lastMapSignature=signature;mapData=m;mapLayer=null;setText('mapinfo',`${fmt(m.width_m,1)} × ${fmt(m.height_m,1)} m room · ${m.gw} × ${m.gh} cells of ${fmt(m.cell_m*100,0)} cm`)}catch{}}
+async function refreshMap(){try{const m=await api('/v1/map');const signature=[m.gw,m.gh,m.width_m,m.height_m,...m.rows,m.surface&&m.surface.cells?m.surface.cells.join(','):''].join('|');lastMap=Date.now();if(signature===lastMapSignature)return;lastMapSignature=signature;mapData=m;mapLayer=null;setText('mapinfo',`${fmt(m.width_m,1)} × ${fmt(m.height_m,1)} m room · ${m.gw} × ${m.gh} cells of ${fmt(m.cell_m*100,0)} cm`)}catch{}}
 async function pollLoop(){const t0=performance.now();await refresh();const wait=document.hidden?POLL_HIDDEN_MS:planVisible()?POLL_CONTROL_MS:POLL_OTHER_MS;anim.dur=wait;setTimeout(pollLoop,Math.max(0,wait-(performance.now()-t0)))}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&planVisible())startPlanLoop()});
 async function command(path,body,msg,buttonId){const button=buttonId?$(buttonId):null;if(busy||(button&&button.disabled))return;busy=true;if(button)button.disabled=true;say(msg+'…');try{const r=await api(path,'POST',body);const failed=r.accepted===false;say(r.status||'Command accepted',failed?'danger':'good');logEvent((failed?'Command refused: ':'Command accepted: ')+msg,r.status||path,failed?'warn':'');await refresh()}catch(e){if(e.response&&e.response.stale_epoch){say('Session expired. Reconnecting…','danger');logEvent('Command refused: stale session','Bridge reconnected since this page last saw state','warn');currentEpoch=null;try{await refresh()}catch(_){}return}const refused=Number(e.statusCode)>=400&&Number(e.statusCode)<500;say(e.message,'danger');logEvent((refused?'Command refused: ':'Command failed: ')+msg,e.message,refused?'warn':'danger')}finally{busy=false;if(button)button.disabled=false}}
