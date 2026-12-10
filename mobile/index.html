@@ -171,6 +171,8 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
 .wheel-chip{font:600 10px/1 var(--mono);padding:3px 6px;border-radius:99px;background:var(--raise);color:var(--go);text-transform:uppercase}
 .wheel-chip.bad{background:var(--stop);color:var(--stop-ink)}.wheel-chip.warn{background:var(--warn);color:#000}
 .wheel-reset{grid-column:1/-1;margin-top:4px;font:600 12px/1 var(--font,inherit);padding:8px;border-radius:9px;border:1px solid var(--stop);background:transparent;color:var(--ink);cursor:pointer}
+.wheel-check{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--raise);font:500 13px/1.45 var(--font,inherit)}.wheel-check.good{border-left:3px solid var(--go)}.wheel-check.bad{border-left:3px solid var(--stop)}.wheel-check.run{border-left:3px solid var(--warn)}
+.wheel-check-row{font:12px/1.5 var(--mono);color:var(--faint)}.wheel-check-row b{color:var(--ink)}
 .wheel-stats{font:500 11px/1.4 var(--mono);color:var(--mute)}.wheel-stats b{color:var(--ink);font-weight:600}
 .wheel-event{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
 .wheel-event:first-child{border-top:0}.wheel-event time{font:500 11px/1.3 var(--mono);color:var(--mute);white-space:nowrap}
@@ -304,8 +306,9 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
   <div id="driveStatus" class="lidar-status" role="status" aria-live="polite">Manual drive idle.</div>
  </section>
  <section class="panel" id="wheelPanel" hidden>
-  <div class="panel-head"><h2 class="eyebrow">Wheels</h2><span class="small">Front at the top · arrow = way the wheel is rolling</span></div>
+  <div class="panel-head"><h2 class="eyebrow">Wheels</h2><span><span class="small">Front at the top · arrow = way the wheel is rolling</span> <button id="wheelCheckBtn" class="btn subtle small" type="button">Check wheels</button></span></div>
   <div id="wheelGrid" class="wheel-grid"></div>
+  <div id="wheelCheckOut" class="wheel-check" hidden><div id="wheelCheckHead"></div><div id="wheelCheckList"></div></div>
  </section>
 </section>
 
@@ -493,7 +496,18 @@ function fmtDur(sec){sec=Math.round(+sec||0);return sec>=60?Math.floor(sec/60)+'
 const WHEEL_ORDER=['FL','FR','RL','BL','RR','BR'],WHEEL_NAME={FL:'Front left',FR:'Front right',RL:'Back left',RR:'Back right',BL:'Back left',BR:'Back right'};
 const WHEEL_STATE={ok:['OK',''],jammed:['Jammed','bad'],stalled:['Stalled','bad'],fault:['Fault','warn'],missing:['Missing','bad']};
 let wheelEventsKey='';
-function renderWheels(s){const list=Array.isArray(s.wheels)?s.wheels.slice().sort((a,b)=>WHEEL_ORDER.indexOf(a.name)-WHEEL_ORDER.indexOf(b.name)):[];
+function renderWheelCheck(s){const j=s.wheel_check,box=$('wheelCheckOut'),btn=$('wheelCheckBtn');if(!box||!btn)return;
+ const running=!!(j&&j.state==='running');btn.disabled=running;btn.textContent=running?'Checking…':'Check wheels';
+ if(!j||j.state==='idle'){box.hidden=true;return}box.hidden=false;
+ box.className='wheel-check '+(running?'run':j.results&&j.results.length&&j.results.every(r=>r.ok)?'good':'bad');
+ $('wheelCheckHead').textContent=running?'Wheel check: '+j.step+'… (press Stop to end it)':j.summary||'';
+ const rows=(j.results||[]).map(r=>{const st=(r.steer||[]).map(x=>x.deg+'° '+(x.s===null?'✗':x.s.toFixed(1)+'s')).join(' · ');
+  const dr=r.fwd_mps===null&&r.back_mps===null?'':' · drive '+(r.fwd_mps===null?'—':'+'+Number(r.fwd_mps).toFixed(2))+' / '+(r.back_mps===null?'—':Number(r.back_mps).toFixed(2))+' m/s';
+  return '<div class="wheel-check-row"><b>'+(r.ok?'✓ ':'✗ ')+(WHEEL_NAME[r.name]||r.name)+'</b> '+st+dr+(r.ok?'':' — '+r.why)+'</div>'});
+ const html=running?'':rows.join('');if($('wheelCheckList').dataset.h!==html){$('wheelCheckList').innerHTML=html;$('wheelCheckList').dataset.h=html}}
+async function startWheelCheck(){if(!confirm('Check the wheels?\n\nEach wheel turns to 90°, 180°, 270° and back, then all drive slowly forward and back (about 35 cm on the floor; skipped if there is less than 60 cm of room).\n\nBest with the desk on blocks. Press Stop at any time.'))return;
+ try{await api('/v1/wheels/check','POST',{});say('Wheel check started.','good')}catch(e){say('Could not start the check: '+e.message,'danger')}}
+function renderWheels(s){try{renderWheelCheck(s)}catch(_){}const list=Array.isArray(s.wheels)?s.wheels.slice().sort((a,b)=>WHEEL_ORDER.indexOf(a.name)-WHEEL_ORDER.indexOf(b.name)):[];
  $('wheelPanel').hidden=!list.length;const grid=$('wheelGrid');
  if(grid.dataset.names!==list.map(w=>w.name).join()){grid.replaceChildren();grid.dataset.names=list.map(w=>w.name).join();
   for(const w of list){const c=document.createElement('div');c.className='wheel';c.dataset.name=w.name;
@@ -530,6 +544,7 @@ function renderTrips(){const host=$('tripList');host.replaceChildren();setText('
 renderTrips();
 $('batUnitBtn').addEventListener('click',toggleBatUnit);$('hbat').addEventListener('click',()=>{if($('hbat').classList.contains('tappable'))toggleBatUnit()});
 $('clearWheelEvents').addEventListener('click',clearWheelEvents);
+$('wheelCheckBtn').addEventListener('click',startWheelCheck);
 $('clearTrips').addEventListener('click',()=>{tripItems=[];try{localStorage.removeItem(TRIPS_KEY)}catch(_){}renderTrips()});
 $('saveBlackBox').addEventListener('click',async()=>{try{await api('/v1/blackbox','POST',{});say('Saving the last minute to the desk\'s black box (ready in about 5 s).','good')}catch(e){say('Could not save: '+e.message,'danger')}});
 

@@ -21,12 +21,18 @@ const FREE_MPS = 0.1;      // a jammed wheel that turns this fast again is free
 const JAM_FAULTS = { 'drive jammed': 'jammed', 'steering jammed': 'steering jammed' };
 const IGNORE = new Set(['not configured', 'has reset']);   // start-up noise, not a wheel problem
 
-function createWheelWatch({ file = null, wallClock = () => new Date() } = {}) {
+// At start-up the SPARKs take a moment to report: a module only counts as missing once it has answered before, or
+// after this long without ever answering (otherwise every boot would log all four as missing).
+const STARTUP_GRACE_MS = 3000;
+
+function createWheelWatch({ file = null, wallClock = () => new Date(), nowMs = () => Date.now() } = {}) {
   let list = [];
   if (file) { try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (Array.isArray(j)) list = j.slice(0, KEEP); } catch (_) {} }
   const jam = new Map();       // name -> kind, while a jam stop stands
   const seen = new Map();      // name -> Set of faults last tick
-  const gone = new Map();      // name -> missing last tick
+  const gone = new Map();      // name -> missing last tick (and logged)
+  const answered = new Set();  // modules that have answered at least once
+  let startMs = null;
 
   function add(wheel, kind, text) {
     list.unshift({ at: wallClock().toISOString(), wheel, kind, text });
@@ -43,8 +49,12 @@ function createWheelWatch({ file = null, wallClock = () => new Date() } = {}) {
       for (const m of mods || []) {
         if (jam.has(m.name) && Math.abs(+m.driveMps || 0) > FREE_MPS) jam.delete(m.name);
         const missing = m.present === false;
-        if (missing && !gone.get(m.name)) add(m.name, 'missing', `${m.name} module not answering on CAN: check its power and CAN wires.`);
-        gone.set(m.name, missing);
+        if (startMs === null) startMs = nowMs();
+        if (!missing) { answered.add(m.name); gone.set(m.name, false); }
+        else if (!gone.get(m.name) && (answered.has(m.name) || nowMs() - startMs >= STARTUP_GRACE_MS)) {
+          add(m.name, 'missing', `${m.name} module not answering on CAN: check its power and CAN wires.`);
+          gone.set(m.name, true);
+        }
         const now = new Set((m.faults || []).filter(f => !IGNORE.has(f)));
         const before = seen.get(m.name) || new Set();
         for (const f of now) {

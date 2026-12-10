@@ -42,6 +42,9 @@ const DEFAULTS = {
   modules: [{ name: 'FL', angleOffsetDeg: -90 }, { name: 'FR', angleOffsetDeg: 0 }, { name: 'RL', angleOffsetDeg: 180 }, { name: 'RR', angleOffsetDeg: 90 }],
   pins: DESK_PINS, noEstop: false,
   lidars: DESK_LIDARS, lidarBaud: 460800,
+  // The SPARKs read the battery about 1 V high (2026-12-09, against the Driver Station): corrected for the app's %.
+  // MEASURE: compare the app's volts with a meter at the battery and set "battery": { "offsetV": ... } in desk.json.
+  battery: { offsetV: -1.0 },
   port: 8787
 };
 
@@ -52,7 +55,8 @@ function loadSettings() {
     try { user = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw new Error(`${file} is not valid JSON: ${e.message}`); }
     console.log(`Settings from ${file}`);
   }
-  const s = { ...DEFAULTS, ...user, can: { ...DEFAULTS.can, ...(user.can || {}) }, pins: { ...DEFAULTS.pins, ...(user.pins || {}) } };
+  const s = { ...DEFAULTS, ...user, can: { ...DEFAULTS.can, ...(user.can || {}) }, pins: { ...DEFAULTS.pins, ...(user.pins || {}) },
+    battery: { ...DEFAULTS.battery, ...(user.battery || {}) } };
   // Modules: start from pi_io's (CAN IDs, positions) and apply the names/IDs/offsets given.
   s.moduleList = DEFAULT_MODULES.map((m, i) => {
     const o = (s.modules || [])[i] || {};
@@ -83,12 +87,14 @@ function waitForBridge(port, tries = 150) {
   const bus = createSparkBus({ iface: s.can.iface, firmware: s.can.firmware, sim: SIM, log });
   const lidar = createLidarBus({ units: s.lidars, baud: s.lidarBaud, sim: SIM, log });
   const inputs = createSafetyInputs({ pins: s.pins, noEstop: s.noEstop, sim: SIM, log });
-  const io = createPiIO({ bus, lidar, inputs, modules: s.moduleList });
+  const io = createPiIO({ bus, lidar, inputs, modules: s.moduleList, battery: SIM ? { ...s.battery, offsetV: 0 } : s.battery });   // pretend SPARKs read true
   // --sim: the pretend LiDARs' map in a new empty folder, so it never mixes with (or loads into) the real desk's map.
   let token = process.env.SUMMON_TOKEN || '';
   if (!token) try { token = fs.readFileSync(path.join(dataDir, 'bridge-token.txt'), 'utf8').trim(); } catch (_) {}
   const mapDir = SIM ? fs.mkdtempSync(path.join(os.tmpdir(), 'maxdesk-sim-')) : dataDir;
-  const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + s.port, dataDir: mapDir, token: token || undefined, bay: s.bayOptions, expectedModules: s.moduleList.map(m => m.name) });
+  // Wheel problems history (jams, stalls, faults, missing) kept with the desk's other files, so it survives restarts.
+  const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + s.port, dataDir: mapDir, token: token || undefined, bay: s.bayOptions,
+    expectedModules: s.moduleList.map(m => m.name), wheelEventsFile: path.join(mapDir, 'wheel-events.json') });
   if (!(await rt.start())) { console.error('The desk software could not reach the bridge.'); return shutdown(1); }
   console.log('Running. Pair a phone with the code the bridge printed. Ctrl+C (or systemctl stop maxdesk) to stop.');
 
