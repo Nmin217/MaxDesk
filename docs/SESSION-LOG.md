@@ -4,6 +4,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-10
+- **3D tab: walls, objects and people in 3D** (owner asked; they were flat floor pixels and dots). The map's wall cells
+  (the Pi's 5 cm surface cells, or 20 cm squares from older software) stand up as blocks, joined into slabs (one
+  draw call). They are all 1 m tall: the LiDARs see where things are, not how tall. Each group of "person" points
+  (>= 2 within 45 cm) gets a standing figure. Display only. Checked in the demo page (screenshot).
 - **Mirror test (from the evening of 12-09):** `tests/hardware/app-drive-test/mirror_link.py`. The real modules on
   blocks (roboRIO, Phone app mode) followed the Pi's virtual desk: manual drive, Summon and Return all worked. The
   owner saw the wheels **twitch / glitch** while driving. Cause: the mirror sent Stop on every read with no new Pi

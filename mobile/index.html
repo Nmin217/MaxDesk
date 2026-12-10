@@ -313,9 +313,9 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
  <section class="panel">
   <div class="drive-head"><div><h2>What the LiDARs see</h2><p class="small" style="margin:2px 0 0">Live points from the four RPLIDAR C1s. Drag to turn the view, two fingers to move around, pinch to zoom.</p></div><span id="lidarBadge" class="tag">WAITING</span></div>
   <div class="lidar-stats"><div><span class="eyebrow">Points</span><strong id="lidarPoints">—</strong></div><div><span class="eyebrow">Farthest</span><strong id="lidarRange">—</strong></div><div><span class="eyebrow">Updated</span><strong id="lidarAge">Waiting</strong></div></div>
-  <div class="lidar-wrap"><canvas id="lidarCanvas" aria-label="3D view of the LiDAR points around the desk"></canvas><button id="lidarFollowBtn" class="lidar-follow" type="button" hidden>Follow desk</button><div class="lidar-legend"><span><i class="lidar-key low"></i>Floor LiDARs (23 cm)</span><span><i class="lidar-key high"></i>Under the desk top</span><span><i class="lidar-key person"></i>Person</span><span><i class="lidar-key robot"></i>Desk</span></div></div>
+  <div class="lidar-wrap"><canvas id="lidarCanvas" aria-label="3D view of the LiDAR points around the desk"></canvas><button id="lidarFollowBtn" class="lidar-follow" type="button" hidden>Follow desk</button><div class="lidar-legend"><span><i class="lidar-key low"></i>Floor LiDARs (23 cm)</span><span><i class="lidar-key high"></i>Under the desk top</span><span><i class="lidar-key wall"></i>Walls &amp; objects</span><span><i class="lidar-key person"></i>Person</span><span><i class="lidar-key robot"></i>Desk</span></div></div>
   <div id="lidarStatus" class="lidar-status" role="status" aria-live="polite">Waiting for the LiDARs…</div>
-  <p class="small lidar-note">Each RPLIDAR C1 sees one flat slice at its own height: about 500 points a turn, up to 12 m, within a few cm. Anything above or below its slice (a tabletop, a low box) is invisible to it. The faint floor is the saved map. A picture of the scans, not a safety system.</p>
+  <p class="small lidar-note">Each RPLIDAR C1 sees one flat slice at its own height: about 500 points a turn, up to 12 m, within a few cm. Anything above or below its slice (a tabletop, a low box) is invisible to it. Walls and objects are the saved map stood up as blocks, all drawn 1 m tall (the LiDARs see where things are, not how tall they are). A person is drawn where the LiDARs see legs. A picture of the scans, not a safety system.</p>
  </section>
 </section>
 
@@ -580,7 +580,9 @@ var lidarTimer=null, lidarRenderer=null, lidarScene=null, lidarCamera=null;
 var lidarFloor=null, lidarRobot=null, lidarGrid=null, lidarDeskTop=null, lidarLegs=[], lidarPucks=null;
 var lidarFrames=[], lidarBeams=null, lidarMapSig='', lidarMapAt=0, lidarTarget={x:0,z:0};
 var lidarYaw=0.9, lidarPitch=0.75, lidarRadius=5;
-var lidarFollow=true, lidarLastPose=null, lidarMapSize=null;   // follow the desk until you slide the view away
+var lidarFollow=true, lidarLastPose=null, lidarMapSize=null;
+var lidarWalls=null, lidarPeople=null, lidarPersonParts=null;   // walls stood up in 3D; a figure for each person the LiDARs see
+var WALL_H_3D=1.0;   // drawn height of walls and objects: the LiDARs see two slices (23 cm and under the top), not how tall a thing is   // follow the desk until you slide the view away
 var LIDAR_LOW_H=0.23, DESK_HALF_L=0.61, DESK_HALF_W=0.38, LEG_X=0.546;
 var LIDAR_DEFAULT_UNITS=[[-0.572,0.254,'low'],[0.572,-0.254,'low'],[0.528,0.3,'high'],[-0.528,-0.3,'high']];
 
@@ -679,21 +681,66 @@ function buildLidarFloor(m){
   lidarMapSize={w:m.width_m,h:m.height_m};
   lidarFloor.rotation.x=-Math.PI/2; lidarFloor.position.set(m.width_m/2,0.002,m.height_m/2);
   lidarScene.add(lidarFloor);
+  buildLidarWalls(m,fine);
+}
+
+// Walls and objects stood up as blocks: the Pi's 5 cm cells where the LiDARs hit (or the 20 cm wall squares from older
+// desk software). Cells side by side are joined into one block, so a whole room is a few hundred blocks.
+function buildLidarWalls(m,fine){
+  disposeObj(lidarWalls); lidarWalls=null;
+  var cell, list=[];
+  if(fine){cell=fine.cell_m; for(var q=0;q+1<fine.cells.length;q+=2)list.push([fine.cells[q],fine.cells[q+1]])}
+  else{cell=+m.cell_m||m.width_m/m.gw; for(var y=0;y<m.gh;y++)for(var x=0;x<m.gw;x++)if(m.rows[y][x]==='#')list.push([x,y])}
+  if(!list.length) return;
+  list.sort(function(a,b){return a[1]-b[1]||a[0]-b[0]});
+  var runs=[], r=null;
+  list.forEach(function(c){if(r&&c[1]===r.j&&c[0]<=r.i1+1){r.i1=Math.max(r.i1,c[0])}else{r={i0:c[0],i1:c[0],j:c[1]};runs.push(r)}});
+  // Then stack row runs with the same ends in the next rows into one slab (a wall along the room is one block, not 60).
+  var slabs=[], open={};
+  runs.forEach(function(r){var k=r.i0+','+r.i1, sl=open[k];
+    if(sl&&sl.j1===r.j-1){sl.j1=r.j}else{sl={i0:r.i0,i1:r.i1,j0:r.j,j1:r.j};open[k]=sl;slabs.push(sl)}});
+  runs=slabs;
+  var mat=new THREE.MeshStandardMaterial({color:0xd99a3a,roughness:0.75,metalness:0.05,transparent:true,opacity:0.82});
+  var mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mat,runs.length), o=new THREE.Object3D();
+  runs.forEach(function(r,n){var w=(r.i1-r.i0+1)*cell;var d=(r.j1-r.j0+1)*cell;o.position.set(r.i0*cell+w/2,WALL_H_3D/2,r.j0*cell+d/2);o.scale.set(w,WALL_H_3D,d);o.updateMatrix();mesh.setMatrixAt(n,o.matrix)});
+  mesh.instanceMatrix.needsUpdate=true;
+  lidarWalls=mesh; lidarScene.add(mesh);
+}
+
+// People: the LiDARs only hit legs, so each group of "person" points within 45 cm becomes one standing figure there.
+function showLidarPeople(v){
+  if(!lidarPeople){lidarPeople=new THREE.Group(); lidarScene.add(lidarPeople);
+    var m=new THREE.MeshStandardMaterial({color:0xffa24d,roughness:0.6,transparent:true,opacity:0.9});
+    lidarPersonParts={mat:m,leg:new THREE.CylinderGeometry(0.06,0.055,0.85,12),body:new THREE.CylinderGeometry(0.17,0.13,0.65,16),head:new THREE.SphereGeometry(0.11,16,12)}}
+  while(lidarPeople.children.length) lidarPeople.remove(lidarPeople.children[0]);   // shared shapes: nothing to free
+  var groups=[];
+  for(var i=0;i<v.persons.length;i+=2){var x=v.persons[i], z=v.persons[i+1], g=null;
+    for(var k=0;k<groups.length;k++)if(Math.hypot(groups[k].x-x,groups[k].z-z)<0.45){g=groups[k];break}
+    if(g){g.sx+=x;g.sz+=z;g.n++;g.x=g.sx/g.n;g.z=g.sz/g.n}else groups.push({x:x,z:z,sx:x,sz:z,n:1})}
+  var P=lidarPersonParts;
+  groups.forEach(function(g){if(g.n<2)return;   // one stray point isn't a person
+    var f=new THREE.Group(); f.position.set(g.x,0,g.z);
+    [-0.09,0.09].forEach(function(dx){var l=new THREE.Mesh(P.leg,P.mat);l.position.set(dx,0.425,0);f.add(l)});
+    var b=new THREE.Mesh(P.body,P.mat); b.position.y=1.17; f.add(b);
+    var h=new THREE.Mesh(P.head,P.mat); h.position.y=1.62; f.add(h);
+    lidarPeople.add(f)});
+  return lidarPeople.children.length;
 }
 
 // One scan -> world points. Returns {pos, col, beams, units, count, far}.
 function lidarScanToWorld(points,s){
   var px=+s.pose.x, py=+s.pose.y, th=+s.pose.theta||0, c=Math.cos(th), sn=Math.sin(th);
   var deskH=Number.isFinite(+s.desk_height_cm)&&+s.desk_height_cm>30?+s.desk_height_cm/100:0.74;
-  var pos=[], col=[], beams=[], units={}, far=0, n=0;
+  var pos=[], col=[], beams=[], units={}, far=0, n=0, persons=[];
   var LOW=[0.31,0.85,1.0], HIGH=[0.73,0.55,1.0], PERSON=[1.0,0.64,0.3];
   for(var i=0;i<points.length;i++){var q=points[i]; var a=+q.angle*Math.PI/180, r=+q.range; if(!Number.isFinite(a)||!Number.isFinite(r)||r<=0)continue;
     var ox=Number.isFinite(+q.ox)?+q.ox:0, oy=Number.isFinite(+q.oy)?+q.oy:0, high=q.layer==='high', h=high?deskH-0.06:LIDAR_LOW_H;
     var wx0=px+c*ox-sn*oy, wy0=py+sn*ox+c*oy, wx=wx0+Math.cos(th+a)*r, wy=wy0+Math.sin(th+a)*r;
+    if(q.type==='person')persons.push(wx,wy);
     pos.push(wx,h,wy); var k=q.type==='person'?PERSON:high?HIGH:LOW; col.push(k[0],k[1],k[2]);
     if(n%6===0)beams.push(wx0,h,wy0,wx,h,wy);
     units[ox.toFixed(2)+','+oy.toFixed(2)+','+(high?1:0)]=[ox,oy,high]; if(r>far)far=r; n++}
-  return {pos:pos,col:col,beams:beams,units:units,count:n,far:far,deskH:deskH};
+  return {pos:pos,col:col,beams:beams,units:units,count:n,far:far,deskH:deskH,persons:persons};
 }
 
 function showLidarScan(v,s){
@@ -738,7 +785,7 @@ function pollLidar(){
     if(m&&m.rows){lidarMapAt=Date.now(); buildLidarFloor(m)}
     if(!s||!s.pose){setText('lidarStatus','Waiting for the desk position…');return}
     var pts=Array.isArray(l&&l.points)?l.points:[], v=lidarScanToWorld(pts,s);
-    showLidarScan(v,s);
+    showLidarScan(v,s); showLidarPeople(v);
     var real=l&&l.source==='lidar-view', badge=$('lidarBadge');
     badge.textContent=real?'LIVE':pts.length?'BASIC':'NO DATA'; badge.className='tag '+(real?'live':pts.length?'':'error');
     setText('lidarPoints',String(v.count));
