@@ -89,6 +89,13 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   - the history gets "motor hot (61 °C): go easy", "very hot (81 °C): stop and let it cool", and "cooled down";
   - each level clears 5 °C lower, so it doesn't flicker;
   - works with today's real temperatures from the roboRIO (`wheel_watch.js`, test added).
+- **Battery graph and time left** (History tab → Battery; `robot/pi/battery_log.js`, `tests/pi/test_battery_log.js`):
+  - one point a minute for 3 h, saved in `~/.maxdesk/battery-log.json`, so a restart keeps it;
+  - "about 1 h 40 min left at this rate": a straight line through the last 30 minutes down to 30 %
+    (≈ 11.8 V resting, where it should be charged);
+  - shown only once there are 10 minutes of data and the % is actually going down.
+
+  Useful for tomorrow's standby test.
 - Reset-from-the-app **tested on the desk 2026-12-10: worked** (FL jammed with the zeroing tool, then reset from the phone).
 - **Reset jam and Clear history from the app:**
   - A jammed wheel's card shows **"Fixed it: reset jam"**, which asks you to confirm.

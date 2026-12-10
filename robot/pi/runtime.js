@@ -15,6 +15,7 @@ const { closestGap } = require('./clearance');
 const { createSurfaceMap } = require('./surface_map');
 const { createWheelCheck } = require('./wheel_check');
 const { stopReason } = require('./stop_reason');
+const { createBatteryLog } = require('./battery_log');
 
 // Fake DOM so the simulator core runs headlessly. Mirrors bridge/bridge_sim.js.
 global.els = {};
@@ -176,6 +177,7 @@ function createRuntime({
   statePushMs = 100, pollMs = 100, staleBridgeMs = 2000,   // 100 ms: a Stop reaches the wheels within ~0.1 s plus Wi-Fi
   autoLoop = true,   // false: the caller runs tickOnce/pollNow itself (tests that step a fake world in lockstep)
   bay = {},   // bay watch options (bay_watch.js); null turns it off. Only used with real sensors (hardware input).
+  batteryLogFile,    // where the battery graph is saved (default <dataDir>/battery-log.json; null = memory only)
   wheelEventsFile,   // where the Wheel problems history is saved (default <dataDir>/wheel-events.json; null = memory only)
   blackBox = true,   // record the last 60 s and save it to <dataDir>/blackbox when something goes wrong (black_box.js)
   expectedModules = (process.env.MAXDESK_MODULES || 'FL,FR,RL,RR').split(',').map(x => x.trim()).filter(Boolean)   // the hardware check expects these
@@ -193,6 +195,7 @@ function createRuntime({
   const slew = createSlewLimiter();
   const jam = createJamDetector();
   // Each wheel's direction / speed / state for the app, and the saved list of wheel problems (wheel_watch.js).
+  const batteryLog = createBatteryLog({ file: batteryLogFile !== undefined ? batteryLogFile : dataDir !== null ? path.join(dataDir, 'battery-log.json') : null });
   const wheelFile = wheelEventsFile !== undefined ? wheelEventsFile : dataDir !== null ? path.join(dataDir, 'wheel-events.json') : null;
   const wheelWatch = createWheelWatch({ file: wheelFile });
   let lastMods = null, lastBattery = null, realWheels = null;   // realWheels: { mods, at } from setRealWheels()   // lastBattery: io.readBattery(), for the app's volts display
@@ -366,6 +369,8 @@ function createRuntime({
       // its centre, so the app places each dot exactly. At most ~240 points, to keep the 10-a-second update small.
       ...(Array.isArray(s.hits) && s.hits.length ? { lidar: lidarDots(s) } : {}),
       ...(lastMods ? { wheels: wheelWatch.wheels(lastMods) } : {}), wheel_events: wheelWatch.events(), wheel_check: wheelCheck.json(), stop_reason: why,
+      // Battery graph and time left (battery_log.js): one point a minute, 3 hours.
+      battery_log: (batteryLog.add(+s.bat.r, lastBattery && lastBattery.volts), batteryLog.json()),
       // Closest gap between the desk's outline and anything the LiDARs see, for the app (clearance.js). Display only.
       closest: (surfaceMap.add(s.hits, PX), closestGap(s.hits, s.T, { pxToM: PX, halfFwd: DESK_HALF_FWD - 0.03, halfLeft: DESK_HALF_LEFT - 0.03 })),
       safety: { ...safety,
