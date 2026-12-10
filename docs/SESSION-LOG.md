@@ -36,6 +36,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   total amps] 4×/s. `mirror_link.py` posts it once a second to the Pi bridge's new `/v1/real-battery`. The dry run
   then uses it as the pretend SPARKs' bus voltage, so the app's % / V show the real battery. It falls back to a
   pretend 12.6 V when nothing fresh (5 s) arrives.
+- **Room plan on the Manual drive tab** (for testing: drive into a wall and watch): the live plan panel moves to the Drive tab while it's open, then back to Control.
 - The app's battery % in the dry run is **simulated** (pretend SPARKs). On the real desk, the Pi reads the SPARKs'
   bus voltage: 11.5 V counts as 0%, 12.7 V as 100%. That's rough and drops under load.
 - Jam test (12-09) passed after the steering-stall fix. Asked for next: a jammed module goes to **coast** (loose
