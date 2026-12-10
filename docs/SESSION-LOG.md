@@ -63,6 +63,15 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 
   The wheel history no longer logs every module as "missing" at start-up: 3 s grace, or at once if a module had
   answered and then went.
+- **Wheel check button** (Wheels panel, "Check wheels"; `robot/pi/wheel_check.js`, `tests/pi/test_wheel_check.js`):
+  - steers every wheel to 90/180/270/0 (time each), then drives all slowly forward and back (0.25 m/s, 1.5 s);
+  - reports per wheel in plain words: stuck steering, no angle reading, drive barely turned, drive the wrong way;
+  - the drive part needs 60 cm of room (else it's skipped);
+  - any stop ends it, and the result goes into the Wheel problems history; the wheels straighten after.
+
+  New `pi_io.steerAll` / `driveStraight`; bridge `/v1/wheels/check`. Tested end to end on the Pi with pretend SPARKs
+  (all 4 OK, 0.22 s per turn). **On today's mirror setup it checks the pretend wheels**; it is meant for the CAN HAT,
+  when the Pi drives the real SPARKs.
 - Reset-from-the-app **tested on the desk 2026-12-10: worked** (FL jammed with the zeroing tool, then reset from the phone).
 - **Reset jam and Clear history from the app:**
   - A jammed wheel's card shows **"Fixed it: reset jam"**, which asks you to confirm.

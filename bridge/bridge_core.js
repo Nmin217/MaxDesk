@@ -127,6 +127,7 @@ const server=require('http').createServer((req,res)=>{
     // Wheel problems (2026-12-10): empty the history; reset a jammed wheel once it's fixed. The reset also waits here
     // for the bench setup's mirror (it gets it in its next /v1/real-wheels reply and passes it to the roboRIO).
     else if(url==='/v1/wheels/clear-history')command={type:'wheels_clear'};
+    else if(url==='/v1/wheels/check')command={type:'wheel_check'};
     else if(url==='/v1/wheels/reset'){const name=String(body.name||'').slice(0,8);if(!/^[A-Za-z]{1,8}$/.test(name))return send(res,422,{accepted:false,status:'Which wheel?'});
       command={type:'wheel_reset',name};jamReset={id:(jamReset?jamReset.id:0)+1,name,at:Date.now()}}   // save the last minute of what the desk did (robot/pi/black_box.js)
     else if(url==='/v1/sim/cord')command={type:'cord',plugged:!!body.plugged};

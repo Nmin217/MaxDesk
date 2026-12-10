@@ -95,19 +95,35 @@ function createPiIO({
 
     // Straighten (2026-12-10): drive off, every wheel turned to straight ahead (0). Call each tick until done.
     // -> { done, off: [{ name, deg }] } with off = the wheels not yet within tolDeg (deg null = no angle reading).
-    straighten(tolDeg = 3) {
+    straighten(tolDeg = 3) { return this.steerAll(0, tolDeg); },
+
+    // Every wheel to one angle (radians, desk frame: 0 = straight ahead), drive off. Wheel check (wheel_check.js)
+    // and straighten. -> { done, off } like straighten.
+    steerAll(rad = 0, tolDeg = 3) {
       const now = mods.map(read);
       bus.heartbeat(true);
       const off = [];
       mods.forEach((m, i) => {
-        st[i].driveCmdMps = 0; st[i].targetAngle = 0;
+        st[i].driveCmdMps = 0; st[i].targetAngle = S.wrapAngle(rad);
         bus.setVelocity(m.driveId, 0);
-        bus.setPosition(m.turnId, ((S.wrapAngle(m.angleOffset) / (2 * Math.PI)) % 1 + 1) % 1);
+        bus.setPosition(m.turnId, ((S.wrapAngle(rad + m.angleOffset) / (2 * Math.PI)) % 1 + 1) % 1);
         const a = now[i].angle;
-        const deg = Number.isFinite(a) ? S.wrapAngle(a) * 180 / Math.PI : null;
+        const deg = Number.isFinite(a) ? S.wrapAngle(a - rad) * 180 / Math.PI : null;
         if (deg === null || Math.abs(deg) > tolDeg) off.push({ name: m.name, deg: deg === null ? null : Math.round(deg) });
       });
       return { done: off.length === 0, off };
+    },
+
+    // Wheel check: every wheel straight ahead, all driving at the same speed (m/s, + = forward). No obstacle checks
+    // here: the runtime only calls it when there is room around the desk (or it is on blocks).
+    driveStraight(mps) {
+      bus.heartbeat(true);
+      const v = Math.max(-0.5, Math.min(0.5, +mps || 0));
+      mods.forEach((m, i) => {
+        st[i].driveCmdMps = v; st[i].targetAngle = 0;
+        bus.setPosition(m.turnId, ((S.wrapAngle(m.angleOffset) / (2 * Math.PI)) % 1 + 1) % 1);
+        bus.setVelocity(m.driveId, v / S.DRIVE_VELOCITY_FACTOR);
+      });
     },
 
     stopAll() {

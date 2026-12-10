@@ -13,6 +13,7 @@ const { createBayWatch } = require('./bay_watch');
 const { createWheelWatch } = require('./wheel_watch');
 const { closestGap } = require('./clearance');
 const { createSurfaceMap } = require('./surface_map');
+const { createWheelCheck } = require('./wheel_check');
 
 // Fake DOM so the simulator core runs headlessly. Mirrors bridge/bridge_sim.js.
 global.els = {};
@@ -219,6 +220,10 @@ function createRuntime({
   let viewLow = null, viewHigh = null, lastViewMs = -Infinity;   // the last real scans, for the app's LiDAR view
   // Walls where the LiDARs really hit them, in 5 cm cells, sent with the room plan so the app draws them in the right place.
   const surfaceMap = createSurfaceMap();
+  // Wheel check from the app (wheel_check.js): steer each wheel round, drive slowly forward and back, report per wheel.
+  const wheelCheck = createWheelCheck();
+  const WHEEL_CHECK_ROOM_M = 0.6;
+  let estopNow = false;   // the latest e-stop reading, for commands   // the drive part needs this much room all round (it moves ~35 cm), else it is skipped
   const MAP_PUSH_MS = 1200; let lastMapPushMs = -Infinity;   // the room plan for the app, as often as the browser simulator sends it
   let lidarUnits = null;   // per-unit LiDAR status (lidar_bus.js units()) for the app; null = not available
   // Black box: what the desk did over the last minute, saved when something goes wrong (view: tools/blackbox_viewer.html).
@@ -356,7 +361,7 @@ function createRuntime({
       // The plan's live LiDAR dots (the browser simulator sends these too): angle from the desk's heading and range from
       // its centre, so the app places each dot exactly. At most ~240 points, to keep the 10-a-second update small.
       ...(Array.isArray(s.hits) && s.hits.length ? { lidar: lidarDots(s) } : {}),
-      ...(lastMods ? { wheels: wheelWatch.wheels(lastMods) } : {}), wheel_events: wheelWatch.events(),
+      ...(lastMods ? { wheels: wheelWatch.wheels(lastMods) } : {}), wheel_events: wheelWatch.events(), wheel_check: wheelCheck.json(),
       // Closest gap between the desk's outline and anything the LiDARs see, for the app (clearance.js). Display only.
       closest: (surfaceMap.add(s.hits, PX), closestGap(s.hits, s.T, { pxToM: PX, halfFwd: DESK_HALF_FWD - 0.03, halfLeft: DESK_HALF_LEFT - 0.03 })),
       safety: { ...safety,
@@ -386,7 +391,17 @@ function createRuntime({
       sim.setUser({ x: c.x / PX, y: c.y / PX, r: 13 });
       sim.clickGo();
     } else if (c.type === 'return') sim.clickBack();
-    else if (c.type === 'stop') sim.clickStop();
+    else if (c.type === 'stop') { sim.clickStop(); wheelCheck.abort('Stop pressed'); }
+    else if (c.type === 'wheel_check') {
+      const s = sim.getState();
+      if (typeof io.steerAll !== 'function' || typeof io.driveStraight !== 'function') wheelCheck.refuse('This setup cannot steer the wheels on its own (no wheel control).');
+      else if (s.active || Math.hypot(s.T.vx, s.T.vy) * PX > 0.03 || Math.abs(s.T.w) > 0.05) wheelCheck.refuse('Not while the desk is moving: stop it first.');
+      else if (estopNow) wheelCheck.refuse('Release the e-stop first.');
+      else {
+        const g = closestGap(s.hits, s.T, { pxToM: PX, halfFwd: DESK_HALF_FWD - 0.03, halfLeft: DESK_HALF_LEFT - 0.03 });
+        wheelCheck.start(!g || g.gap_m > WHEEL_CHECK_ROOM_M);
+      }
+    }
     else if (c.type === 'learn') sim.clickLearn();
     else if (c.type === 'blackbox') { if (bb) bb.trigger('saved from the app'); }
     else if (c.type === 'wheels_clear') wheelWatch.clear();
@@ -423,7 +438,7 @@ function createRuntime({
       const fresh = bridgeFresh(); flags.fresh = fresh;
       let estop;
       try { estop = !!io.estopEngaged(); } catch (_) { estop = true; }   // unreadable e-stop = engaged
-      flags.estop = estop;
+      flags.estop = estop; estopNow = !!estop;
       if (estop) { sim.setEstop(true); hwEstopLatched = true; }
       else if (hwEstopLatched) { sim.setEstop(false); hwEstopLatched = false; if (typeof io.straighten === 'function') straightenT = 0; }   // released: the sim left active=false, so no auto-resume
       // Cord: {plugged, interlock_on}. Plugged with interlock on = no wheel command. Unreadable = locked.
@@ -459,11 +474,12 @@ function createRuntime({
       flags.stale = lidarStale;
       if (estop || !fresh || cordLocked || hwState.blocked || lidarStale) {
         out = 'stop:' + (estop ? 'e-stop' : !fresh ? 'bridge silent' : cordLocked ? 'cord' : hwState.blocked ? 'hardware' : 'lidar old');
+        wheelCheck.abort(out.slice(5));
         io.stopAll(); slew.reset(); return;
       }
       if (mods) {
         const j = jam.step(mods, dt);
-        if (j) { out = 'stop:' + j.kind; wheelWatch.jammed(j.name, j.kind, j.text); sim.jamStop(j.text); if (bb) bb.trigger(j.text); io.stopAll(); slew.reset(); return; }
+        if (j) { out = 'stop:' + j.kind; wheelCheck.abort(j.text); wheelWatch.jammed(j.name, j.kind, j.text); sim.jamStop(j.text); if (bb) bb.trigger(j.text); io.stopAll(); slew.reset(); return; }
       }
       if (straightenT !== null) {
         let r; try { r = io.straighten(); } catch (_) { r = { done: false, off: [] }; }
@@ -476,6 +492,16 @@ function createRuntime({
           for (const o of r.off) wheelWatch.note(o.name, 'not straight', text);
           if (sim.setAlert) sim.setAlert(text); else console.log(text);
         }
+      }
+      if (wheelCheck.running) {
+        out = 'wheel check'; slew.reset();
+        try { wheelCheck.step(io, dt); } catch (e) { wheelCheck.abort('wheel control failed'); io.stopAll(); }
+        if (!wheelCheck.running) {   // just finished: into the history, wheels back straight
+          const j = wheelCheck.json();
+          wheelWatch.note('', 'check', j.summary);
+          if (typeof io.straighten === 'function') straightenT = 0;
+        }
+        return;
       }
       // Bumpers (optional, io.readBumpers): a new press anywhere stops the desk at once, ends the trip and says
       // which side. While a side stays pressed the desk may only drive AWAY from it, without turning, so it can

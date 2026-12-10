@@ -71,6 +71,7 @@ node tests/pi/test_black_box.js > /tmp/bbx.log 2>&1 && ok "black box: 60 s ring,
 node tests/pi/test_wheel_watch.js > /tmp/ww.log 2>&1 && ok "wheel watch: per-wheel state, jams/stalls/faults logged once, saved history" || { no "wheel watch"; grep FAIL /tmp/ww.log | head -5; }
 node tests/pi/test_clearance.js > /tmp/clr.log 2>&1 && ok "closest gap: desk outline to nearest LiDAR point, side and corner names" || { no "closest gap"; grep FAIL /tmp/clr.log | head -5; }
 node tests/pi/test_surface_map.js > /tmp/sfm.log 2>&1 && ok "surface map: walls in 5 cm cells where the LiDARs hit" || { no "surface map"; grep FAIL /tmp/sfm.log | head -5; }
+node tests/pi/test_wheel_check.js > /tmp/wck.log 2>&1 && ok "wheel check: steer 90/180/270/0, drive forward/back, plain-word faults, stop ends it" || { no "wheel check"; grep FAIL /tmp/wck.log | head -5; }
 node tests/pi/test_pi_io.js > /tmp/pio.log 2>&1 && ok "pi_io on a fake SPARK bus: CAN IDs, units, field-relative, 180 flip, heartbeat, odometry, faults" || { no "pi_io"; grep FAIL /tmp/pio.log | head -5; }
 node tests/pi/test_hw_loop.js > /tmp/hwl.log 2>&1 && ok "fake hardware end to end: summon arrives, no contact, LiDAR/SPARK unplugged stop it, black box files" || { no "fake hardware end to end"; grep -E "FAIL|    " /tmp/hwl.log | head -8; }
 node tests/pi/test_swerve.js > /tmp/sw.log 2>&1 && ok "swerve maths: module angles/speeds, desaturate, 90° flip, odometry" || { no "swerve maths"; grep FAIL /tmp/sw.log | head -6; }
