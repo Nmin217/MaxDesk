@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-12-09)
+# MaxDesk: summary for the next session (latest: 2026-12-10)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,37 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## Bench day 2026-12-10: real wheels follow the virtual desk; jam = caster; wheel panel, history, real battery
+
+- **Mirror test setup** (until the CAN HAT): Pi dry run (`tools/pi_dry_run.js --no-demo`) is the virtual desk.
+  `tests/hardware/app-drive-test/mirror_link.py` on the laptop sends its motion to the roboRIO bench program's
+  **Phone app** mode, so the real modules (on blocks) follow Summon / manual drive. It also relays the roboRIO's
+  **real battery** (`/MaxDesk/battery`) and **real module states** (`/MaxDesk/wheels`) to the Pi's app, and jam
+  resets back (`/MaxDesk/resetJam`). Run it with `py -3.13 mirror_link.py --pi http://10.3.12.134:8787 --code <code>`.
+  Only one copy can run (port 48091). It recovers when the Pi restarts.
+- Wheel **twitching** was two mirrors running at once; the **"stopped after a Pi restart"** issue was the virtual
+  clock going back to 0. Both are fixed.
+- **Bench program:**
+  - a jammed module goes **loose (coast) like a caster**;
+  - **wheels straighten on enable** (2 s, 3°);
+  - publishes battery and wheels for the app;
+  - **jam reset from the app.**
+
+  All tested on the desk.
+- **App:**
+  - **Wheels panel** on the Drive tab (direction, speed, amps, temperature, OK / Jammed / Stalled / Fault / Missing),
+    with a **"Fixed it: reset jam"** button;
+  - **Wheel problems** history (saved in `~/.maxdesk/wheel-events.json`, with Clear);
+  - **room plan on the Drive tab**;
+  - **battery % / V toggle.**
+- **Pi:**
+  - battery % from the lead-acid resting curve, load-corrected and smoothed;
+  - straighten on start and after an e-stop.
+- The desk corners only *look* inside walls on the plan (20 cm wall squares). The pretend room counted 0 touches,
+  and the closest approach was 12.5 cm.
+- **Pi ↔ roboRIO Ethernet** doesn't work yet: no 2026 `pyntcore` build for aarch64 (only armv7l), and the
+  link-local setting needs sudo. Not needed after the CAN HAT.
 
 ## Bench day 2026-12-09: CANivore can't drive the SPARKs and is the bus noise; first power numbers
 
