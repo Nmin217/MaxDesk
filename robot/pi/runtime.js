@@ -14,6 +14,7 @@ const { createWheelWatch } = require('./wheel_watch');
 const { closestGap } = require('./clearance');
 const { createSurfaceMap } = require('./surface_map');
 const { createWheelCheck } = require('./wheel_check');
+const { stopReason } = require('./stop_reason');
 
 // Fake DOM so the simulator core runs headlessly. Mirrors bridge/bridge_sim.js.
 global.els = {};
@@ -223,7 +224,10 @@ function createRuntime({
   // Wheel check from the app (wheel_check.js): steer each wheel round, drive slowly forward and back, report per wheel.
   const wheelCheck = createWheelCheck();
   const WHEEL_CHECK_ROOM_M = 0.6;
-  let estopNow = false;   // the latest e-stop reading, for commands   // the drive part needs this much room all round (it moves ~35 cm), else it is skipped
+  let estopNow = false;   // the latest e-stop reading, for commands
+  // "Why did it stop?" for the app (stop_reason.js): a stop stays shown until the desk drives again (or 30 s), a
+  // wait for 3 s after it clears, so a one-tick event like a jam doesn't just flash.
+  let why = null, whyAtMs = 0, lastJamText = '';   // the drive part needs this much room all round (it moves ~35 cm), else it is skipped
   const MAP_PUSH_MS = 1200; let lastMapPushMs = -Infinity;   // the room plan for the app, as often as the browser simulator sends it
   let lidarUnits = null;   // per-unit LiDAR status (lidar_bus.js units()) for the app; null = not available
   // Black box: what the desk did over the last minute, saved when something goes wrong (view: tools/blackbox_viewer.html).
@@ -361,7 +365,7 @@ function createRuntime({
       // The plan's live LiDAR dots (the browser simulator sends these too): angle from the desk's heading and range from
       // its centre, so the app places each dot exactly. At most ~240 points, to keep the 10-a-second update small.
       ...(Array.isArray(s.hits) && s.hits.length ? { lidar: lidarDots(s) } : {}),
-      ...(lastMods ? { wheels: wheelWatch.wheels(lastMods) } : {}), wheel_events: wheelWatch.events(), wheel_check: wheelCheck.json(),
+      ...(lastMods ? { wheels: wheelWatch.wheels(lastMods) } : {}), wheel_events: wheelWatch.events(), wheel_check: wheelCheck.json(), stop_reason: why,
       // Closest gap between the desk's outline and anything the LiDARs see, for the app (clearance.js). Display only.
       closest: (surfaceMap.add(s.hits, PX), closestGap(s.hits, s.T, { pxToM: PX, halfFwd: DESK_HALF_FWD - 0.03, halfLeft: DESK_HALF_LEFT - 0.03 })),
       safety: { ...safety,
@@ -405,7 +409,7 @@ function createRuntime({
     else if (c.type === 'learn') sim.clickLearn();
     else if (c.type === 'blackbox') { if (bb) bb.trigger('saved from the app'); }
     else if (c.type === 'wheels_clear') wheelWatch.clear();
-    else if (c.type === 'wheel_reset') wheelWatch.reset(String(c.name || ''));
+    else if (c.type === 'wheel_reset') { wheelWatch.reset(String(c.name || '')); if (why && /^(drive|steer|reverse)$/.test(why.kind)) why = null; }
     else if (c.type === 'cord') sim.setCord(!!c.plugged);
     else if (c.type === 'zones') sim.setZones(c.zones);
     else if (c.type === 'drive') sim.setManualDrive({
@@ -479,7 +483,7 @@ function createRuntime({
       }
       if (mods) {
         const j = jam.step(mods, dt);
-        if (j) { out = 'stop:' + j.kind; wheelCheck.abort(j.text); wheelWatch.jammed(j.name, j.kind, j.text); sim.jamStop(j.text); if (bb) bb.trigger(j.text); io.stopAll(); slew.reset(); return; }
+        if (j) { out = 'stop:' + j.kind; lastJamText = j.text; wheelCheck.abort(j.text); wheelWatch.jammed(j.name, j.kind, j.text); sim.jamStop(j.text); if (bb) bb.trigger(j.text); io.stopAll(); slew.reset(); return; }
       }
       if (straightenT !== null) {
         let r; try { r = io.straighten(); } catch (_) { r = { done: false, off: [] }; }
@@ -583,6 +587,9 @@ function createRuntime({
       try { io.stopAll(); } catch (_) {}   // any failure in the tick leaves the wheels stopped
       if (bb) bb.trigger('control loop error: ' + (e && e.message || e));
     } finally {
+      const r = stopReason(out, { hwText: hwState && hwState.text, jamText: lastJamText });
+      if (r) { why = r; whyAtMs = nowMs(); }
+      else if (why && (out === 'drive' || nowMs() - whyAtMs > (why.level === 'stop' ? 30000 : 3000))) why = null;
       blackBoxStep(dt, out, mods, flags);
     }
   }

@@ -72,6 +72,14 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   New `pi_io.steerAll` / `driveStraight`; bridge `/v1/wheels/check`. Tested end to end on the Pi with pretend SPARKs
   (all 4 OK, 0.22 s per turn). **On today's mirror setup it checks the pretend wheels**; it is meant for the CAN HAT,
   when the Pi drives the real SPARKs.
+- **"Why did it stop?" line** above the room plan (both tabs; `robot/pi/stop_reason.js`, tests
+  `tests/pi/test_stop_reason.js`):
+  - every stop the control loop makes becomes one plain sentence: e-stop, lost phone link, cord, hardware problem
+    (with its detail), LiDAR silent, bumper, person at the desk, chair in the bay, a jam (with its detail and "tap reset
+    jam"), error;
+  - also "turning the wheels straight first" and "wheel check running";
+  - red = must be fixed, amber = waiting, blue = busy;
+  - stops stay shown until it drives again (or 30 s), waits 3 s.
 - Reset-from-the-app **tested on the desk 2026-12-10: worked** (FL jammed with the zeroing tool, then reset from the phone).
 - **Reset jam and Clear history from the app:**
   - A jammed wheel's card shows **"Fixed it: reset jam"**, which asks you to confirm.
