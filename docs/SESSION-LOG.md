@@ -80,6 +80,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   - also "turning the wheels straight first" and "wheel check running";
   - red = must be fixed, amber = waiting, blue = busy;
   - stops stay shown until it drives again (or 30 s), waits 3 s.
+- **Hot motor warning:**
+  - a wheel shows **Hot** (amber) at 60 °C;
+  - the history gets "motor hot (61 °C): go easy", "very hot (81 °C): stop and let it cool", and "cooled down";
+  - each level clears 5 °C lower, so it doesn't flicker;
+  - works with today's real temperatures from the roboRIO (`wheel_watch.js`, test added).
 - Reset-from-the-app **tested on the desk 2026-12-10: worked** (FL jammed with the zeroing tool, then reset from the phone).
 - **Reset jam and Clear history from the app:**
   - A jammed wheel's card shows **"Fixed it: reset jam"**, which asks you to confirm.
