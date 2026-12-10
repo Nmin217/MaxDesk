@@ -61,7 +61,7 @@ function createWheelWatch({ file = null, wallClock = () => new Date() } = {}) {
           : faults.includes('stall') ? 'stalled' : faults.length ? 'fault' : 'ok';
         const temps = [m.driveTempC, m.turnTempC].map(Number).filter(Number.isFinite);
         return { name: m.name, angle_deg: r(m.angleDeg, 1), speed_mps: r(m.driveMps, 2), cmd_mps: r(m.driveCmdMps, 2),
-          drive_a: r(m.driveAmps, 1), steer_a: r(m.steerAmps, 1), temp_c: temps.length ? Math.max(...temps) : null,
+          drive_a: r(m.driveAmps, 1), steer_a: r(m.steerAmps, 1), temp_c: temps.length ? Math.round(Math.max(...temps)) : null,
           state, faults };
       });
     },
