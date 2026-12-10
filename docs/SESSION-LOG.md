@@ -96,6 +96,13 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   - shown only once there are 10 minutes of data and the % is actually going down.
 
   Useful for tomorrow's standby test.
+- **Pi slowdown looked at:**
+  - The black box built its LiDAR snapshot every tick (60/s) and kept one a second. It now builds it only when it
+    keeps one.
+  - Steps are back to 2.4-3.0 ms average (from 3-4 ms), CPU ~30 % (from 30-41 %).
+  - Still left: short spikes to ~28 ms, a few per 600 steps (one late tick).
+  - The biggest steady cost is the simulator core's `mapUpdate` every tick (~12 % of a core). Left alone: it is old,
+    and throttling it would change how the map learns.
 - Reset-from-the-app **tested on the desk 2026-12-10: worked** (FL jammed with the zeroing tool, then reset from the phone).
 - **Reset jam and Clear history from the app:**
   - A jammed wheel's card shows **"Fixed it: reset jam"**, which asks you to confirm.

@@ -33,6 +33,21 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **Pi:**
   - battery % from the lead-acid resting curve, load-corrected and smoothed;
   - straighten on start and after an e-stop.
+- **Ready for the CAN HAT (Friday):**
+  1. `python3 tools/can/hat_check.py --setup` (overlay, can0, then listens for SPARKs 1-8 and offers the enable test);
+  2. then `node robot/pi/desk.js` (the real desk; checked in pretend mode on the Pi today);
+  3. then **Check wheels** in the app (Wheels panel).
+
+  Measure the SPARK battery offset (`"battery": {"offsetV"}` in desk.json, default -1.0 V) against a meter.
+- **New in the app:**
+  - walls drawn at 5 cm where the LiDARs hit;
+  - closest-gap badge;
+  - "why did it stop?" line;
+  - Check wheels;
+  - Hot motor warning;
+  - Battery graph and time left (History).
+
+  Pi steps ~2.5-3 ms after a black-box fix; short ~28 ms spikes still to look at.
 - The desk corners only *look* inside walls on the plan (20 cm wall squares). The pretend room counted 0 touches,
   and the closest approach was 12.5 cm.
 - **Pi ↔ roboRIO Ethernet** doesn't work yet: no 2026 `pyntcore` build for aarch64 (only armv7l), and the
