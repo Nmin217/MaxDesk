@@ -46,6 +46,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - Zeroing-tool retest: FL showed **Jammed** in the Wheels panel and the history entry was recorded. The history file was
   in the dry run's throw-away map folder; it's now in `~/.maxdesk/wheel-events.json` (runtime option `wheelEventsFile`).
   A bench jam clears with disable → enable in the Driver Station.
+- **Why the phone drive stopped after each Pi restart:** the virtual desk's clock starts again at 0 on a restart, and the mirror only accepted states with a later time, so it sent zeros. It now starts over when the clock goes back (test added).
 - Desk corners "inside walls" on the plan: not real. The pretend room counted 0 touches, and the closest the outline
   got to a LiDAR point was 12.5 cm. The plan draws walls as 20 cm squares (outer walls 20 cm inward).
 - The app's battery % in the dry run is **simulated** (pretend SPARKs). On the real desk, the Pi reads the SPARKs'

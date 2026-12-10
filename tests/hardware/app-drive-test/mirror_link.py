@@ -92,9 +92,12 @@ class Mirror:
 
     def update(self, wall, t, pose):
         """-> (x, y, turn) to send, or None for Stop."""
+        if self.hist and t < self.hist[-1][0] - 0.5:
+            self.hist = []   # the virtual desk restarted (its clock went back to 0): start over. 2026-12-10: without
+            # this the mirror ignored every new state after a Pi restart and sent only zeros.
         if not self.hist or t > self.hist[-1][0]:
             if self.hist and t - self.hist[-1][0] > 1.0:
-                self.hist = []                          # a jump (restart): start over
+                self.hist = []                          # a jump forward: start over
             self.hist.append((t, pose))
             self.new_at = wall
             while len(self.hist) > 2 and t - self.hist[1][0] >= WINDOW_S:

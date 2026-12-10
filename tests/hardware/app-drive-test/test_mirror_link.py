@@ -59,6 +59,16 @@ class TestMirror(unittest.TestCase):
         self.assertIsNotNone(mr.update(0.45 + 0.2, 0.45, pose(5, 4.82, 0)))   # 0.2 s gap: still holding
         self.assertIsNone(mr.update(0.45 + 0.3, 0.45, pose(5, 4.82, 0)))      # 0.3 s: Stop
 
+    def test_follows_again_after_the_virtual_desk_restarts(self):
+        mr = m.Mirror()
+        for i in range(10):
+            mr.update(i * 0.05, 300 + i * 0.05, pose(5, 5 - 0.02 * i, 0))
+        out = None
+        for i in range(10):   # the Pi restarted: its clock starts again near 0, desk driving forward
+            out = mr.update(1 + i * 0.05, 0.1 + i * 0.05, pose(2, 2 - 0.02 * i, 0))
+        self.assertIsNotNone(out)
+        self.assertGreater(out[0], 0.3)
+
     def test_no_flicker_when_nearly_still(self):
         mr, outs = m.Mirror(), []
         for i in range(40):   # creeping at 0.03 m/s with 1 mm jitter: stays at zero
