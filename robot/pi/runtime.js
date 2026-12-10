@@ -97,6 +97,7 @@ function loadSim() {
       update: update, reset: reset, startReturn: startReturn, startTour: startTour,
       saveMap: function () { saveMap(); },
       jamStop: function (text, outcome) { jamStop(text, outcome); },
+      setAlert: function (text) { batAlert(text); },   // a 10 s alert line in the app
       setHardwareFault: function (text) { setHardwareFault(text); },
       setHardwareInput: function (on) { setHardwareInput(on); },
       hwOdometry: function (dx, dy, dth) { hwOdometry(dx, dy, dth); },
@@ -189,6 +190,11 @@ function createRuntime({
   // Each wheel's direction / speed / state for the app, and the saved list of wheel problems (wheel_watch.js).
   const wheelWatch = createWheelWatch({ file: dataDir !== null ? path.join(dataDir, 'wheel-events.json') : null });
   let lastMods = null;
+  // Straighten on start (2026-12-10): before the first drive, and again after an e-stop is released, every wheel
+  // turns to straight ahead with the drive off (pi_io straighten()), for up to STRAIGHT_MAX_S, and any that don't
+  // get there are reported (app status + Wheel problems). Then driving goes on as usual.
+  const STRAIGHT_MAX_S = 2;
+  let straightenT = typeof io.straighten === 'function' ? 0 : null;   // null = not straightening
   const hw = createHardwareMonitor(expectedModules);
   let hwCheckT = 0, hwState = { blocked: false, text: '' };
   // Bumpers (crash detection): sides pressed last tick, and whether the "can't read the bumpers" alert is showing.
@@ -408,7 +414,7 @@ function createRuntime({
       try { estop = !!io.estopEngaged(); } catch (_) { estop = true; }   // unreadable e-stop = engaged
       flags.estop = estop;
       if (estop) { sim.setEstop(true); hwEstopLatched = true; }
-      else if (hwEstopLatched) { sim.setEstop(false); hwEstopLatched = false; }   // released: the sim left active=false, so no auto-resume
+      else if (hwEstopLatched) { sim.setEstop(false); hwEstopLatched = false; if (typeof io.straighten === 'function') straightenT = 0; }   // released: the sim left active=false, so no auto-resume
       // Cord: {plugged, interlock_on}. Plugged with interlock on = no wheel command. Unreadable = locked.
       let cordLocked;
       try {
@@ -445,6 +451,18 @@ function createRuntime({
       if (mods) {
         const j = jam.step(mods, dt);
         if (j) { out = 'stop:' + j.kind; wheelWatch.jammed(j.name, j.kind, j.text); sim.jamStop(j.text); if (bb) bb.trigger(j.text); io.stopAll(); slew.reset(); return; }
+      }
+      if (straightenT !== null) {
+        let r; try { r = io.straighten(); } catch (_) { r = { done: false, off: [] }; }
+        straightenT += dt;
+        if (!r.done && straightenT < STRAIGHT_MAX_S) { out = 'straighten'; slew.reset(); return; }
+        straightenT = null;
+        if (!r.done) {
+          const list = r.off.map(o => o.name + (o.deg === null ? ' (no angle reading)' : ` at ${o.deg}°`)).join(', ');
+          const text = `Wheels not all straight after ${STRAIGHT_MAX_S} s: ${list}. Check they turn freely by hand.`;
+          for (const o of r.off) wheelWatch.note(o.name, 'not straight', text);
+          if (sim.setAlert) sim.setAlert(text); else console.log(text);
+        }
       }
       // Bumpers (optional, io.readBumpers): a new press anywhere stops the desk at once, ends the trip and says
       // which side. While a side stays pressed the desk may only drive AWAY from it, without turning, so it can

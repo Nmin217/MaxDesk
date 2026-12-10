@@ -65,6 +65,7 @@ function createWheelWatch({ file = null, wallClock = () => new Date() } = {}) {
           state, faults };
       });
     },
+    note(wheel, kind, text) { add(wheel, kind, String(text || '')); },
     events() { return list.slice(); },
     clear() { list = []; if (file) { try { fs.writeFileSync(file, '[]'); } catch (_) {} } }
   };

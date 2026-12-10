@@ -27,6 +27,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   (12.73 V = 100, 12.50 = 80, 12.10 = 50, 11.51 = 10) instead of a straight 11.5–12.7 V line. The sag while
   driving is corrected (+ battery amps × 0.015 Ω, battery amps = motor amps × |duty|), and the result is smoothed
   over about 6 s. Good to about ±10%; better needs current counting (PDH or a shunt). Still simulated in the dry run.
+- **Straighten on start:** before driving, every wheel turns to straight ahead with the drive off (up to 2 s, within 3°).
+  Any wheel that doesn't make it is reported by name and angle. Bench program: on each enable in Joystick / Phone
+  app mode, with a DS message "Wheels straight…" or "Wheels NOT all straight…" and dashboard `Wheels straight`.
+  Pi: at start and after an e-stop is released (`pi_io.straighten()`), with an app alert plus a Wheel problems entry.
 - The app's battery % in the dry run is **simulated** (pretend SPARKs). On the real desk, the Pi reads the SPARKs'
   bus voltage: 11.5 V counts as 0%, 12.7 V as 100%. That's rough and drops under load.
 - Jam test (12-09) passed after the steering-stall fix. Asked for next: a jammed module goes to **coast** (loose

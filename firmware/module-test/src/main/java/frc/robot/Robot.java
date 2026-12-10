@@ -138,6 +138,43 @@ public class Robot extends TimedRobot {
 
   private double lastConfigRetry = 0;
 
+  // Straighten on enable (owner's request 2026-12-10): in Joystick and Phone app mode, every wheel first turns to
+  // straight ahead (0 deg) with the drive off, and is checked, before any driving.
+  private static final double kStraightTolDeg = 3.0, kStraightMaxSec = 2.0;
+  private double straightenStart = Double.NaN;   // NaN = not straightening
+
+  /** One step of straightening. Returns true while still at it (no driving yet). */
+  private boolean straighten() {
+    if (Double.isNaN(straightenStart)) return false;
+    double now = Timer.getFPGATimestamp();
+    boolean allThere = true;
+    for (TestModule m : modules) {
+      if (!m.configOk() || m.turnStalled()) continue;
+      m.drivePercent(0);
+      m.steerTo(0);
+      if (Math.abs(m.angleErrorDeg(0)) > kStraightTolDeg) allThere = false;
+    }
+    boolean timedOut = now - straightenStart > kStraightMaxSec;
+    if (!allThere && !timedOut) return true;
+    StringBuilder off = new StringBuilder();
+    for (TestModule m : modules) {
+      double err = m.angleErrorDeg(0);
+      if (!m.configOk() || m.turnStalled() || Math.abs(err) > kStraightTolDeg) {
+        off.append(String.format(" %s at %.0f deg%s;", m.name(), -err,
+            !m.configOk() ? " (not answering)" : m.turnStalled() ? " (steering jammed)" : ""));
+      }
+    }
+    String msg = off.length() == 0
+        ? String.format("Wheels straight: all %d within %.0f deg of straight ahead.", modules.size(), kStraightTolDeg)
+        : "Wheels NOT all straight after " + kStraightMaxSec + " s:" + off
+          + " Check that module turns freely by hand, then disable and enable again. Driving anyway.";
+    if (off.length() == 0) System.out.println(msg); else System.err.println(msg);
+    DriverStation.reportWarning(msg, false);
+    SmartDashboard.putBoolean("Wheels straight", off.length() == 0);
+    straightenStart = Double.NaN;
+    return false;
+  }
+
   /** While disabled, keep retrying (and saving) the settings of any module that missed them, once a second. */
   @Override
   public void disabledPeriodic() {
@@ -181,6 +218,7 @@ public class Robot extends TimedRobot {
       DriverStation.reportWarning(msg, false);
     }
     joystickAngle = Rotation2d.kZero;
+    straightenStart = (mode == Mode.JOYSTICK || mode == Mode.APP) ? Timer.getFPGATimestamp() : Double.NaN;
     // Ignore whatever command was left over from before this enable.
     double[] cmd = appCommand.get();
     appLastSeq = cmd.length >= 4 ? cmd[0] : Double.NaN;
@@ -189,6 +227,7 @@ public class Robot extends TimedRobot {
 
   @Override
   public void teleopPeriodic() {
+    if (straighten()) return;
     switch (mode) {
       case READOUT -> {
         stopAll();

@@ -93,6 +93,23 @@ function createPiIO({
       });
     },
 
+    // Straighten (2026-12-10): drive off, every wheel turned to straight ahead (0). Call each tick until done.
+    // -> { done, off: [{ name, deg }] } with off = the wheels not yet within tolDeg (deg null = no angle reading).
+    straighten(tolDeg = 3) {
+      const now = mods.map(read);
+      bus.heartbeat(true);
+      const off = [];
+      mods.forEach((m, i) => {
+        st[i].driveCmdMps = 0; st[i].targetAngle = 0;
+        bus.setVelocity(m.driveId, 0);
+        bus.setPosition(m.turnId, ((S.wrapAngle(m.angleOffset) / (2 * Math.PI)) % 1 + 1) % 1);
+        const a = now[i].angle;
+        const deg = Number.isFinite(a) ? S.wrapAngle(a) * 180 / Math.PI : null;
+        if (deg === null || Math.abs(deg) > tolDeg) off.push({ name: m.name, deg: deg === null ? null : Math.round(deg) });
+      });
+      return { done: off.length === 0, off };
+    },
+
     stopAll() {
       for (const m of mods) bus.setVelocity(m.driveId, 0);
       bus.heartbeat(false);   // disabled: the SPARKs stop driving (brake) whatever else happens

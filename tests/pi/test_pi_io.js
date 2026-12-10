@@ -171,6 +171,20 @@ test('battery: resting-voltage curve, and the sag under load is corrected, not r
   near(io.readBattery().robot_pct, 80, 0.5);
 });
 
+test('straighten: drive off, every wheel back to straight ahead; a jammed one is reported', () => {
+  const { bus, io } = rig();
+  for (let i = 0; i < 120; i++) { io.writeWheels(0.5, 0, 0, 0); bus.step(dt); }   // sideways: wheels at 90
+  assert.ok(io.readModules().every(m => Math.abs(Math.abs(m.angleDeg) - 90) < 5), 'wheels turned first');
+  let r;
+  for (let i = 0; i < 180; i++) { r = io.straighten(); bus.step(dt); if (r.done) break; }
+  assert.ok(r.done, 'straight within 3 s: ' + JSON.stringify(r.off));
+  assert.ok(io.readModules().every(m => Math.abs(m.angleDeg) <= 3 && m.driveCmdMps === 0));
+  for (let i = 0; i < 120; i++) { io.writeWheels(0.5, 0, 0, 0); bus.step(dt); }
+  bus.setFault(2, 'jammed');   // FL steering
+  for (let i = 0; i < 180; i++) { r = io.straighten(); bus.step(dt); }
+  assert.equal(r.done, false); assert.deepEqual(r.off.map(o => o.name), ['FL']);
+});
+
 test('three-module cart: only FL, FR, RL are configured and driven', () => {
   const mods = DEFAULT_MODULES.slice(0, 3).map((m, i) => ({ ...m, ...[{ x: .2, y: .2 }, { x: .2, y: -.2 }, { x: -.2, y: 0 }][i] }));
   const { bus, io, run } = rig({ modules: mods });
