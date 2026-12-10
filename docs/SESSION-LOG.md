@@ -15,6 +15,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   wheels twitched and flipped direction, and the SPARK LEDs flashed red/green/orange/blue. Once the leftover was
   killed, manual drive and Summon were smooth. `app_link.py` and `mirror_link.py` now refuse to start while
   another copy is running (they hold a local port, 48091). `mirror_link.py --log file.csv` records every command.
+- **Jam = caster (bench program):** when a module's drive or steering jams, both its motors switch to coast, so the
+  wheel rolls and swivels freely instead of braking. Brake comes back on the next enable. The dashboard shows
+  `<module>/Loose`. Deployed and tested: FL tripped with the zeroing tool, then moved easily by hand.
 - The app's battery % in the dry run is **simulated** (pretend SPARKs). On the real desk, the Pi reads the SPARKs'
   bus voltage: 11.5 V counts as 0%, 12.7 V as 100%. That's rough and drops under load.
 - Jam test (12-09) passed after the steering-stall fix. Asked for next: a jammed module goes to **coast** (loose

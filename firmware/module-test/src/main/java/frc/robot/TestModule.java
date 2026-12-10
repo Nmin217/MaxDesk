@@ -45,6 +45,8 @@ public class TestModule {
   private boolean stalled = false;
   private double turnStallSince = -1;
   private boolean turnStalled = false;
+  /** True while a jam has put this module's motors in coast (free-wheeling, like a caster). */
+  private boolean coasting = false;
 
   public TestModule(Constants.ModuleId id) {
     this.name = id.name();
@@ -228,6 +230,7 @@ public class TestModule {
           name, drive.getOutputCurrent());
     }
     if (stalled) {
+      goLoose();
       drive.stopMotor();
     } else {
       drive.set(out);
@@ -255,7 +258,10 @@ public class TestModule {
           + " drive motors shut off until you disable and enable again. Check the NEO 550's three phase wires match colour for colour, and that"
           + " the module turns freely by hand.%n", name, turn.getOutputCurrent());
     }
-    if (turnStalled) turn.stopMotor();
+    if (turnStalled) {
+      goLoose();
+      turn.stopMotor();
+    }
     return turnStalled;
   }
 
@@ -269,8 +275,36 @@ public class TestModule {
     return stalled;
   }
 
+  /**
+   * A jammed module goes LOOSE: both motors in coast, so the wheel rolls and swivels freely like a caster instead of
+   * braking, and the other modules can still push the desk without dragging it. Owner's request 2026-12-10.
+   * Only sent once per jam, and not saved to the SPARK (it can't save while enabled): a power cycle or the next
+   * enable puts brake back.
+   */
+  private void goLoose() {
+    if (coasting) return;
+    coasting = true;
+    SparkMaxConfig loose = new SparkMaxConfig();
+    loose.idleMode(IdleMode.kCoast);
+    drive.configureAsync(loose, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+    turn.configureAsync(loose, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+    System.err.printf("[Module %s] Jammed: drive and steering motors set to COAST (loose, like a caster)."
+        + " Brake comes back on the next enable.%n", name);
+  }
+
+  /** Brake again after a jam (on the next enable). */
+  private void brakeAgain() {
+    if (!coasting) return;
+    coasting = false;
+    SparkMaxConfig hold = new SparkMaxConfig();
+    hold.idleMode(IdleMode.kBrake);
+    drive.configureAsync(hold, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+    turn.configureAsync(hold, ResetMode.kNoResetSafeParameters, PersistMode.kNoPersistParameters);
+  }
+
   /** Allow driving again (each enable). */
   public void clearStall() {
+    brakeAgain();
     stalled = false;
     stallSince = -1;
     turnStalled = false;
@@ -322,5 +356,6 @@ public class TestModule {
     SmartDashboard.putBoolean(p + "TurnFault", turn.hasActiveFault());
     SmartDashboard.putBoolean(p + "Stalled", stalled || turnStalled);
     SmartDashboard.putBoolean(p + "TurnStalled", turnStalled);
+    SmartDashboard.putBoolean(p + "Loose", coasting);
   }
 }
