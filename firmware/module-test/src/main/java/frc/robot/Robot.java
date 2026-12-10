@@ -70,6 +70,10 @@ public class Robot extends TimedRobot {
   /** Each module's appStatus() back to back, and their names, for the phone app's Wheels panel (via the mirror). */
   private final DoubleArrayPublisher wheelsOut = NetworkTableInstance.getDefault()
       .getDoubleArrayTopic("/MaxDesk/wheels").publish();
+  /** [session, count] from the phone app's Reset button (via the mirror): a new count in the same session clears the jam cut-offs. */
+  private final DoubleArraySubscriber resetJamIn = NetworkTableInstance.getDefault()
+      .getDoubleArrayTopic("/MaxDesk/resetJam").subscribe(new double[0]);
+  private double lastResetSession = Double.NaN, lastResetCount = Double.NaN;
   private final StringArrayPublisher wheelNamesOut = NetworkTableInstance.getDefault()
       .getStringArrayTopic("/MaxDesk/wheelNames").publish();
   private double appFreshSince = Double.NEGATIVE_INFINITY;
@@ -104,6 +108,7 @@ public class Robot extends TimedRobot {
   @Override
   public void robotPeriodic() {
     publishBattery();
+    resetJamFromApp();
     for (TestModule m : modules) m.publish();
     pickModeFromController();
     SmartDashboard.putString("Running Mode", isEnabled() ? mode.toString() : "DISABLED");
@@ -153,6 +158,29 @@ public class Robot extends TimedRobot {
   }
 
   private double lastConfigRetry = 0;
+
+  /**
+   * The phone app's Reset (2026-12-10): the owner fixed the jam and pressed Reset on the wheel. Same as disable then
+   * enable for the jam cut-offs only: every module drives again (brake back on), the wheels straighten first.
+   * The first value of a mirror session is only remembered, never acted on.
+   */
+  private void resetJamFromApp() {
+    double[] r = resetJamIn.get();
+    if (r.length < 2) return;
+    boolean sameSession = r[0] == lastResetSession;
+    boolean newPress = sameSession && r[1] != lastResetCount;
+    lastResetSession = r[0];
+    lastResetCount = r[1];
+    if (!newPress) return;   // first value of a session (mirror or roboRIO just started): only remembered
+    boolean any = false;
+    for (TestModule m : modules) {
+      if (m.stalled() || m.turnStalled()) { any = true; m.clearStall(); }
+    }
+    String msg = any ? "Jam reset from the phone app: all modules drive again." : "Jam reset from the phone app: nothing was jammed.";
+    System.out.println(msg);
+    DriverStation.reportWarning(msg, false);
+    if (any && isEnabled() && (mode == Mode.JOYSTICK || mode == Mode.APP)) straightenStart = Timer.getFPGATimestamp();
+  }
 
   /** Battery volts (roboRIO's own reading) and the PDH's total current, 4 times a second. */
   private void publishBattery() {

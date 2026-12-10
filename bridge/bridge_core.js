@@ -15,7 +15,7 @@ let lastNavSignature='',lastNavAt=0,lastStopAt=0;
 const driveSeqs=new Map();
 // Command epoch: bumped when the simulator was stale and has just come back.
 // Commands may carry the client's last-seen epoch; a mismatch is rejected.
-let epoch=1,lastBrowserStateAt=0,realBattery=null,realWheels=null;
+let epoch=1,lastBrowserStateAt=0,realBattery=null,realWheels=null,jamReset=null;
 setInterval(()=>{const n=Date.now();const dt=Math.min(.05,(n-lastT)/1000);lastT=n;drainHeadless();update(dt)},16);
 function drainHeadless(){
   // Headless mode is allowed only before a browser simulator has connected.
@@ -67,7 +67,7 @@ const server=require('http').createServer((req,res)=>{
   if(req.method==='POST'&&url==='/v1/real-battery')return readBody(req,body=>{const v=Number(body&&body.volts),a=Number(body&&body.amps);
     if(!Number.isFinite(v)||v<0||v>20)return send(res,400,{error:'volts 0..20 needed'});realBattery={volts:v,amps:Number.isFinite(a)?a:null,source:String(body.source||'roboRIO').slice(0,40),at:Date.now()};return send(res,200,{ok:true})});
   if(req.method==='POST'&&url==='/v1/real-wheels')return readBody(req,body=>{if(!body||!Array.isArray(body.wheels)||body.wheels.length>8)return send(res,400,{error:'wheels list needed'});
-    realWheels={wheels:body.wheels.slice(0,8),at:Date.now()};return send(res,200,{ok:true})});
+    realWheels={wheels:body.wheels.slice(0,8),at:Date.now()};return send(res,200,{ok:true,...(jamReset&&Date.now()-jamReset.at<10000?{reset:{id:jamReset.id,name:jamReset.name}}:{})})});
   if(req.method==='GET'&&url==='/v1/real-wheels')return send(res,200,realWheels?{wheels:realWheels.wheels,age_ms:Date.now()-realWheels.at}:{});
   if(req.method==='GET'&&url==='/v1/real-battery')return send(res,200,realBattery?{...realBattery,age_ms:Date.now()-realBattery.at}:{});
   if(req.method==='GET'&&url==='/v1/state'){const live=!!browserState&&(Date.now()-browserStateAt<3000);return send(res,200,{...(live?browserState:stateJSON()),simulator_connected:live,epoch:epoch})}
@@ -123,7 +123,12 @@ const server=require('http').createServer((req,res)=>{
     }else if(url==='/v1/return')command={type:'return'};
     else if(url==='/v1/learn')command={type:'learn'};
     else if(url==='/v1/stop')command={type:'stop'};
-    else if(url==='/v1/blackbox')command={type:'blackbox'};   // save the last minute of what the desk did (robot/pi/black_box.js)
+    else if(url==='/v1/blackbox')command={type:'blackbox'};
+    // Wheel problems (2026-12-10): empty the history; reset a jammed wheel once it's fixed. The reset also waits here
+    // for the bench setup's mirror (it gets it in its next /v1/real-wheels reply and passes it to the roboRIO).
+    else if(url==='/v1/wheels/clear-history')command={type:'wheels_clear'};
+    else if(url==='/v1/wheels/reset'){const name=String(body.name||'').slice(0,8);if(!/^[A-Za-z]{1,8}$/.test(name))return send(res,422,{accepted:false,status:'Which wheel?'});
+      command={type:'wheel_reset',name};jamReset={id:(jamReset?jamReset.id:0)+1,name,at:Date.now()}}   // save the last minute of what the desk did (robot/pi/black_box.js)
     else if(url==='/v1/sim/cord')command={type:'cord',plugged:!!body.plugged};
     else if(url==='/v1/zones'){
       // Keep-out zones in metres: [{name,x,y,w,h}], replaces the whole list (empty list clears them).

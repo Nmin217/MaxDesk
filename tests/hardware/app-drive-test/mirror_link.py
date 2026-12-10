@@ -138,7 +138,11 @@ class Pi:
     def post(self, path, body):
         req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), method='POST',
                                      headers={**self.h, 'Content-Type': 'application/json'})
-        urllib.request.urlopen(req, timeout=1).read()
+        raw = urllib.request.urlopen(req, timeout=1).read()
+        try:
+            return json.loads(raw or b'{}')
+        except ValueError:
+            return {}
 
     def post_battery(self, body):
         req = urllib.request.Request(self.base + '/v1/real-battery', data=json.dumps(body).encode(), method='POST',
@@ -170,7 +174,14 @@ def main(argv=None):
     bat_sub = nt.inst.getDoubleArrayTopic('/MaxDesk/battery').subscribe([]) if nt else None
     wheel_sub = nt.inst.getDoubleArrayTopic('/MaxDesk/wheels').subscribe([]) if nt else None
     name_sub = nt.inst.getStringArrayTopic('/MaxDesk/wheelNames').subscribe([]) if nt else None
+    # Jam resets go to the roboRIO as [session, count]: it acts only on a new count within the same session, so a
+    # restart of this program (new session) or of the roboRIO never resets anything by itself.
+    reset_pub = nt.inst.getDoubleArrayTopic('/MaxDesk/resetJam').publish() if nt else None
+    reset_session, reset_count = float(int(time.time()) % 1000000), 0
+    if reset_pub:
+        reset_pub.set([reset_session, 0.0])
     last_bat = last_wheels = 0.0
+    reset_seen = None   # the first reset id we see may be old: only pass on ones that arrive after we start
     print(f'Mirroring the virtual desk to the roboRIO at {HZ} Hz. Bench program: mode "Phone app", Enable.'
           ' Ctrl+C to stop.', flush=True)
     seq, mirror, stopped, last_print = 0, Mirror(a.vmax, a.wmax), True, 0
@@ -195,7 +206,17 @@ def main(argv=None):
                 body = wheels_body(list(name_sub.get()), list(wheel_sub.get()))
                 if body:
                     try:
-                        pi.post('/v1/real-wheels', body)
+                        r = pi.post('/v1/real-wheels', body) or {}
+                        rid = (r.get('reset') or {}).get('id')
+                        if rid is not None and reset_seen is not None and rid != reset_seen:
+                            reset_count += 1
+                            reset_pub.set([reset_session, float(reset_count)])   # the roboRIO resets the jam
+                            nt.inst.flush()
+                            print('Jam reset sent to the roboRIO for', (r.get('reset') or {}).get('name'), flush=True)
+                        if rid is not None:
+                            reset_seen = rid
+                        elif reset_seen is None:
+                            reset_seen = 0
                     except Exception:
                         pass
             if bat_sub is not None and t - last_bat >= 1.0:   # real battery: roboRIO -> Pi app, once a second

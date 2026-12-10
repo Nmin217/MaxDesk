@@ -68,6 +68,8 @@ function createWheelWatch({ file = null, wallClock = () => new Date() } = {}) {
           state, faults };
       });
     },
+    // The owner fixed a jammed wheel and pressed Reset in the app: drop our jam mark and note it in the history.
+    reset(name) { jam.delete(name); add(name, 'reset', `${name} jam reset from the app.`); },
     note(wheel, kind, text) { add(wheel, kind, String(text || '')); },
     events() { return list.slice(); },
     clear() { list = []; if (file) { try { fs.writeFileSync(file, '[]'); } catch (_) {} } }

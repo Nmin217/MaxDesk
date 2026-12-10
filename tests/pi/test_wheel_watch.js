@@ -66,5 +66,13 @@ test('a jam the module reports itself (roboRIO bench) shows as jammed and goes i
   assert.equal(ww.wheels(four())[0].state, 'ok', 'cleared once the bench program resets it');
 });
 
+test('Reset from the app clears our jam mark and is noted in the history', () => {
+  const ww = createWheelWatch();
+  ww.jammed('FL', 'drive', 'stuck');
+  ww.reset('FL');
+  assert.equal(ww.wheels(four())[0].state, 'ok');
+  assert.deepEqual(ww.events().map(e => e.kind), ['reset', 'jammed']);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

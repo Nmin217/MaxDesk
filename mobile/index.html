@@ -169,6 +169,7 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
 .wheel-top{display:flex;justify-content:space-between;align-items:center;gap:6px}.wheel-top strong{font-size:14px}
 .wheel-chip{font:600 10px/1 var(--mono);padding:3px 6px;border-radius:99px;background:var(--raise);color:var(--go);text-transform:uppercase}
 .wheel-chip.bad{background:var(--stop);color:var(--stop-ink)}.wheel-chip.warn{background:var(--warn);color:#000}
+.wheel-reset{grid-column:1/-1;margin-top:4px;font:600 12px/1 var(--font,inherit);padding:8px;border-radius:9px;border:1px solid var(--stop);background:transparent;color:var(--ink);cursor:pointer}
 .wheel-stats{font:500 11px/1.4 var(--mono);color:var(--mute)}.wheel-stats b{color:var(--ink);font-weight:600}
 .wheel-event{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
 .wheel-event:first-child{border-top:0}.wheel-event time{font:500 11px/1.3 var(--mono);color:var(--mute);white-space:nowrap}
@@ -324,7 +325,7 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
   <div id="tripList" class="trip-list"><div class="trip-empty">No trips yet. Each summon, return and room-mapping run shows up here with how it ended.</div></div>
  </section>
  <section class="panel" id="wheelEventsPanel" hidden>
-  <div class="panel-head"><h2 class="eyebrow">Wheel problems</h2><span class="small">Saved on the desk</span></div>
+  <div class="panel-head"><h2 class="eyebrow">Wheel problems</h2><span><span class="small">Saved on the desk</span> <button id="clearWheelEvents" class="btn subtle small" type="button">Clear</button></span></div>
   <div id="wheelEventList"></div>
  </section>
  <section class="panel">
@@ -493,7 +494,8 @@ function renderWheels(s){const list=Array.isArray(s.wheels)?s.wheels.slice().sor
  $('wheelPanel').hidden=!list.length;const grid=$('wheelGrid');
  if(grid.dataset.names!==list.map(w=>w.name).join()){grid.replaceChildren();grid.dataset.names=list.map(w=>w.name).join();
   for(const w of list){const c=document.createElement('div');c.className='wheel';c.dataset.name=w.name;
-   c.innerHTML='<div class="wheel-dial"><span class="wheel-arrow">↑</span></div><div class="wheel-top"><strong></strong><span class="wheel-chip"></span></div><div class="wheel-stats"></div>';
+   c.innerHTML='<div class="wheel-dial"><span class="wheel-arrow">↑</span></div><div class="wheel-top"><strong></strong><span class="wheel-chip"></span></div><div class="wheel-stats"></div><button type="button" class="wheel-reset" hidden>Fixed it: reset jam</button>';
+   c.querySelector('.wheel-reset').addEventListener('click',()=>resetWheel(w.name));
    c.querySelector('strong').textContent=WHEEL_NAME[w.name]||w.name;grid.appendChild(c)}}
  const n=(v,d)=>Number.isFinite(+v)&&v!==null?(+v).toFixed(d):'—';
  for(const w of list){const c=grid.querySelector('[data-name="'+CSS.escape(w.name)+'"]');if(!c)continue;
@@ -504,12 +506,17 @@ function renderWheels(s){const list=Array.isArray(s.wheels)?s.wheels.slice().sor
   const stats=c.querySelector('.wheel-stats');stats.replaceChildren();
   for(const [k,v] of [['',n(Math.abs(sp),2)+' m/s'],[' · ',n(w.angle_deg,0)+'°'],['\ndrive ',n(w.drive_a,1)+' A'],[' · steer ',n(w.steer_a,1)+' A'],[' · ',n(w.temp_c,0)+' °C']]){
    const parts=k.split('\n');if(parts.length>1){stats.appendChild(document.createElement('br'));}stats.appendChild(document.createTextNode(parts[parts.length-1]));const b=document.createElement('b');b.textContent=v;stats.appendChild(b)}
-  c.title=(w.faults&&w.faults.length?'Faults: '+w.faults.join(', '):'')}
+  c.title=(w.faults&&w.faults.length?'Faults: '+w.faults.join(', '):'');c.querySelector('.wheel-reset').hidden=w.state!=='jammed'}
  const ev=Array.isArray(s.wheel_events)?s.wheel_events:[];$('wheelEventsPanel').hidden=!ev.length&&!list.length;
  const key=ev.length?ev[0].at+ev.length:'none';if(key===wheelEventsKey)return;wheelEventsKey=key;const host=$('wheelEventList');host.replaceChildren();
  if(!ev.length){const e=document.createElement('div');e.className='trip-empty';e.textContent='No wheel problems. Jams, stalls and controller faults show up here.';host.appendChild(e);return}
  for(const e of ev){const row=document.createElement('div');row.className='wheel-event';const t=document.createElement('span');t.textContent=e.text||((WHEEL_NAME[e.wheel]||e.wheel)+': '+e.kind);
   const when=document.createElement('time');when.textContent=e.at?new Date(e.at).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';row.append(t,when);host.appendChild(row)}}
+async function resetWheel(name){const label=WHEEL_NAME[name]||name;
+ if(!confirm('Reset the jam on '+label+'?\n\nOnly do this once whatever jammed it is gone and the wheel turns freely by hand. It will drive again on the next command.'))return;
+ try{await api('/v1/wheels/reset','POST',{name});say(label+': jam reset sent.','good')}catch(e){say('Could not reset: '+e.message,'danger')}}
+async function clearWheelEvents(){if(!confirm('Clear the Wheel problems history on the desk?'))return;
+ try{await api('/v1/wheels/clear-history','POST',{});say('Wheel problems cleared.','good')}catch(e){say('Could not clear: '+e.message,'danger')}}
 function renderTrips(){const host=$('tripList');host.replaceChildren();setText('tripCount',String(tripItems.length));setText('tripDist',fmt(tripItems.reduce((a,t)=>a+(+t.distance_m||0),0),1));setText('tripHolds',String(tripItems.reduce((a,t)=>a+(+t.safety_holds||0),0)));
  if(!tripItems.length){const e=document.createElement('div');e.className='trip-empty';e.textContent='No trips yet. Each summon, return and room-mapping run shows up here with how it ended.';host.appendChild(e);return}
  for(const t of tripItems){const card=document.createElement('div');card.className='trip';const top=document.createElement('div');top.className='trip-top';const name=document.createElement('strong');name.textContent=TRIP_KIND[t.kind]||t.kind;
@@ -519,6 +526,7 @@ function renderTrips(){const host=$('tripList');host.replaceChildren();setText('
   add('Distance',fmt(t.distance_m,1)+' m');add('Time',fmtDur(t.duration_s));add('Battery',fmt(t.battery_used_pct,1)+'%');add('Safety stops',String(t.safety_holds??0));card.append(top,st);host.appendChild(card)}}
 renderTrips();
 $('batUnitBtn').addEventListener('click',toggleBatUnit);$('hbat').addEventListener('click',()=>{if($('hbat').classList.contains('tappable'))toggleBatUnit()});
+$('clearWheelEvents').addEventListener('click',clearWheelEvents);
 $('clearTrips').addEventListener('click',()=>{tripItems=[];try{localStorage.removeItem(TRIPS_KEY)}catch(_){}renderTrips()});
 $('saveBlackBox').addEventListener('click',async()=>{try{await api('/v1/blackbox','POST',{});say('Saving the last minute to the desk\'s black box (ready in about 5 s).','good')}catch(e){say('Could not save: '+e.message,'danger')}});
 

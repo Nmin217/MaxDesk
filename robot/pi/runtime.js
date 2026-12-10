@@ -383,6 +383,8 @@ function createRuntime({
     else if (c.type === 'stop') sim.clickStop();
     else if (c.type === 'learn') sim.clickLearn();
     else if (c.type === 'blackbox') { if (bb) bb.trigger('saved from the app'); }
+    else if (c.type === 'wheels_clear') wheelWatch.clear();
+    else if (c.type === 'wheel_reset') wheelWatch.reset(String(c.name || ''));
     else if (c.type === 'cord') sim.setCord(!!c.plugged);
     else if (c.type === 'zones') sim.setZones(c.zones);
     else if (c.type === 'drive') sim.setManualDrive({
