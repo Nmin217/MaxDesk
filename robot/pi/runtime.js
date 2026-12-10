@@ -250,7 +250,8 @@ function createRuntime({
         lidarMs: Number.isFinite(lidarAgeMs) ? Math.round(lidarAgeMs) : null, hw: !!hwState.blocked, bat: +(+s.bat.r).toFixed(1),
         m: Array.isArray(mods) ? mods.map(m => [m.name, r1(m.angleDeg), r2(m.driveCmdMps), r2(m.driveMps), r1(m.driveAmps), r1(m.steerErrDeg), r1(m.steerAmps), r1(m.driveTempC), r1(m.turnTempC), r1(m.busVolts)]) : null
       });
-      if (Array.isArray(s.hits)) bb.keyframe(s.hits.filter((_, i) => i % 2 === 0).map(h => [+(h.x * PX).toFixed(2), +(h.y * PX).toFixed(2)]));
+      // Built only when the black box keeps a keyframe (once a second), not every tick (2026-12-10: was ~5 % of the Pi's CPU).
+      if (Array.isArray(s.hits)) bb.keyframe(() => s.hits.filter((_, i) => i % 2 === 0).map(h => [+(h.x * PX).toFixed(2), +(h.y * PX).toFixed(2)]));
       if (status !== bbPrev.status) { bb.event(status); bbPrev.status = status; }
       // What counts as "something went wrong": a rising edge, so one incident is one trigger.
       if (flags.estop && !bbPrev.estop) bb.trigger('E-stop');

@@ -6,7 +6,8 @@
  * View a saved file with tools/blackbox_viewer.html.
  *
  * - record(sample) is called every control tick; it keeps one sample per 1/hz s (20 Hz by default).
- * - keyframe(points) stores what the LiDAR saw (map points, metres) at most once per keyframeEvery s.
+ * - keyframe(points) stores what the LiDAR saw (map points, metres) at most once per keyframeEvery s. points may be
+ *   a function returning them: it is only called when a keyframe is actually kept (saves work every tick).
  * - event(text) notes something that happened (a status message change, a trigger) with its time.
  * - trigger(reason) asks for a save. Recording carries on for `after` s so the file shows what happened
  *   next (did it stop cleanly?), then the file is written. Triggers within `quiet` s of a save are the same
@@ -78,7 +79,7 @@ function createBlackBox({
     keyframe(points) {
       const now = nowMs();
       if (now - lastKeyAt < keyframeEvery * 1000 - 1e-6) return;
-      lastKeyAt = now; keyframes.push({ ms: now, points });
+      lastKeyAt = now; keyframes.push({ ms: now, points: typeof points === 'function' ? points() : points });
     },
     event(text) { events.push({ ms: nowMs(), text: String(text) }); },
     trigger(reason) {
