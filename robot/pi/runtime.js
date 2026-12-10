@@ -189,7 +189,7 @@ function createRuntime({
   const jam = createJamDetector();
   // Each wheel's direction / speed / state for the app, and the saved list of wheel problems (wheel_watch.js).
   const wheelWatch = createWheelWatch({ file: dataDir !== null ? path.join(dataDir, 'wheel-events.json') : null });
-  let lastMods = null;
+  let lastMods = null, lastBattery = null;   // lastBattery: io.readBattery(), for the app's volts display
   // Straighten on start (2026-12-10): before the first drive, and again after an e-stop is released, every wheel
   // turns to straight ahead with the drive off (pi_io straighten()), for up to STRAIGHT_MAX_S, and any that don't
   // get there are reported (app status + Wheel problems). Then driving goes on as usual.
@@ -285,7 +285,7 @@ function createRuntime({
     let lu = null;
     if (typeof io.readLidarUnits === 'function') { try { lu = io.readLidarUnits(); } catch (_) { lu = null; } }
     lidarUnits = Array.isArray(lu) && lu.length ? lu : null;
-    if ((batT -= dt) <= 0) { batT = 1; try { sim.hwBattery(io.readBattery()); } catch (_) {} }
+    if ((batT -= dt) <= 0) { batT = 1; try { lastBattery = io.readBattery(); sim.hwBattery(lastBattery); } catch (_) {} }
   }
   let connected = false;
   let lastStatePush = 0;
@@ -336,7 +336,8 @@ function createRuntime({
       active: !!s.active, estop: !!s.estop,
       pose: { x: +(s.T.x * PX).toFixed(3), y: +(s.T.y * PX).toFixed(3), theta: +s.T.th.toFixed(3) },
       user: { x: +(s.user.x * PX).toFixed(3), y: +(s.user.y * PX).toFixed(3) },
-      battery: { robot_pct: +s.bat.r.toFixed(1), ups_pct: +s.bat.a.toFixed(1) },
+      battery: { robot_pct: +s.bat.r.toFixed(1), ups_pct: +s.bat.a.toFixed(1),
+        ...(lastBattery && Number.isFinite(lastBattery.volts) ? { robot_volts: lastBattery.volts } : {}) },
       charging: false,
       cord: { plugged: !!s.cordIn, interlock_on: true, breakaways: 0 },
       dock_type: 'manual', desk_height_cm: Math.round(s.deskH * 100),

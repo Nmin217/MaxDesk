@@ -31,6 +31,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   Any wheel that doesn't make it is reported by name and angle. Bench program: on each enable in Joystick / Phone
   app mode, with a DS message "Wheels straight…" or "Wheels NOT all straight…" and dashboard `Wheels straight`.
   Pi: at start and after an e-stop is released (`pi_io.straighten()`), with an app alert plus a Wheel problems entry.
+- **Battery % / volts toggle (app):** tap the battery in the header, or the small V / % button on the Robot battery card. It only shows when the desk reports volts (the Pi sends `battery.robot_volts`, the SPARKs' measured bus voltage). The choice is kept per browser.
 - The app's battery % in the dry run is **simulated** (pretend SPARKs). On the real desk, the Pi reads the SPARKs'
   bus voltage: 11.5 V counts as 0%, 12.7 V as 100%. That's rough and drops under load.
 - Jam test (12-09) passed after the steering-stall fix. Asked for next: a jammed module goes to **coast** (loose
