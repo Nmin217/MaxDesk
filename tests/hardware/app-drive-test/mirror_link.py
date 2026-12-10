@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Mirror: the real modules (on blocks, roboRIO "Phone app" mode) follow the VIRTUAL desk of the Pi's dry run.
+
+    Pi: tools/pi_dry_run.js (virtual desk in the pretend room)  --Wi-Fi-->  laptop: this script
+        --USB-->  roboRIO: firmware/module-test, mode "Phone app"  -->  real wheels, MODULES ON BLOCKS
+
+20 times a second it reads the virtual desk's pose from the Pi's bridge (/v1/state), works out how fast it is
+moving forward / sideways and turning in its OWN frame, and publishes that to /AppDrive/cmd exactly like
+app_link.py does: [seq, forward, left, -1, turn counter-clockwise], each -1..1 of the bench program's top speed.
+Drive the virtual desk from the phone app (or Summon it) and the real wheels steer and spin the same way.
+
+Safety: if the Pi stops answering or the virtual desk's clock stops, this sends Stop and then stops changing seq,
+and the bench program stops everything 0.3 s later. The Driver Station is still the real disable (Enter / space).
+Don't run app_link.py at the same time: both publish the same command.
+
+  py -3.13 mirror_link.py --code 123456              pair with the Pi (the 6-digit code the dry run prints)
+  py -3.13 mirror_link.py --code 123456 --print      print what it would send; nothing goes to the roboRIO
+"""
+import argparse
+import json
+import math
+import sys
+import time
+import urllib.request
+
+HZ = 20
+VMAX = 0.8    # virtual desk speed (m/s) that maps to the bench program's full (bench-capped) speed
+WMAX = 2.0    # virtual turning rate (rad/s) that maps to its full turn
+DEADBAND = 0.03
+WINDOW_S = 0.2    # speed is measured across this much of the virtual desk's time, not one step (steps are noisy)
+HOLD_S = 0.25     # no new virtual state for this long (wall clock) -> Stop. Shorter gaps repeat the last command.
+MOVE_ON, MOVE_OFF = 0.06, 0.03   # start driving above this stick size, stop below that (no flicker near zero)
+
+
+def chassis_from_poses(p0, p1, dt):
+    """Two virtual-desk poses {x, y, theta} (plan metres, y DOWN the screen, theta growing clockwise as seen from
+    above) dt seconds apart -> (forward m/s, left m/s, counter-clockwise rad/s) in the desk's own frame.
+    Measured on the dry run 2026-12-09: at theta 0 'forward' moves -y and 'right' moves +x; 'turn right' grows theta;
+    at theta 90 deg forward is +x."""
+    if dt <= 0:
+        return 0.0, 0.0, 0.0
+    dx, dy = (p1['x'] - p0['x']) / dt, (p1['y'] - p0['y']) / dt
+    th = p0['theta']
+    fwd = dx * math.sin(th) - dy * math.cos(th)
+    right = dx * math.cos(th) + dy * math.sin(th)
+    dth = (p1['theta'] - p0['theta'] + math.pi) % (2 * math.pi) - math.pi
+    return fwd, -right, -dth / dt
+
+
+def command(fwd, left, ccw, vmax=VMAX, wmax=WMAX):
+    """-> (x, y, turn) for /AppDrive/cmd, each clamped to -1..1, tiny values zeroed."""
+    def c(v):
+        v = max(-1.0, min(1.0, v))
+        return 0.0 if abs(v) < DEADBAND else v
+    return c(fwd / vmax), c(left / vmax), c(ccw / wmax)
+
+
+class Mirror:
+    """Virtual-desk states in, bench commands out. The Pi posts new states less often than we read them: a read with
+    no new state repeats the last command (2026-12-09: sending Stop on those made the wheels twitch go-stop-go)."""
+
+    def __init__(self, vmax=VMAX, wmax=WMAX):
+        self.vmax, self.wmax = vmax, wmax
+        self.hist = []            # (virtual time, pose)
+        self.smooth = Smooth(0.4)
+        self.last = (0.0, 0.0, 0.0)
+        self.new_at = None        # wall time of the last new state
+        self.moving = False
+
+    def update(self, wall, t, pose):
+        """-> (x, y, turn) to send, or None for Stop."""
+        if not self.hist or t > self.hist[-1][0]:
+            if self.hist and t - self.hist[-1][0] > 1.0:
+                self.hist = []                          # a jump (restart): start over
+            self.hist.append((t, pose))
+            self.new_at = wall
+            while len(self.hist) > 2 and t - self.hist[1][0] >= WINDOW_S:
+                self.hist.pop(0)
+            if len(self.hist) >= 2:
+                (t0, p0), (t1, p1) = self.hist[0], self.hist[-1]
+                x, y, w = command(*self.smooth(chassis_from_poses(p0, p1, t1 - t0)), self.vmax, self.wmax)
+                mag = math.hypot(x, y)
+                self.moving = mag > (MOVE_OFF if self.moving else MOVE_ON)
+                if not self.moving:
+                    x = y = 0.0
+                self.last = (x, y, w)
+        if self.new_at is None or wall - self.new_at > HOLD_S:
+            return None
+        return self.last
+
+
+class Smooth:
+    """Light smoothing: the pose comes in steps, so raw differences jitter."""
+    def __init__(self, a=0.5):
+        self.a, self.v = a, None
+
+    def __call__(self, v):
+        self.v = v if self.v is None else tuple(self.a * n + (1 - self.a) * o for n, o in zip(v, self.v))
+        return self.v
+
+
+class Pi:
+    def __init__(self, base, code):
+        self.base = base.rstrip('/')
+        body = json.dumps({'code': code}).encode()
+        r = json.load(urllib.request.urlopen(urllib.request.Request(self.base + '/v1/pair', data=body, method='POST',
+                                             headers={'Content-Type': 'application/json'}), timeout=5))
+        if not r.get('paired'):
+            raise SystemExit('Pairing with the Pi failed: ' + str(r.get('status')))
+        self.h = {'Authorization': 'Bearer ' + r['token']}   # kept in memory only
+
+    def state(self):
+        return json.load(urllib.request.urlopen(urllib.request.Request(self.base + '/v1/state', headers=self.h),
+                                                timeout=1))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--pi', default='http://maxdesk1.local:8787', help='the Pi bridge (default maxdesk1.local:8787)')
+    ap.add_argument('--code', required=True, help="the 6-digit pairing code the Pi's dry run printed")
+    ap.add_argument('--rio', default='172.22.11.2', help='roboRIO address (default: USB)')
+    ap.add_argument('--vmax', type=float, default=VMAX)
+    ap.add_argument('--wmax', type=float, default=WMAX)
+    ap.add_argument('--print', action='store_true', help="print the commands; don't connect to the roboRIO")
+    a = ap.parse_args(argv)
+    pi = Pi(a.pi, a.code)
+    nt = None
+    if not a.print:
+        from app_link import NtLink
+        nt = NtLink(a.rio)
+    print(f'Mirroring the virtual desk to the roboRIO at {HZ} Hz. Bench program: mode "Phone app", Enable.'
+          ' Ctrl+C to stop.', flush=True)
+    seq, mirror, stopped, last_print = 0, Mirror(a.vmax, a.wmax), True, 0
+    try:
+        while True:
+            t = time.time()
+            out = None
+            try:
+                s = pi.state()
+                out = mirror.update(t, float(s['time']), s['pose'])
+            except Exception as e:   # Pi gone: Stop once the hold runs out, then let seq go stale
+                out = mirror.update(t, -1.0, None) if mirror.hist else None
+                if time.time() - last_print > 2:
+                    print('Pi not answering:', e, flush=True)
+                    last_print = time.time()
+            fresh = out is not None
+            x, y, turn = out if fresh else (0.0, 0.0, 0.0)
+            if fresh or not stopped:
+                seq += 1
+                cmd = [float(seq), x, y, -1.0, turn] if fresh else [float(seq), 0.0, 0.0, -1.0, 0.0]
+                if nt:
+                    nt.send(cmd)
+                stopped = not fresh
+                if a.print or time.time() - last_print > 1:
+                    link = '' if not nt else ('  roboRIO ok' if nt.connected() else '  roboRIO NOT connected')
+                    print(f'forward {x:+.2f}  left {y:+.2f}  turn {turn:+.2f}{link}', flush=True)
+                    last_print = time.time()
+            time.sleep(max(0.0, 1.0 / HZ - (time.time() - t)))
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if nt:
+            nt.send([float(seq + 1), 0.0, 0.0, -1.0, 0.0])
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

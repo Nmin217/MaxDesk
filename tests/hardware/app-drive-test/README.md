@@ -54,3 +54,13 @@ connect.
 ## Tests
 
 `python3 test_app_link.py` checks the link with a fake roboRIO (no pyntcore needed).
+
+## Mirror: the real modules follow the Pi's virtual desk
+
+`mirror_link.py` (instead of `app_link.py`, never both) reads the virtual desk of the Pi's dry run
+(`tools/pi_dry_run.js`) 20 times a second and sends its forward / sideways / turning speed to the bench program's
+**Phone app** mode. Drive or Summon the virtual desk from the main app (`http://<pi>:8787`) and the real modules, on
+blocks, steer and spin the same way. `py -3.13 mirror_link.py --pi http://<pi>:8787 --code <6-digit pairing code>`;
+add `--print` to see the commands without the roboRIO. Between the Pi's state posts it repeats the last command, and
+it stops after 0.25 s without a new state (the bench program's own 0.3 s timeout backs that up).
+`python3 test_mirror_link.py` checks the directions (measured on the dry run) and the no-twitch behaviour.
