@@ -74,5 +74,15 @@ class TestBattery(unittest.TestCase):
         self.assertIsNone(m.battery_body([0.0, 1.0]))   # roboRIO not reading yet
 
 
+class TestWheels(unittest.TestCase):
+    def test_wheels_body(self):
+        b = m.wheels_body(['FL', 'FR'], [10.0, 0.5, 3.0, 1.0, 31.0, 0, 1, 1] + [0.0, 0.0, 0.0, 0.0, 30.0, 0, 0, 0])
+        fl, fr = b['wheels']
+        self.assertEqual((fl['name'], fl['angleDeg'], fl['driveMps'], fl['faults'], fl['present']),
+                         ('FL', 10.0, 0.5, ['steering jammed'], True))
+        self.assertEqual((fr['present'], fr['faults']), (False, []))
+        self.assertIsNone(m.wheels_body(['FL'], [1.0, 2.0]))
+
+
 if __name__ == '__main__':
     unittest.main()

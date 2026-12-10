@@ -76,6 +76,16 @@ function waitForBridge(tries = 100) {
     }).on('error', () => {});
   }, 1000).unref();
 
+  // Real wheels (bench setup): the roboRIO's module states, relayed by mirror_link.py, shown in the app instead of the
+  // pretend ones (and real jams go into Wheel problems).
+  setInterval(() => {
+    http.get({ host: '127.0.0.1', port: PORT, path: '/v1/real-wheels', headers: { Authorization: 'Bearer ' + token } }, r => {
+      let b = ''; r.on('data', c => { b += c; }); r.on('end', () => {
+        try { const j = JSON.parse(b); if (Array.isArray(j.wheels) && j.age_ms < 1000) rt.setRealWheels(j.wheels); } catch (_) {}
+      });
+    }).on('error', () => {});
+  }, 200).unref();
+
   let lastUser = {};
   let steps = 0, sum = 0, worst = 0, over = 0, lateWorst = 0, n10 = 0, polling = false, pushing = false;
   let lastPoll = 0, lastPush = 0, cpu0 = process.cpuUsage(), t0 = Date.now(), next = performance.now();

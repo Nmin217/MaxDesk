@@ -15,7 +15,7 @@ let lastNavSignature='',lastNavAt=0,lastStopAt=0;
 const driveSeqs=new Map();
 // Command epoch: bumped when the simulator was stale and has just come back.
 // Commands may carry the client's last-seen epoch; a mismatch is rejected.
-let epoch=1,lastBrowserStateAt=0,realBattery=null;
+let epoch=1,lastBrowserStateAt=0,realBattery=null,realWheels=null;
 setInterval(()=>{const n=Date.now();const dt=Math.min(.05,(n-lastT)/1000);lastT=n;drainHeadless();update(dt)},16);
 function drainHeadless(){
   // Headless mode is allowed only before a browser simulator has connected.
@@ -66,6 +66,9 @@ const server=require('http').createServer((req,res)=>{
   // Real battery from the roboRIO (bench setup, 2026-12-10): the laptop mirror posts {volts, amps}; the Pi's dry run reads it.
   if(req.method==='POST'&&url==='/v1/real-battery')return readBody(req,body=>{const v=Number(body&&body.volts),a=Number(body&&body.amps);
     if(!Number.isFinite(v)||v<0||v>20)return send(res,400,{error:'volts 0..20 needed'});realBattery={volts:v,amps:Number.isFinite(a)?a:null,source:String(body.source||'roboRIO').slice(0,40),at:Date.now()};return send(res,200,{ok:true})});
+  if(req.method==='POST'&&url==='/v1/real-wheels')return readBody(req,body=>{if(!body||!Array.isArray(body.wheels)||body.wheels.length>8)return send(res,400,{error:'wheels list needed'});
+    realWheels={wheels:body.wheels.slice(0,8),at:Date.now()};return send(res,200,{ok:true})});
+  if(req.method==='GET'&&url==='/v1/real-wheels')return send(res,200,realWheels?{wheels:realWheels.wheels,age_ms:Date.now()-realWheels.at}:{});
   if(req.method==='GET'&&url==='/v1/real-battery')return send(res,200,realBattery?{...realBattery,age_ms:Date.now()-realBattery.at}:{});
   if(req.method==='GET'&&url==='/v1/state'){const live=!!browserState&&(Date.now()-browserStateAt<3000);return send(res,200,{...(live?browserState:stateJSON()),simulator_connected:live,epoch:epoch})}
   if(req.method==='GET'&&url==='/v1/map')return send(res,200,{...(browserMap&&(Date.now()-browserMapAt<5000)?browserMap:mapJSON()),epoch:epoch});

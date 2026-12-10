@@ -125,6 +125,18 @@ public class TestModule {
     return true;
   }
 
+  /**
+   * This module's state for the laptop mirror / phone app (2026-12-10), 8 numbers: angle (deg, 0 = forward, + = left),
+   * wheel speed (m/s, signed), drive amps, steering amps, hottest motor (deg C), drive jammed (1/0), steering jammed
+   * (1/0), answering on CAN (1/0).
+   */
+  public double[] appStatus() {
+    double a = MathUtil.inputModulus(angleDeg(), -180, 180);
+    return new double[] {a, driveEncoder.getVelocity(), drive.getOutputCurrent(), turn.getOutputCurrent(),
+        Math.max(drive.getMotorTemperature(), turn.getMotorTemperature()), stalled ? 1 : 0, turnStalled ? 1 : 0,
+        configOk ? 1 : 0};
+  }
+
   public String name() {
     return name;
   }

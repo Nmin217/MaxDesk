@@ -56,5 +56,15 @@ test('the history is saved to a file, survives a restart, and keeps the newest '
   assert.equal(createWheelWatch({ file }).events().length, 0);
 });
 
+test('a jam the module reports itself (roboRIO bench) shows as jammed and goes into the history once', () => {
+  const ww = createWheelWatch();
+  const jammed = four({ FL: { faults: ['steering jammed'] } });
+  for (let i = 0; i < 5; i++) ww.step(jammed);
+  assert.equal(ww.wheels(jammed)[0].state, 'jammed');
+  assert.deepEqual(ww.events().map(e => [e.wheel, e.kind]), [['FL', 'steering jammed']]);
+  ww.step(four());
+  assert.equal(ww.wheels(four())[0].state, 'ok', 'cleared once the bench program resets it');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -37,6 +37,14 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   then uses it as the pretend SPARKs' bus voltage, so the app's % / V show the real battery. It falls back to a
   pretend 12.6 V when nothing fresh (5 s) arrives.
 - **Room plan on the Manual drive tab** (for testing: drive into a wall and watch): the live plan panel moves to the Drive tab while it's open, then back to Control.
+- **Real wheels in the app (bench setup):** the owner put the zeroing tool on FL. The roboRIO caught it, but the
+  app said OK and the history stayed empty, because the app was showing the virtual desk's pretend wheels. Now the
+  bench program publishes `/MaxDesk/wheels` (8 numbers a module: angle, speed, drive A, steer A, temperature, drive
+  jammed, steering jammed, answering) and `/MaxDesk/wheelNames`. `mirror_link.py` posts these 5×/s to
+  `/v1/real-wheels`, and the dry run hands them to the runtime (`setRealWheels`). While fresh, the Wheels panel shows
+  the real modules and real jams go into Wheel problems.
+- Desk corners "inside walls" on the plan: not real. The pretend room counted 0 touches, and the closest the outline
+  got to a LiDAR point was 12.5 cm. The plan draws walls as 20 cm squares (outer walls 20 cm inward).
 - The app's battery % in the dry run is **simulated** (pretend SPARKs). On the real desk, the Pi reads the SPARKs'
   bus voltage: 11.5 V counts as 0%, 12.7 V as 100%. That's rough and drops under load.
 - Jam test (12-09) passed after the steering-stall fix. Asked for next: a jammed module goes to **coast** (loose

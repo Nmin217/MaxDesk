@@ -486,7 +486,7 @@ const TRIP_KIND={summon:'Summon',return:'Return to dock',tour:'Room mapping'};
 const TRIP_OUT={arrived:['Arrived','ok'],stopped:['Stopped','warn'],battery:['Turned back: battery','warn'],'e-stop':['E-stop','bad'],cord:['Cord plugged in','bad'],jam:['Wheel jammed','bad'],blocked:['Boxed in','bad'],hardware:['Hardware problem','bad'],bump:['Bumped into something','bad'],person:['Someone at the desk','warn'],chair:['Chair under the desk','warn'],ended:['Ended',''],replaced:['Replaced by new trip','']};
 function fmtDur(sec){sec=Math.round(+sec||0);return sec>=60?Math.floor(sec/60)+' min '+(sec%60)+' s':sec+' s'}
 // ============ Wheels (the desk's wheel_watch.js): live state on the Manual drive tab, problems on History ============
-const WHEEL_ORDER=['FL','FR','RL','RR'],WHEEL_NAME={FL:'Front left',FR:'Front right',RL:'Back left',RR:'Back right'};
+const WHEEL_ORDER=['FL','FR','RL','BL','RR','BR'],WHEEL_NAME={FL:'Front left',FR:'Front right',RL:'Back left',RR:'Back right',BL:'Back left',BR:'Back right'};
 const WHEEL_STATE={ok:['OK',''],jammed:['Jammed','bad'],stalled:['Stalled','bad'],fault:['Fault','warn'],missing:['Missing','bad']};
 let wheelEventsKey='';
 function renderWheels(s){const list=Array.isArray(s.wheels)?s.wheels.slice().sort((a,b)=>WHEEL_ORDER.indexOf(a.name)-WHEEL_ORDER.indexOf(b.name)):[];

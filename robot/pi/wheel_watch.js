@@ -17,6 +17,8 @@ const fs = require('fs');
 
 const KEEP = 30;
 const FREE_MPS = 0.1;      // a jammed wheel that turns this fast again is free
+// Jams the module reports itself (the roboRIO bench program, relayed by mirror_link.py): fault name -> history kind.
+const JAM_FAULTS = { 'drive jammed': 'jammed', 'steering jammed': 'steering jammed' };
 const IGNORE = new Set(['not configured', 'has reset']);   // start-up noise, not a wheel problem
 
 function createWheelWatch({ file = null, wallClock = () => new Date() } = {}) {
@@ -47,7 +49,8 @@ function createWheelWatch({ file = null, wallClock = () => new Date() } = {}) {
         const before = seen.get(m.name) || new Set();
         for (const f of now) {
           if (before.has(f)) continue;
-          if (f === 'stall') add(m.name, 'stalled', `${m.name} motor stalled (the SPARK MAX's own stall warning).`);
+          if (JAM_FAULTS[f]) add(m.name, JAM_FAULTS[f], `${m.name} ${f}: the controller shut it off (it goes loose). Disable and enable to reset.`);
+          else if (f === 'stall') add(m.name, 'stalled', `${m.name} motor stalled (the SPARK MAX's own stall warning).`);
           else add(m.name, 'fault', `${m.name} controller fault: ${f}.`);
         }
         seen.set(m.name, now);
@@ -57,7 +60,7 @@ function createWheelWatch({ file = null, wallClock = () => new Date() } = {}) {
       const r = (v, d) => Number.isFinite(+v) ? +(+v).toFixed(d) : null;
       return (mods || []).map(m => {
         const faults = (m.faults || []).filter(f => !IGNORE.has(f));
-        const state = m.present === false ? 'missing' : jam.has(m.name) ? 'jammed'
+        const state = m.present === false ? 'missing' : jam.has(m.name) || faults.some(f => JAM_FAULTS[f]) ? 'jammed'
           : faults.includes('stall') ? 'stalled' : faults.length ? 'fault' : 'ok';
         const temps = [m.driveTempC, m.turnTempC].map(Number).filter(Number.isFinite);
         return { name: m.name, angle_deg: r(m.angleDeg, 1), speed_mps: r(m.driveMps, 2), cmd_mps: r(m.driveCmdMps, 2),

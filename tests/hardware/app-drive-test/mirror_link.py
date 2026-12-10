@@ -63,6 +63,21 @@ def battery_body(value):
     return {'volts': round(float(value[0]), 2), 'amps': None if amps is None else round(float(amps), 1), 'source': 'roboRIO'}
 
 
+def wheels_body(names, values):
+    """/MaxDesk/wheelNames + /MaxDesk/wheels (8 numbers a module, TestModule.appStatus()) -> the Pi's /v1/real-wheels
+    body: one entry per module in the Pi's readModules() form, with jams as faults. None if it doesn't add up."""
+    if not names or len(values) != 8 * len(names):
+        return None
+    out = []
+    for i, name in enumerate(names):
+        a, v, da, sa, temp, djam, sjam, ok = values[8 * i: 8 * i + 8]
+        faults = (['drive jammed'] if djam else []) + (['steering jammed'] if sjam else [])
+        out.append({'name': str(name), 'present': bool(ok), 'angleDeg': round(a, 1), 'driveMps': round(v, 3),
+                    'driveCmdMps': None, 'driveAmps': round(da, 1), 'steerAmps': round(sa, 1),
+                    'driveTempC': round(temp), 'turnTempC': None, 'faults': faults})
+    return {'wheels': out}
+
+
 class Mirror:
     """Virtual-desk states in, bench commands out. The Pi posts new states less often than we read them: a read with
     no new state repeats the last command (2026-12-09: sending Stop on those made the wheels twitch go-stop-go)."""
@@ -117,6 +132,11 @@ class Pi:
             raise SystemExit('Pairing with the Pi failed: ' + str(r.get('status')))
         self.h = {'Authorization': 'Bearer ' + r['token']}   # kept in memory only
 
+    def post(self, path, body):
+        req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), method='POST',
+                                     headers={**self.h, 'Content-Type': 'application/json'})
+        urllib.request.urlopen(req, timeout=1).read()
+
     def post_battery(self, body):
         req = urllib.request.Request(self.base + '/v1/real-battery', data=json.dumps(body).encode(), method='POST',
                                      headers={**self.h, 'Content-Type': 'application/json'})
@@ -145,7 +165,9 @@ def main(argv=None):
         from app_link import NtLink
         nt = NtLink(a.rio)
     bat_sub = nt.inst.getDoubleArrayTopic('/MaxDesk/battery').subscribe([]) if nt else None
-    last_bat = 0.0
+    wheel_sub = nt.inst.getDoubleArrayTopic('/MaxDesk/wheels').subscribe([]) if nt else None
+    name_sub = nt.inst.getStringArrayTopic('/MaxDesk/wheelNames').subscribe([]) if nt else None
+    last_bat = last_wheels = 0.0
     print(f'Mirroring the virtual desk to the roboRIO at {HZ} Hz. Bench program: mode "Phone app", Enable.'
           ' Ctrl+C to stop.', flush=True)
     seq, mirror, stopped, last_print = 0, Mirror(a.vmax, a.wmax), True, 0
@@ -165,6 +187,14 @@ def main(argv=None):
                     print('Pi not answering:', e, flush=True)
                     last_print = time.time()
             fresh = out is not None
+            if wheel_sub is not None and t - last_wheels >= 0.2 and nt.connected():   # real wheels, 5x a second
+                last_wheels = t
+                body = wheels_body(list(name_sub.get()), list(wheel_sub.get()))
+                if body:
+                    try:
+                        pi.post('/v1/real-wheels', body)
+                    except Exception:
+                        pass
             if bat_sub is not None and t - last_bat >= 1.0:   # real battery: roboRIO -> Pi app, once a second
                 last_bat = t
                 body = battery_body(list(bat_sub.get()))

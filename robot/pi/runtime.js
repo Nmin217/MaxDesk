@@ -189,7 +189,7 @@ function createRuntime({
   const jam = createJamDetector();
   // Each wheel's direction / speed / state for the app, and the saved list of wheel problems (wheel_watch.js).
   const wheelWatch = createWheelWatch({ file: dataDir !== null ? path.join(dataDir, 'wheel-events.json') : null });
-  let lastMods = null, lastBattery = null;   // lastBattery: io.readBattery(), for the app's volts display
+  let lastMods = null, lastBattery = null, realWheels = null;   // realWheels: { mods, at } from setRealWheels()   // lastBattery: io.readBattery(), for the app's volts display
   // Straighten on start (2026-12-10): before the first drive, and again after an e-stop is released, every wheel
   // turns to straight ahead with the drive off (pi_io straighten()), for up to STRAIGHT_MAX_S, and any that don't
   // get there are reported (app status + Wheel problems). Then driving goes on as usual.
@@ -428,7 +428,9 @@ function createRuntime({
       // doesn't report modules (no checks); a throw = it should but can't (the hardware check blocks).
       let modsErr = false;
       if (typeof io.readModules === 'function') { try { mods = io.readModules(); } catch (_) { modsErr = true; } }
-      if (Array.isArray(mods)) { wheelWatch.step(mods); lastMods = mods; }
+      const ext = realWheels && nowMs() - realWheels.at < 1000 ? realWheels.mods : null;   // real wheels (bench) win
+      if (ext) { wheelWatch.step(ext); lastMods = ext; }
+      else if (Array.isArray(mods)) { wheelWatch.step(mods); lastMods = mods; }
       // Hardware check (hardware_check.js), twice a second: a module missing, an encoder not reading, low
       // voltage or a controller fault blocks all motion; the sim ends the trip and refuses new ones.
       if (hwMode) feedSensors(dt);
@@ -587,6 +589,9 @@ function createRuntime({
     get sim() { return sim; },
     get hardware() { return { ...hwState, lidarAgeMs, hwMode }; },
     get blackBox() { return bb; },
+    // Bench setup (2026-12-10): the real modules' state from the roboRIO (mirror_link.py -> bridge -> pi_dry_run.js),
+    // in readModules() form. While fresh (< 1 s) the app's Wheels panel and Wheel problems show these, not the IO's.
+    setRealWheels(mods) { realWheels = Array.isArray(mods) && mods.length ? { mods, at: nowMs() } : null; },
     tickOnce, pollNow, pushStateNow, healthCheck
   };
 }

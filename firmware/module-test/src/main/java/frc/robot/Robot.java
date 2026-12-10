@@ -9,6 +9,7 @@ import edu.wpi.first.math.kinematics.SwerveModuleState;
 import edu.wpi.first.networktables.DoubleArrayPublisher;
 import edu.wpi.first.networktables.DoubleArraySubscriber;
 import edu.wpi.first.networktables.NetworkTableInstance;
+import edu.wpi.first.networktables.StringArrayPublisher;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.GenericHID.RumbleType;
 import edu.wpi.first.wpilibj.PowerDistribution;
@@ -66,6 +67,11 @@ public class Robot extends TimedRobot {
   private PowerDistribution pdh;   // the REV PDH (CAN ID 1); null if it can't be opened: volts only then
   private double lastBatteryPub = 0;
   private boolean pdhTried = false;
+  /** Each module's appStatus() back to back, and their names, for the phone app's Wheels panel (via the mirror). */
+  private final DoubleArrayPublisher wheelsOut = NetworkTableInstance.getDefault()
+      .getDoubleArrayTopic("/MaxDesk/wheels").publish();
+  private final StringArrayPublisher wheelNamesOut = NetworkTableInstance.getDefault()
+      .getStringArrayTopic("/MaxDesk/wheelNames").publish();
   private double appFreshSince = Double.NEGATIVE_INFINITY;
   /** Null if the module positions can't make a swerve (fewer than 2 modules): the Cart modes refuse. */
   private final SwerveDriveKinematics kinematics = makeKinematics();
@@ -160,6 +166,14 @@ public class Robot extends TimedRobot {
     double amps = Double.NaN;
     if (pdh != null) { try { amps = pdh.getTotalCurrent(); } catch (RuntimeException e) { amps = Double.NaN; } }
     batteryOut.set(new double[] {RobotController.getBatteryVoltage(), amps});
+    double[] all = new double[modules.size() * 8];
+    String[] names = new String[modules.size()];
+    for (int i = 0; i < modules.size(); i++) {
+      System.arraycopy(modules.get(i).appStatus(), 0, all, i * 8, 8);
+      names[i] = modules.get(i).name();
+    }
+    wheelsOut.set(all);
+    wheelNamesOut.set(names);
   }
 
   // Straighten on enable (owner's request 2026-12-10): in Joystick and Phone app mode, every wheel first turns to
