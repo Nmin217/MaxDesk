@@ -43,6 +43,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   jammed, steering jammed, answering) and `/MaxDesk/wheelNames`. `mirror_link.py` posts these 5×/s to
   `/v1/real-wheels`, and the dry run hands them to the runtime (`setRealWheels`). While fresh, the Wheels panel shows
   the real modules and real jams go into Wheel problems.
+- Zeroing-tool retest: FL showed **Jammed** in the Wheels panel and the history entry was recorded. The history file was
+  in the dry run's throw-away map folder; it's now in `~/.maxdesk/wheel-events.json` (runtime option `wheelEventsFile`).
+  A bench jam clears with disable → enable in the Driver Station.
 - Desk corners "inside walls" on the plan: not real. The pretend room counted 0 touches, and the closest the outline
   got to a LiDAR point was 12.5 cm. The plan draws walls as 20 cm squares (outer walls 20 cm inward).
 - The app's battery % in the dry run is **simulated** (pretend SPARKs). On the real desk, the Pi reads the SPARKs'

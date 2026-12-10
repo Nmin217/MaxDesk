@@ -172,6 +172,7 @@ function createRuntime({
   statePushMs = 100, pollMs = 100, staleBridgeMs = 2000,   // 100 ms: a Stop reaches the wheels within ~0.1 s plus Wi-Fi
   autoLoop = true,   // false: the caller runs tickOnce/pollNow itself (tests that step a fake world in lockstep)
   bay = {},   // bay watch options (bay_watch.js); null turns it off. Only used with real sensors (hardware input).
+  wheelEventsFile,   // where the Wheel problems history is saved (default <dataDir>/wheel-events.json; null = memory only)
   blackBox = true,   // record the last 60 s and save it to <dataDir>/blackbox when something goes wrong (black_box.js)
   expectedModules = (process.env.MAXDESK_MODULES || 'FL,FR,RL,RR').split(',').map(x => x.trim()).filter(Boolean)   // the hardware check expects these
 } = {}) {
@@ -188,7 +189,8 @@ function createRuntime({
   const slew = createSlewLimiter();
   const jam = createJamDetector();
   // Each wheel's direction / speed / state for the app, and the saved list of wheel problems (wheel_watch.js).
-  const wheelWatch = createWheelWatch({ file: dataDir !== null ? path.join(dataDir, 'wheel-events.json') : null });
+  const wheelFile = wheelEventsFile !== undefined ? wheelEventsFile : dataDir !== null ? path.join(dataDir, 'wheel-events.json') : null;
+  const wheelWatch = createWheelWatch({ file: wheelFile });
   let lastMods = null, lastBattery = null, realWheels = null;   // realWheels: { mods, at } from setRealWheels()   // lastBattery: io.readBattery(), for the app's volts display
   // Straighten on start (2026-12-10): before the first drive, and again after an e-stop is released, every wheel
   // turns to straight ahead with the drive off (pi_io straighten()), for up to STRAIGHT_MAX_S, and any that don't

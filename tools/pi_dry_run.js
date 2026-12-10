@@ -51,7 +51,9 @@ function waitForBridge(tries = 100) {
   let token = process.env.SUMMON_TOKEN || '';
   if (!token) try { token = fs.readFileSync(path.join(keyDir, 'bridge-token.txt'), 'utf8').trim(); } catch (_) {}
   const mapDir = fs.mkdtempSync(path.join(os.tmpdir(), 'maxdesk-dryrun-'));
-  const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + PORT, autoLoop: false, token, dataDir: mapDir });
+  // The Wheel problems history is kept in ~/.maxdesk (not the throw-away map folder), so it survives restarts.
+  const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + PORT, autoLoop: false, token, dataDir: mapDir,
+    wheelEventsFile: path.join(keyDir, 'wheel-events.json') });
   if (!(await rt.start())) { console.error('The runtime could not reach the bridge.'); bridge.kill(); process.exit(1); }
   console.log('\nDry run started: pretend motors, pretend room, the real desk software at ' + HZ + ' Hz.');
   console.log(DEMO ? 'Demo: the desk drives across the room and back by itself, so the timing covers real driving.'
