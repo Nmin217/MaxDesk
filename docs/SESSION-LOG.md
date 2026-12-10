@@ -3,6 +3,16 @@
 One entry per day worked. Every chat reads the newest entry at the start and adds to today's entry as it works
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
+## 2026-12-10
+- **Mirror test (from the evening of 12-09):** `tests/hardware/app-drive-test/mirror_link.py`. The real modules on
+  blocks (roboRIO, Phone app mode) followed the Pi's virtual desk: manual drive, Summon and Return all worked. The
+  owner saw the wheels **twitch / glitch** while driving. Cause: the mirror sent Stop on every read with no new Pi
+  state (go-stop-go), plus noisy one-step speeds. Fixed (1eb3e1f): it repeats the last command between posts,
+  measures speed over 0.2 s with hysteresis, and stops after 0.25 s with no new state. Tested offline; **retest on
+  the desk**. The Pi wasn't reachable this morning (off or off the network).
+- Jam test (12-09) passed after the steering-stall fix. Asked for next: a jammed module goes to **coast** (loose
+  like a caster) instead of brake.
+
 ## 2026-12-09
 - **Bench program: Cart modes merged into Joystick and Phone app** (owner asked why they were separate). Now 4 modes:
   Readout, Self test, Joystick (hold RB; right stick turns), Phone app (drive + turn). Turning switches itself off
