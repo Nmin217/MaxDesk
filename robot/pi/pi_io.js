@@ -32,9 +32,27 @@ const DEFAULT_MODULES = [   // CAN IDs as wired (odd = drive NEO, even = turn NE
 
 const STALE_MS = 250;   // a controller silent this long counts as missing
 
+// Battery % (2026-12-10). A 12 V sealed lead-acid (FRC) battery at rest: volts -> charge, the usual published curve.
+// Voltage sags while the motors pull, so the reading is first corrected back to its resting value:
+// rest = measured + battery current x internal resistance, with the battery current estimated from each SPARK's
+// motor current x |duty| (motor amps are not battery amps). Then smoothed (about 6 s) so it doesn't jump around.
+// Good to roughly +-10%. Only a current counter (PDH, or a shunt) would do better.
+const REST_CURVE = [[11.31, 0], [11.51, 10], [11.66, 20], [11.81, 30], [11.96, 40], [12.10, 50], [12.24, 60],
+  [12.37, 70], [12.50, 80], [12.62, 90], [12.73, 100]];
+const BATTERY_OHMS = 0.015;   // FRC battery ~11 mOhm + main breaker, wires and PDH
+function restVoltsToPercent(v, curve = REST_CURVE) {
+  if (!Number.isFinite(v)) return NaN;
+  if (v <= curve[0][0]) return 0;
+  for (let i = 1; i < curve.length; i++) {
+    const [v1, p1] = curve[i], [v0, p0] = curve[i - 1];
+    if (v <= v1) return p0 + (p1 - p0) * (v - v0) / (v1 - v0);
+  }
+  return 100;
+}
+
 function createPiIO({
   bus, modules = DEFAULT_MODULES, maxSpeed = 1.0, imu = null, lidar = null, inputs = null,
-  battery = { emptyV: 11.5, fullV: 12.7 }, driveCurrentA = 40, turnCurrentA = 20
+  battery = { ohms: BATTERY_OHMS, curve: REST_CURVE, smoothing: 0.15 }, driveCurrentA = 40, turnCurrentA = 20
 } = {}) {
   if (!bus) throw new Error('pi_io needs a SPARK bus');
   const mods = modules.map(m => ({ angleOffset: 0, ...m }));
@@ -45,7 +63,7 @@ function createPiIO({
     bus.configure(m.turnId, { kind: 'turn', currentLimitA: turnCurrentA, idleMode: 'brake', wrapping: true });
   }
   const yaw = () => { if (!imu) return null; try { const v = imu.yaw(); return Number.isFinite(v) ? v : null; } catch (_) { return null; } };
-  let odo = null;
+  let odo = null, batPct = null;
 
   function read(m, i) {   // one module's controllers, in robot units
     const d = bus.status(m.driveId), t = bus.status(m.turnId);
@@ -114,11 +132,19 @@ function createPiIO({
       return { vx: f.vx, vy: f.vy, omega: c.omega };
     },
 
+    // Called once a second by the runtime.
     readBattery() {
-      const v = mods.flatMap(m => [bus.status(m.driveId), bus.status(m.turnId)]).filter(x => x && x.ageMs < STALE_MS).map(x => x.busV).filter(Number.isFinite);
+      const live = mods.flatMap(m => [bus.status(m.driveId), bus.status(m.turnId)]).filter(x => x && x.ageMs < STALE_MS);
+      const v = live.map(x => x.busV).filter(Number.isFinite);
       if (!v.length) return { robot_pct: null, ups_pct: null, charging: null };
-      const pct = (Math.min(...v) - battery.emptyV) / (battery.fullV - battery.emptyV) * 100;
-      return { robot_pct: Math.max(0, Math.min(100, pct)), ups_pct: null, charging: null };
+      const amps = live.reduce((a, x) => a + (Number.isFinite(x.currentA) && Number.isFinite(x.duty) ? Math.abs(x.currentA * x.duty) : 0), 0);
+      // The SPARK nearest the battery in voltage (least wire drop), corrected for the sag under load.
+      const rest = Math.max(...v) + amps * (battery.ohms ?? BATTERY_OHMS);
+      const now = Math.max(0, Math.min(100, restVoltsToPercent(rest, battery.curve || REST_CURVE)));
+      const a = battery.smoothing ?? 0.15;
+      batPct = batPct === null ? now : batPct + a * (now - batPct);
+      return { robot_pct: +batPct.toFixed(1), ups_pct: null, charging: null, volts: +Math.max(...v).toFixed(2),
+        rest_volts: +rest.toFixed(2), amps: +amps.toFixed(1) };
     },
 
     // { rays: [[ox,oy,ex,ey,hit],...] desk frame m, ageMs, seq } from the LiDAR driver; throws if there is none.
@@ -138,4 +164,4 @@ function createPiIO({
   };
 }
 
-module.exports = { createPiIO, DEFAULT_MODULES, STALE_MS };
+module.exports = { createPiIO, DEFAULT_MODULES, STALE_MS, restVoltsToPercent, REST_CURVE };

@@ -68,6 +68,7 @@ node tests/pi/test_motion_guard.js > /tmp/mg.log 2>&1 && ok "motion guard: slew 
 node tests/pi/test_hardware_check.js > /tmp/hwc.log 2>&1 && ok "hardware check: missing module, encoder, low volts, faults block motion until 2 s normal" || { no "hardware check"; grep FAIL /tmp/hwc.log | head -5; }
 node tests/bridge/test_pairing.js > /tmp/pair.log 2>&1 && ok "pairing: random key, 6-digit codes, guess limits, old dev-token refused, phones pair each other" || { no "pairing"; grep FAIL /tmp/pair.log | head -5; }
 node tests/pi/test_black_box.js > /tmp/bbx.log 2>&1 && ok "black box: 60 s ring, save 5 s after a trigger, one file per incident, keep 20, safe on write errors" || { no "black box"; grep FAIL /tmp/bbx.log | head -5; }
+node tests/pi/test_wheel_watch.js > /tmp/ww.log 2>&1 && ok "wheel watch: per-wheel state, jams/stalls/faults logged once, saved history" || { no "wheel watch"; grep FAIL /tmp/ww.log | head -5; }
 node tests/pi/test_pi_io.js > /tmp/pio.log 2>&1 && ok "pi_io on a fake SPARK bus: CAN IDs, units, field-relative, 180 flip, heartbeat, odometry, faults" || { no "pi_io"; grep FAIL /tmp/pio.log | head -5; }
 node tests/pi/test_hw_loop.js > /tmp/hwl.log 2>&1 && ok "fake hardware end to end: summon arrives, no contact, LiDAR/SPARK unplugged stop it, black box files" || { no "fake hardware end to end"; grep -E "FAIL|    " /tmp/hwl.log | head -8; }
 node tests/pi/test_swerve.js > /tmp/sw.log 2>&1 && ok "swerve maths: module angles/speeds, desaturate, 90° flip, odometry" || { no "swerve maths"; grep FAIL /tmp/sw.log | head -6; }

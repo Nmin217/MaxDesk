@@ -10,6 +10,7 @@ const { createHardwareMonitor } = require('./hardware_check');
 const { createBlackBox } = require('./black_box');
 const { createSlewLimiter, createJamDetector } = require('./motion_guard');
 const { createBayWatch } = require('./bay_watch');
+const { createWheelWatch } = require('./wheel_watch');
 
 // Fake DOM so the simulator core runs headlessly. Mirrors bridge/bridge_sim.js.
 global.els = {};
@@ -185,6 +186,9 @@ function createRuntime({
   const sim = loadSim();
   const slew = createSlewLimiter();
   const jam = createJamDetector();
+  // Each wheel's direction / speed / state for the app, and the saved list of wheel problems (wheel_watch.js).
+  const wheelWatch = createWheelWatch({ file: dataDir !== null ? path.join(dataDir, 'wheel-events.json') : null });
+  let lastMods = null;
   const hw = createHardwareMonitor(expectedModules);
   let hwCheckT = 0, hwState = { blocked: false, text: '' };
   // Bumpers (crash detection): sides pressed last tick, and whether the "can't read the bumpers" alert is showing.
@@ -339,6 +343,7 @@ function createRuntime({
       // The plan's live LiDAR dots (the browser simulator sends these too): angle from the desk's heading and range from
       // its centre, so the app places each dot exactly. At most ~240 points, to keep the 10-a-second update small.
       ...(Array.isArray(s.hits) && s.hits.length ? { lidar: lidarDots(s) } : {}),
+      ...(lastMods ? { wheels: wheelWatch.wheels(lastMods) } : {}), wheel_events: wheelWatch.events(),
       safety: { ...safety,
         lidar_ms: hwMode && Number.isFinite(lidarAgeMs) ? Math.round(lidarAgeMs) : null,
         upper_lidar_ms: upAgeMs === null ? null : Number.isFinite(upAgeMs) ? Math.round(upAgeMs) : -1,   // -1 = fitted, never heard
@@ -416,6 +421,7 @@ function createRuntime({
       // doesn't report modules (no checks); a throw = it should but can't (the hardware check blocks).
       let modsErr = false;
       if (typeof io.readModules === 'function') { try { mods = io.readModules(); } catch (_) { modsErr = true; } }
+      if (Array.isArray(mods)) { wheelWatch.step(mods); lastMods = mods; }
       // Hardware check (hardware_check.js), twice a second: a module missing, an encoder not reading, low
       // voltage or a controller fault blocks all motion; the sim ends the trip and refuses new ones.
       if (hwMode) feedSensors(dt);
@@ -438,7 +444,7 @@ function createRuntime({
       }
       if (mods) {
         const j = jam.step(mods, dt);
-        if (j) { out = 'stop:' + j.kind; sim.jamStop(j.text); if (bb) bb.trigger(j.text); io.stopAll(); slew.reset(); return; }
+        if (j) { out = 'stop:' + j.kind; wheelWatch.jammed(j.name, j.kind, j.text); sim.jamStop(j.text); if (bb) bb.trigger(j.text); io.stopAll(); slew.reset(); return; }
       }
       // Bumpers (optional, io.readBumpers): a new press anywhere stops the desk at once, ends the trip and says
       // which side. While a side stays pressed the desk may only drive AWAY from it, without turning, so it can

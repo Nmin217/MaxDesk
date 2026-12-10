@@ -158,6 +158,18 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
 .turn-btn{min-height:50px;border:1px solid var(--line2);border-radius:12px;background:var(--raise);font-weight:650;cursor:pointer;touch-action:none}
 .drive-readout{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:9px 11px;border-radius:10px;background:var(--sunk);border:1px solid var(--line);font-size:12px}
 .drive-readout strong{font:600 12px/1.3 var(--mono)}
+/* Wheels: each module's direction, speed and state (Manual drive tab); wheel problems (History tab) */
+.wheel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.wheel{background:var(--sunk);border:1px solid var(--line);border-radius:12px;padding:9px 10px;display:grid;grid-template-columns:44px 1fr;gap:4px 10px;align-items:center}
+.wheel.bad{border-color:var(--stop)}.wheel.warn{border-color:var(--warn)}
+.wheel-dial{grid-row:span 2;width:44px;height:44px;border-radius:50%;border:1px solid var(--line2);display:grid;place-items:center}
+.wheel-arrow{font:700 22px/1 var(--mono);color:var(--go);transition:transform .15s linear}.wheel-arrow.idle{color:var(--faint)}
+.wheel-top{display:flex;justify-content:space-between;align-items:center;gap:6px}.wheel-top strong{font-size:14px}
+.wheel-chip{font:600 10px/1 var(--mono);padding:3px 6px;border-radius:99px;background:var(--raise);color:var(--go);text-transform:uppercase}
+.wheel-chip.bad{background:var(--stop);color:var(--stop-ink)}.wheel-chip.warn{background:var(--warn);color:#000}
+.wheel-stats{font:500 11px/1.4 var(--mono);color:var(--mute)}.wheel-stats b{color:var(--ink);font-weight:600}
+.wheel-event{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}
+.wheel-event:first-child{border-top:0}.wheel-event time{font:500 11px/1.3 var(--mono);color:var(--mute);white-space:nowrap}
 .drive-speed input{width:100%;accent-color:var(--accent)}
 .speed-warning{padding:9px 11px;border-radius:10px;border-left:3px solid var(--warn);background:var(--sunk);font-size:12px}.speed-warning.critical{border-left-color:var(--stop)}
 .drive-safety,.lidar-status{font-size:12px;color:var(--mute);padding:9px 11px;border-radius:10px;background:var(--sunk);border:1px solid var(--line);margin-top:12px}
@@ -287,6 +299,10 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
   <div class="drive-safety" id="driveSafety">Simulation only. The simulator still applies its LiDAR footprint checks; this is not a safety certification for real hardware.</div>
   <div id="driveStatus" class="lidar-status" role="status" aria-live="polite">Manual drive idle.</div>
  </section>
+ <section class="panel" id="wheelPanel" hidden>
+  <div class="panel-head"><h2 class="eyebrow">Wheels</h2><span class="small">Front at the top · arrow = way the wheel is rolling</span></div>
+  <div id="wheelGrid" class="wheel-grid"></div>
+ </section>
 </section>
 
 <section id="tab-lidar" class="tab-panel" role="tabpanel" aria-label="3D room">
@@ -304,6 +320,10 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
   <div class="panel-head"><h2 class="eyebrow">Trips</h2><span><button id="saveBlackBox" class="btn subtle small" type="button" title="Save the last minute of what the desk did (black box), to look at later">Save last minute</button> <button id="clearTrips" class="btn subtle small" type="button">Clear</button></span></div>
   <div class="trip-summary"><div><span class="eyebrow">Trips</span><b id="tripCount">0</b></div><div><span class="eyebrow">Distance</span><b><span id="tripDist">0</span><small style="font-size:11px;color:var(--mute)"> m</small></b></div><div><span class="eyebrow">Stops</span><b id="tripHolds">0</b></div></div>
   <div id="tripList" class="trip-list"><div class="trip-empty">No trips yet. Each summon, return and room-mapping run shows up here with how it ended.</div></div>
+ </section>
+ <section class="panel" id="wheelEventsPanel" hidden>
+  <div class="panel-head"><h2 class="eyebrow">Wheel problems</h2><span class="small">Saved on the desk</span></div>
+  <div id="wheelEventList"></div>
  </section>
  <section class="panel">
   <div class="panel-head"><h2 class="eyebrow">Events</h2><button id="clearEventLog" class="btn subtle small" type="button">Clear</button></div>
@@ -414,7 +434,7 @@ function lidarList(s,off){const units=off?null:lidarUnits(s.safety);if(!units)re
  return units.map(u=>{const a=lidarAge(u.ms),pts=Math.max(0,u.points|0),ign=Math.max(0,u.ignored|0);
   return {name:String(u.name),state:a==='ok'?'OK':a==='late'?'late':'off',cls:a==='ok'?'good':a==='late'?'warn':'danger',
    detail:pts+' pts'+(pts?' · '+Math.round(100*Math.min(ign,pts)/pts)+'% ignored':''),error:u.error?String(u.error):''}})}
-function render(s){observeState(s);lastState=s;if(Number.isFinite(Number(s.epoch)))currentEpoch=Number(s.epoch);const off=s.simulator_connected===false;const real=deskKind(s)==='real';applyDeskKind(real);const who=real?'Desk':'Simulator';const connected=$('connection');connected.textContent=off?(real?'Desk offline':'Sim offline'):(real?'Real desk':'Simulator');connected.title=off?'No live updates':'Live updates';if(!off&&/^Connecting/.test($('message').textContent))say('Connected to the '+(real?'desk':'simulator')+'.','good');connected.classList.toggle('online',!off);setText('status',s.status||'Unknown');$('status').className=s.severity==='bad'?'bad':s.severity==='warn'?'warn':'';setText('mode',off?(real?'The desk stopped sending updates':'Open /simulator in another tab to connect'):'mode: '+(s.mode||'—'));setText('active',off?'Unknown':s.active?'Moving':'Parked');$('active').classList.toggle('moving',!off&&!!s.active);
+function render(s){observeState(s);lastState=s;try{renderWheels(s)}catch(_){}if(Number.isFinite(Number(s.epoch)))currentEpoch=Number(s.epoch);const off=s.simulator_connected===false;const real=deskKind(s)==='real';applyDeskKind(real);const who=real?'Desk':'Simulator';const connected=$('connection');connected.textContent=off?(real?'Desk offline':'Sim offline'):(real?'Real desk':'Simulator');connected.title=off?'No live updates':'Live updates';if(!off&&/^Connecting/.test($('message').textContent))say('Connected to the '+(real?'desk':'simulator')+'.','good');connected.classList.toggle('online',!off);setText('status',s.status||'Unknown');$('status').className=s.severity==='bad'?'bad':s.severity==='warn'?'warn':'';setText('mode',off?(real?'The desk stopped sending updates':'Open /simulator in another tab to connect'):'mode: '+(s.mode||'—'));setText('active',off?'Unknown':s.active?'Moving':'Parked');$('active').classList.toggle('moving',!off&&!!s.active);
  const rb=Number(s.battery?.robot_pct),ub=Number(s.battery?.ups_pct),robotKnown=!off&&Number.isFinite(rb)&&s.battery?.robot_pct!==null&&s.battery?.robot_pct!==undefined,upsKnown=!off&&Number.isFinite(ub)&&s.battery?.ups_pct!==null&&s.battery?.ups_pct!==undefined;setText('battery',robotKnown?fmt(rb,0):'—');setText('hbatPct',robotKnown?fmt(rb,0)+'%':'—');$('hbatFill').style.width=(robotKnown?Math.max(0,Math.min(100,rb)):0)+'%';$('hbat').classList.toggle('low',robotKnown&&rb<=20);$('hbat').classList.toggle('mid',robotKnown&&rb>20&&rb<=40);segs('batterybar',rb,robotKnown);setText('ups',upsKnown?fmt(ub,0):'—');segs('upsbar',ub,upsKnown);setText('charging',typeof s.charging==='boolean'?(s.charging?'yes':'no'):'unknown');
  const warnings=[];if(off&&!real)warnings.push({kind:'warn',title:'Simulator disconnected',body:'Open /simulator and keep it running to update controls and readings.'});if(!robotKnown)warnings.push({kind:'warn',title:'Robot battery unavailable',body:'No valid robot battery reading.'});else if(rb<=20)warnings.push({kind:'danger',title:'Robot battery low',body:'At '+fmt(rb,0)+'%. Recharge before the next run.'});const upsAbsent=real&&(s.battery?.ups_pct===null||s.battery?.ups_pct===undefined);$('upsPanel').hidden=upsAbsent;   // the real desk has no UPS reading: hide it, don't nag
  if(!upsKnown&&!upsAbsent)warnings.push({kind:'warn',title:'Desk power unavailable',body:'No valid desk power reading.'});else if(ub<=20)warnings.push({kind:'danger',title:'Desk power low',body:'At '+fmt(ub,0)+'%. Check the power station.'});const bp=s.battery_plan;if(!off&&bp&&bp.can_summon===false)warnings.push({kind:'warn',title:'Not enough battery to summon',body:'A trip to you and back needs about '+Math.ceil(bp.need_trip_pct+bp.reserve_pct)+'%. Let it charge first.'});$('batteryWarnings').replaceChildren(...warnings.map(w=>{const el=document.createElement('div');el.className='battery-warning '+w.kind;const title=document.createElement('strong');title.textContent=w.title;const body=document.createElement('span');body.textContent=w.body;el.append(title,body);return el}));
@@ -460,6 +480,31 @@ function mergeTrips(list){let added=false;for(const t of list){if(t&&t.id&&!trip
 const TRIP_KIND={summon:'Summon',return:'Return to dock',tour:'Room mapping'};
 const TRIP_OUT={arrived:['Arrived','ok'],stopped:['Stopped','warn'],battery:['Turned back: battery','warn'],'e-stop':['E-stop','bad'],cord:['Cord plugged in','bad'],jam:['Wheel jammed','bad'],blocked:['Boxed in','bad'],hardware:['Hardware problem','bad'],bump:['Bumped into something','bad'],person:['Someone at the desk','warn'],chair:['Chair under the desk','warn'],ended:['Ended',''],replaced:['Replaced by new trip','']};
 function fmtDur(sec){sec=Math.round(+sec||0);return sec>=60?Math.floor(sec/60)+' min '+(sec%60)+' s':sec+' s'}
+// ============ Wheels (the desk's wheel_watch.js): live state on the Manual drive tab, problems on History ============
+const WHEEL_ORDER=['FL','FR','RL','RR'],WHEEL_NAME={FL:'Front left',FR:'Front right',RL:'Back left',RR:'Back right'};
+const WHEEL_STATE={ok:['OK',''],jammed:['Jammed','bad'],stalled:['Stalled','bad'],fault:['Fault','warn'],missing:['Missing','bad']};
+let wheelEventsKey='';
+function renderWheels(s){const list=Array.isArray(s.wheels)?s.wheels.slice().sort((a,b)=>WHEEL_ORDER.indexOf(a.name)-WHEEL_ORDER.indexOf(b.name)):[];
+ $('wheelPanel').hidden=!list.length;const grid=$('wheelGrid');
+ if(grid.dataset.names!==list.map(w=>w.name).join()){grid.replaceChildren();grid.dataset.names=list.map(w=>w.name).join();
+  for(const w of list){const c=document.createElement('div');c.className='wheel';c.dataset.name=w.name;
+   c.innerHTML='<div class="wheel-dial"><span class="wheel-arrow">↑</span></div><div class="wheel-top"><strong></strong><span class="wheel-chip"></span></div><div class="wheel-stats"></div>';
+   c.querySelector('strong').textContent=WHEEL_NAME[w.name]||w.name;grid.appendChild(c)}}
+ const n=(v,d)=>Number.isFinite(+v)&&v!==null?(+v).toFixed(d):'—';
+ for(const w of list){const c=grid.querySelector('[data-name="'+CSS.escape(w.name)+'"]');if(!c)continue;
+  const st=WHEEL_STATE[w.state]||[String(w.state||'?'),'warn'];c.className='wheel '+st[1];
+  const chip=c.querySelector('.wheel-chip');chip.className='wheel-chip '+st[1];chip.textContent=st[0];
+  const sp=+w.speed_mps||0,moving=Math.abs(sp)>0.02,deg=(+w.angle_deg||0)+(sp<-0.02?180:0);
+  const ar=c.querySelector('.wheel-arrow');ar.classList.toggle('idle',!moving);ar.style.transform='rotate('+(-deg)+'deg)';
+  const stats=c.querySelector('.wheel-stats');stats.replaceChildren();
+  for(const [k,v] of [['',n(Math.abs(sp),2)+' m/s'],[' · ',n(w.angle_deg,0)+'°'],['\ndrive ',n(w.drive_a,1)+' A'],[' · steer ',n(w.steer_a,1)+' A'],[' · ',n(w.temp_c,0)+' °C']]){
+   const parts=k.split('\n');if(parts.length>1){stats.appendChild(document.createElement('br'));}stats.appendChild(document.createTextNode(parts[parts.length-1]));const b=document.createElement('b');b.textContent=v;stats.appendChild(b)}
+  c.title=(w.faults&&w.faults.length?'Faults: '+w.faults.join(', '):'')}
+ const ev=Array.isArray(s.wheel_events)?s.wheel_events:[];$('wheelEventsPanel').hidden=!ev.length&&!list.length;
+ const key=ev.length?ev[0].at+ev.length:'none';if(key===wheelEventsKey)return;wheelEventsKey=key;const host=$('wheelEventList');host.replaceChildren();
+ if(!ev.length){const e=document.createElement('div');e.className='trip-empty';e.textContent='No wheel problems. Jams, stalls and controller faults show up here.';host.appendChild(e);return}
+ for(const e of ev){const row=document.createElement('div');row.className='wheel-event';const t=document.createElement('span');t.textContent=e.text||((WHEEL_NAME[e.wheel]||e.wheel)+': '+e.kind);
+  const when=document.createElement('time');when.textContent=e.at?new Date(e.at).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';row.append(t,when);host.appendChild(row)}}
 function renderTrips(){const host=$('tripList');host.replaceChildren();setText('tripCount',String(tripItems.length));setText('tripDist',fmt(tripItems.reduce((a,t)=>a+(+t.distance_m||0),0),1));setText('tripHolds',String(tripItems.reduce((a,t)=>a+(+t.safety_holds||0),0)));
  if(!tripItems.length){const e=document.createElement('div');e.className='trip-empty';e.textContent='No trips yet. Each summon, return and room-mapping run shows up here with how it ended.';host.appendChild(e);return}
  for(const t of tripItems){const card=document.createElement('div');card.className='trip';const top=document.createElement('div');top.className='trip-top';const name=document.createElement('strong');name.textContent=TRIP_KIND[t.kind]||t.kind;

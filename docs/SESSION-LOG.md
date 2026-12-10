@@ -18,6 +18,15 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **Jam = caster (bench program):** when a module's drive or steering jams, both its motors switch to coast, so the
   wheel rolls and swivels freely instead of braking. Brake comes back on the next enable. The dashboard shows
   `<module>/Loose`. Deployed and tested: FL tripped with the zeroing tool, then moved easily by hand.
+- **App, per-wheel panel:** a **Wheels** panel on the Manual drive tab shows, for each module, where it points
+  (arrow), speed, drive/steer amps, hottest motor and a state chip: OK / Jammed / Stalled / Fault / Missing.
+  A **Wheel problems** list on the History tab is saved on the Pi (`~/.maxdesk/wheel-events.json`, newest 30):
+  jam stops, the SPARK's own stall warning, other controller faults, and a module going missing.
+  Code: `robot/pi/wheel_watch.js`, tested by `tests/pi/test_wheel_watch.js`.
+- **Battery % made realistic (real desk):** it now uses the lead-acid resting-voltage curve
+  (12.73 V = 100, 12.50 = 80, 12.10 = 50, 11.51 = 10) instead of a straight 11.5–12.7 V line. The sag while
+  driving is corrected (+ battery amps × 0.015 Ω, battery amps = motor amps × |duty|), and the result is smoothed
+  over about 6 s. Good to about ±10%; better needs current counting (PDH or a shunt). Still simulated in the dry run.
 - The app's battery % in the dry run is **simulated** (pretend SPARKs). On the real desk, the Pi reads the SPARKs'
   bus voltage: 11.5 V counts as 0%, 12.7 V as 100%. That's rough and drops under load.
 - Jam test (12-09) passed after the steering-stall fix. Asked for next: a jammed module goes to **coast** (loose

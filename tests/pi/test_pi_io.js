@@ -149,10 +149,26 @@ test('a motor wired backwards is caught as "turning the wrong way"', () => {
 test('battery: voltage to percent, low voltage flagged by the check', () => {
   const { bus, io } = rig();
   bus.step(dt);
-  near(io.readBattery().robot_pct, (12.6 - 11.5) / 1.2 * 100, 0.01);
+  near(io.readBattery().robot_pct, 80 + 10 * (12.6 - 12.5) / 0.12, 0.1);   // resting-voltage curve
   bus.setBusVolts(10.2); bus.step(dt);
-  assert.equal(io.readBattery().robot_pct, 0);
+  let pct; for (let i = 0; i < 60; i++) pct = io.readBattery().robot_pct;    // smoothed: settles over ~6 readings
+  assert.ok(pct < 1, 'empty: ' + pct);
   assert.equal(checkModules(io.readModules())[0].kind, 'volts');
+});
+
+test('battery: resting-voltage curve, and the sag under load is corrected, not read as an empty battery', () => {
+  const { restVoltsToPercent } = require('../../robot/pi/pi_io');
+  assert.equal(restVoltsToPercent(12.8), 100); assert.equal(restVoltsToPercent(11.0), 0);
+  near(restVoltsToPercent(12.10), 50, 1e-9); near(restVoltsToPercent(12.5), 80, 1e-9);
+  // 12.5 V at rest, then 40 A of battery current at full duty sags the bus to 11.9 V: still ~80%, not ~35%.
+  const statusAt = (volts, amps, duty) => ({ ageMs: 0, velocityRpm: 0, positionRot: 0, absRot: 0, currentA: amps, tempC: 30, busV: volts, duty, faults: [] });
+  let st = statusAt(12.5, 0, 0);
+  const bus = { configure() {}, status: () => st, setVelocity() {}, setPosition() {}, heartbeat() {} };
+  const io = createPiIO({ bus });
+  near(io.readBattery().robot_pct, 80, 0.1);
+  st = statusAt(11.9, 5, 1);   // 8 controllers x 5 A x duty 1 = 40 A; 11.9 + 40 x 0.015 = 12.5 V
+  for (let i = 0; i < 20; i++) io.readBattery();
+  near(io.readBattery().robot_pct, 80, 0.5);
 });
 
 test('three-module cart: only FL, FR, RL are configured and driven', () => {
