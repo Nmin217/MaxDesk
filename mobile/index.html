@@ -496,7 +496,7 @@ const TRIP_OUT={arrived:['Arrived','ok'],stopped:['Stopped','warn'],battery:['Tu
 function fmtDur(sec){sec=Math.round(+sec||0);return sec>=60?Math.floor(sec/60)+' min '+(sec%60)+' s':sec+' s'}
 // ============ Wheels (the desk's wheel_watch.js): live state on the Manual drive tab, problems on History ============
 const WHEEL_ORDER=['FL','FR','RL','BL','RR','BR'],WHEEL_NAME={FL:'Front left',FR:'Front right',RL:'Back left',RR:'Back right',BL:'Back left',BR:'Back right'};
-const WHEEL_STATE={ok:['OK',''],jammed:['Jammed','bad'],stalled:['Stalled','bad'],fault:['Fault','warn'],missing:['Missing','bad']};
+const WHEEL_STATE={ok:['OK',''],jammed:['Jammed','bad'],stalled:['Stalled','bad'],fault:['Fault','warn'],missing:['Missing','bad'],hot:['Hot','warn']};
 let wheelEventsKey='';
 function renderWheelCheck(s){const j=s.wheel_check,box=$('wheelCheckOut'),btn=$('wheelCheckBtn');if(!box||!btn)return;
  const running=!!(j&&j.state==='running');btn.disabled=running;btn.textContent=running?'Checking…':'Check wheels';

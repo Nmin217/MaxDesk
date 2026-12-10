@@ -10,7 +10,8 @@
  *   ww.events() -> newest first, at most KEEP: [{ at, wheel, kind, text }]
  *
  * state: 'ok' | 'jammed' (our jam stop; clears once the wheel turns freely again) | 'stalled' (the SPARK's own stall
- * warning) | 'fault' (any other SPARK fault) | 'missing' (not answering on CAN).
+ * warning) | 'fault' (any other SPARK fault) | 'missing' (not answering on CAN) | 'hot' / 'very hot' /
+ * 'cooled' (motor temperature, 60 / 80 °C).
  * angle_deg: where the wheel points in the desk's frame, 0 = forward, +90 = left (counter-clockwise).
  */
 const fs = require('fs');
@@ -24,6 +25,9 @@ const IGNORE = new Set(['not configured', 'has reset']);   // start-up noise, no
 // At start-up the SPARKs take a moment to report: a module only counts as missing once it has answered before, or
 // after this long without ever answering (otherwise every boot would log all four as missing).
 const STARTUP_GRACE_MS = 3000;
+// Hot motors (2026-12-10): a warning in the panel and the history at 60 °C, a stronger one at 80 °C (NEOs are fine
+// well past that, but it means hard use: let it cool). Each level clears 5 °C below where it started.
+const HOT_C = 60, VERY_HOT_C = 80, COOL_BY_C = 5;
 
 function createWheelWatch({ file = null, wallClock = () => new Date(), nowMs = () => Date.now() } = {}) {
   let list = [];
@@ -33,6 +37,7 @@ function createWheelWatch({ file = null, wallClock = () => new Date(), nowMs = (
   const gone = new Map();      // name -> missing last tick (and logged)
   const answered = new Set();  // modules that have answered at least once
   let startMs = null;
+  const hot = new Map();       // name -> 0 ok, 1 hot, 2 very hot
 
   function add(wheel, kind, text) {
     list.unshift({ at: wallClock().toISOString(), wheel, kind, text });
@@ -64,6 +69,17 @@ function createWheelWatch({ file = null, wallClock = () => new Date(), nowMs = (
           else add(m.name, 'fault', `${m.name} controller fault: ${f}.`);
         }
         seen.set(m.name, now);
+        const temps = [m.driveTempC, m.turnTempC].map(Number).filter(Number.isFinite);
+        if (temps.length) {
+          const t = Math.max(...temps), was = hot.get(m.name) || 0;
+          let lvl = t >= VERY_HOT_C ? 2 : t >= HOT_C ? 1 : 0;
+          if (lvl < was && t > (was === 2 ? VERY_HOT_C : HOT_C) - COOL_BY_C) lvl = was;   // not cooled enough yet
+          if (lvl > was) add(m.name, lvl === 2 ? 'very hot' : 'hot', lvl === 2
+            ? `${m.name} motor very hot (${Math.round(t)} °C): stop and let it cool.`
+            : `${m.name} motor hot (${Math.round(t)} °C): go easy and let it cool.`);
+          else if (lvl === 0 && was > 0) add(m.name, 'cooled', `${m.name} motor cooled down (${Math.round(t)} °C).`);
+          hot.set(m.name, lvl);
+        }
       }
     },
     wheels(mods) {
@@ -71,7 +87,7 @@ function createWheelWatch({ file = null, wallClock = () => new Date(), nowMs = (
       return (mods || []).map(m => {
         const faults = (m.faults || []).filter(f => !IGNORE.has(f));
         const state = m.present === false ? 'missing' : jam.has(m.name) || faults.some(f => JAM_FAULTS[f]) ? 'jammed'
-          : faults.includes('stall') ? 'stalled' : faults.length ? 'fault' : 'ok';
+          : faults.includes('stall') ? 'stalled' : faults.length ? 'fault' : (hot.get(m.name) || 0) > 0 ? 'hot' : 'ok';
         const temps = [m.driveTempC, m.turnTempC].map(Number).filter(Number.isFinite);
         return { name: m.name, angle_deg: r(m.angleDeg, 1), speed_mps: r(m.driveMps, 2), cmd_mps: r(m.driveCmdMps, 2),
           drive_a: r(m.driveAmps, 1), steer_a: r(m.steerAmps, 1), temp_c: temps.length ? Math.round(Math.max(...temps)) : null,

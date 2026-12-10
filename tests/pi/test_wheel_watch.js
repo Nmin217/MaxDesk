@@ -89,5 +89,16 @@ test('start-up: no "missing" until the SPARKs have had 3 s to answer; one that a
   assert.deepEqual(ww.events().map(e => e.wheel), ['RR', 'FL']);
 });
 
+test('hot motors: warned at 60 and 80 °C once each, cooled only 5 °C below; the panel says Hot', () => {
+  const ww = createWheelWatch();
+  const at = c => four({ FL: { driveTempC: c, turnTempC: 30 } });
+  for (const c of [40, 61, 63, 58, 81, 77, 74, 56, 54]) ww.step(at(c));
+  assert.deepEqual(ww.events().map(e => e.kind).reverse(), ['hot', 'very hot', 'cooled']);
+  assert.match(ww.events()[1].text, /FL motor very hot \(81 °C\)/);
+  ww.step(at(62));
+  assert.equal(ww.wheels(at(62))[0].state, 'hot');
+  assert.equal(ww.wheels(at(62))[1].state, 'ok');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
