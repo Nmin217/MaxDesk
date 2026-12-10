@@ -49,6 +49,20 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **Why the phone drive stopped after each Pi restart:** the virtual desk's clock starts again at 0 on a restart, and the mirror only accepted states with a later time, so it sent zeros. It now starts over when the clock goes back (test added).
 - **Closest-gap readout:** shown in the room plan's header (on the Control and Drive tabs) as *"Closest 14 cm · front-left corner"*. Amber under 25 cm, red under 10 cm, and it labels a person. Computed on the Pi from every LiDAR point against the desk's 48 × 30 in outline (`robot/pi/clearance.js`, `tests/pi/test_clearance.js`). Display only.
 - **Walls drawn where they really are:** the room plan's 20 cm squares filled a whole square for a wall anywhere in it, so the room's outer walls were drawn up to 20 cm inward and the desk looked like it drove into them (the closest gap was really 7 cm). The Pi now also keeps a **5 cm map of where the LiDARs hit** (`robot/pi/surface_map.js`; people left out, at least 2 hits per cell, only where the plan still has a wall) and sends it with the room plan. The app (2D plan and 3D floor) draws it solid, with the 20 cm squares faint underneath. Display only.
+- **CAN HAT check, one command** (`tools/can/hat_check.py`, tests `tests/hardware/test_hat_check.py`):
+  - checks overlay → can0 → 1 Mbit/s classic → which SPARKs 1-8 / PDH / roboRIO answer, and bus errors;
+  - then offers the enable test;
+  - `--setup` writes the overlay and the network file with sudo;
+  - refuses an interrupt pin that is a safety switch.
+
+  Tried on the Pi (no HAT yet): it says exactly what's missing.
+- **Real-desk start-up (`robot/pi/desk.js`) checked on the Pi in pretend mode** with today's additions. It now also:
+  - keeps the wheel history in `~/.maxdesk/wheel-events.json`;
+  - takes the SPARKs' ~1 V-high battery reading down by 1 V (`"battery": {"offsetV"}` in desk.json; MEASURE against
+    a meter). Real hardware only.
+
+  The wheel history no longer logs every module as "missing" at start-up: 3 s grace, or at once if a module had
+  answered and then went.
 - Reset-from-the-app **tested on the desk 2026-12-10: worked** (FL jammed with the zeroing tool, then reset from the phone).
 - **Reset jam and Clear history from the app:**
   - A jammed wheel's card shows **"Fixed it: reset jam"**, which asks you to confirm.

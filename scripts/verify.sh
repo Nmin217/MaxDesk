@@ -92,6 +92,7 @@ else
   no "boxed in"; grep '"ok":false' /tmp/bx.log | head -6
 fi
 python3 -B -m unittest discover -s tests/pi_python > /tmp/pipy.log 2>&1 && ok "pi python: lidar safety monitor; RPLIDAR reader (scan protocol, resync, pretend port); safety-input pins; SPARK CAN helper (firmware 24 frames, firmware 25 vs the 2026-11-25 capture, heartbeat rules, roboRIO lockout, steering/drive loops, runaway guard)" || { no "pi lidar python"; tail -8 /tmp/pipy.log; }
+python3 -B tests/hardware/test_hat_check.py > /tmp/hat.log 2>&1 && ok "CAN HAT check: overlay, pin clashes, link parse, which SPARKs answer" || { no "CAN HAT check"; tail -8 /tmp/hat.log; }
 python3 -B tests/hardware/app-drive-test/test_app_link.py > /tmp/adt.log 2>&1 && ok "bench drive test link: deadman seq, stop beats late drive, key" || { no "bench drive test link"; tail -8 /tmp/adt.log; }
 if bash tests/bridge/run.sh > /tmp/br.log 2>&1; then
   ok "bridge: dup poll, restart epoch handling"

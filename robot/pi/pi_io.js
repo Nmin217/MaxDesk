@@ -152,7 +152,8 @@ function createPiIO({
     // Called once a second by the runtime.
     readBattery() {
       const live = mods.flatMap(m => [bus.status(m.driveId), bus.status(m.turnId)]).filter(x => x && x.ageMs < STALE_MS);
-      const v = live.map(x => x.busV).filter(Number.isFinite);
+      // battery.offsetV: the SPARKs read the battery ~1 V high on this desk (2026-12-09 DS log vs SPARK readings).
+      const v = live.map(x => x.busV).filter(Number.isFinite).map(x => x + (battery.offsetV || 0));
       if (!v.length) return { robot_pct: null, ups_pct: null, charging: null };
       const amps = live.reduce((a, x) => a + (Number.isFinite(x.currentA) && Number.isFinite(x.duty) ? Math.abs(x.currentA * x.duty) : 0), 0);
       // The SPARK nearest the battery in voltage (least wire drop), corrected for the sag under load.

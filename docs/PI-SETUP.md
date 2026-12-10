@@ -89,3 +89,14 @@ Now plain `git push` works. (A fine-grained token answered 403 twice; not worth 
 Enable the HAT's overlay in `/boot/firmware/config.txt` per its maker's instructions (MCP2518FD = `mcp251xfd`
 driver, check the oscillator frequency and interrupt pin), reboot, then the same `80-can0.network` file. It
 speaks classic CAN properly, so the Pi-driving tests can run without the CANivore's caveats.
+
+**One command does all of this (2026-12-10):** `python3 tools/can/hat_check.py` checks, in order:
+1. the overlay is in `config.txt`;
+2. `can0` exists;
+3. `can0` is up at 1 Mbit/s classic;
+4. listening 3 s: which SPARKs (1-8) answer, the PDH, whether a roboRIO is still on the bus, and any bus errors.
+
+Then it offers to run the enable test.
+- `--setup` also writes the overlay line and the `80-can0.network` file (sudo: type the password in the terminal).
+- `--int` / `--osc` set the HAT's interrupt pin and crystal. Check its sheet; the defaults are GPIO 25 and 40 MHz.
+- It refuses an interrupt pin that is one of the desk's safety switches.

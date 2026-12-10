@@ -39,6 +39,7 @@ test('the SPARK stall warning shows as stalled and is logged once, not every tic
 
 test('a missing module and other faults are logged; start-up noise is not', () => {
   const ww = createWheelWatch();
+  ww.step(four());   // all answer first
   ww.step(four({ FR: { present: false }, RL: { faults: ['overcurrent', 'has reset', 'not configured'] } }));
   const w = ww.wheels(four({ FR: { present: false }, RL: { faults: ['overcurrent'] } }));
   assert.equal(w[1].state, 'missing'); assert.equal(w[2].state, 'fault');
@@ -72,6 +73,20 @@ test('Reset from the app clears our jam mark and is noted in the history', () =>
   ww.reset('FL');
   assert.equal(ww.wheels(four())[0].state, 'ok');
   assert.deepEqual(ww.events().map(e => e.kind), ['reset', 'jammed']);
+});
+
+test('start-up: no "missing" until the SPARKs have had 3 s to answer; one that answered and then went is logged at once', () => {
+  let t = 0;
+  const ww = createWheelWatch({ nowMs: () => t });
+  const mods = present => four().map(m => ({ ...m, present: present.includes(m.name) }));
+  ww.step(mods([]));                    // boot: nobody has answered yet
+  t = 1000; ww.step(mods(['FL', 'FR', 'RL']));
+  assert.equal(ww.events().length, 0);
+  t = 1500; ww.step(mods(['FR', 'RL']));   // FL answered, then went: logged straight away
+  assert.deepEqual(ww.events().map(e => e.wheel), ['FL']);
+  t = 3200; ww.step(mods(['FR', 'RL']));   // RR never answered: logged once the 3 s are up
+  t = 3400; ww.step(mods(['FR', 'RL']));
+  assert.deepEqual(ww.events().map(e => e.wheel), ['RR', 'FL']);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
