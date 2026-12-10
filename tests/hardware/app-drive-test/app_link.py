@@ -189,12 +189,28 @@ def lan_ip():
         s.close()
 
 
+def only_one_sender():
+    """Exit if another app_link.py / mirror_link.py is already sending /AppDrive/cmd from this laptop.
+    2026-12-10: a leftover mirror from the night before kept running next to the new one; the roboRIO got two
+    command streams, the wheels twitched and flipped direction, and the SPARK lights flashed every colour."""
+    import socket as _s
+    lock = _s.socket(_s.AF_INET, _s.SOCK_STREAM)
+    try:
+        lock.bind(('127.0.0.1', 48091))
+        lock.listen(1)
+    except OSError:
+        raise SystemExit('Another app_link.py or mirror_link.py is already sending drive commands on this laptop. '
+                         'Stop it first (close its window, or end the python process).')
+    return lock   # keep a reference: the port is held while this program runs
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--rio", default="172.22.11.2", help="roboRIO address (default: USB, 172.22.11.2)")
     ap.add_argument("--team", type=int, help="find the roboRIO by team number instead of --rio")
     ap.add_argument("--port", type=int, default=8090)
     args = ap.parse_args()
+    _lock = only_one_sender()
     try:
         nt = NtLink(args.rio, args.team)
     except ImportError:

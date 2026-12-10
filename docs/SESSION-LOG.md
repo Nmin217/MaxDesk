@@ -10,6 +10,13 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   state (go-stop-go), plus noisy one-step speeds. Fixed (1eb3e1f): it repeats the last command between posts,
   measures speed over 0.2 s with hysteresis, and stops after 0.25 s with no new state. Tested offline; **retest on
   the desk**. The Pi wasn't reachable this morning (off or off the network).
+- **Real cause of the twitch (found on the retest):** last night's mirror was still running next to the new one. Its
+  launcher had been stopped, but the Python process under it had not. So the roboRIO got two command streams, the
+  wheels twitched and flipped direction, and the SPARK LEDs flashed red/green/orange/blue. Once the leftover was
+  killed, manual drive and Summon were smooth. `app_link.py` and `mirror_link.py` now refuse to start while
+  another copy is running (they hold a local port, 48091). `mirror_link.py --log file.csv` records every command.
+- The app's battery % in the dry run is **simulated** (pretend SPARKs). On the real desk, the Pi reads the SPARKs'
+  bus voltage: 11.5 V counts as 0%, 12.7 V as 100%. That's rough and drops under load.
 - Jam test (12-09) passed after the steering-stall fix. Asked for next: a jammed module goes to **coast** (loose
   like a caster) instead of brake.
 

@@ -122,7 +122,10 @@ def main(argv=None):
     ap.add_argument('--vmax', type=float, default=VMAX)
     ap.add_argument('--wmax', type=float, default=WMAX)
     ap.add_argument('--print', action='store_true', help="print the commands; don't connect to the roboRIO")
+    ap.add_argument('--log', help='CSV of every read: wall time, virtual time, pose, command sent (for diagnosis)')
     a = ap.parse_args(argv)
+    from app_link import only_one_sender
+    _lock = only_one_sender()
     pi = Pi(a.pi, a.code)
     nt = None
     if not a.print:
@@ -131,6 +134,9 @@ def main(argv=None):
     print(f'Mirroring the virtual desk to the roboRIO at {HZ} Hz. Bench program: mode "Phone app", Enable.'
           ' Ctrl+C to stop.', flush=True)
     seq, mirror, stopped, last_print = 0, Mirror(a.vmax, a.wmax), True, 0
+    log = open(a.log, 'w') if a.log else None
+    if log:
+        log.write('wall,vt,x,y,theta,sent,fwd,left,turn,status\n')
     try:
         while True:
             t = time.time()
@@ -145,6 +151,13 @@ def main(argv=None):
                     last_print = time.time()
             fresh = out is not None
             x, y, turn = out if fresh else (0.0, 0.0, 0.0)
+            if log:
+                try:
+                    p = s['pose']
+                    log.write(f"{t:.3f},{s['time']},{p['x']},{p['y']},{p['theta']},{int(fresh or not stopped)},"
+                              f"{x:.3f},{y:.3f},{turn:.3f},{str(s.get('status',''))[:40].replace(',', ';')}\n")
+                except Exception:
+                    log.write(f'{t:.3f},,,,,0,0,0,0,no state\n')
             if fresh or not stopped:
                 seq += 1
                 cmd = [float(seq), x, y, -1.0, turn] if fresh else [float(seq), 0.0, 0.0, -1.0, 0.0]
