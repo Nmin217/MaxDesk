@@ -4,6 +4,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-11
+- **Parts arrived (owner):** 1 RPLIDAR C1, the Pi power module (9-24 V in on a 3.81 mm 2-pin screw plug, so the
+  DC barrel plugs aren't needed for it), tall stacking headers (Frienda, 8), DC plugs (5), the GPIO screw-terminal
+  HAT, 64 GB microSD. Still to come: the other 3 C1s, the CAN HAT, the rest.
+- `tools/lidar_one.py` (+ `tests/pi_python/test_lidar_one.py`): bench test for ONE LiDAR before mounting: turns/s,
+  points/turn, nearest thing ahead/right/behind/left of its 0 mark. Step 0 of the README's LiDAR checklist.
 - **3D print: MAXSwerve corner caps** (`hardware/cad/corner_cap/`: script, STEP/STL, picture, FIT.md), from REV's
   own model + drawing of the module (owner sent them; the model isn't stored in the repo). Held by the module's corner
   screw (3/8 in longer screw), boss into its recess, skirt 0.5 mm off both outer faces down past the bottom plate,

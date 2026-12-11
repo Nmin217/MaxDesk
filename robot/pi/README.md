@@ -260,6 +260,9 @@ test on it may misbehave for that reason alone; the MCP2518FD HAT or a CANable i
   Tested: a legless tabletop 60-78 cm up across the summon route; with the upper pair the desk gets round with no
   contact, with only the floor-level pair it hits it.
 - **When the LiDARs arrive, in this order** (each step is one command on the Pi, in the MaxDesk folder):
+  0. **On the bench, one at a time (before mounting):** plug the unit into the Pi through its little USB adapter
+     board, then `python3 tools/lidar_one.py`. About 10 turns/s and several hundred points/turn = working. Hold a
+     book ~30 cm away ahead / right / behind / left of its 0-degree mark: that direction's number should drop.
   1. **Port names:** `python3 tools/lidar_ports.py --write`. It asks you to unplug them all, then plug in each
      unit in turn (low_fl, low_br, high_fr, high_bl), and installs a fixed name per USB port (`/dev/lidar_low_fl`,
      ...). All four use the same USB chip, so they are told apart by the PORT: always plug each into the same one.
