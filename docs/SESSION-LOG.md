@@ -142,6 +142,13 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   **Bench result:** stopped every time a hand came within ~30 cm of the LiDAR's centre (owner saw 8-9 in from it,
   hand moving in fast) and drove on after the hand left. Owner then hit the Driver Station e-stop: the roboRIO
   needs a reboot before the next run (e-stop latches until reboot).
+- **Real LiDAR in the dry run** (`tools/pi_dry_run.js --real-lidar /dev/ttyUSB0`, `tools/bench_lidar.js`): one real
+  LiDAR as a model of the whole desk: what it sees within 1.2 m in a direction (0-degree mark = front) is placed that far
+  beyond the desk's edge that way, as the "upper" (obstacle-only) layer: planned around and swept-path checked, never
+  mapped or used for position, so the real room doesn't fight the pretend one. Front-edge mounting was tried first:
+  the pretend desk drove backwards to its summon, so the hand was on the wrong side. Found: the brain's safety lets it
+  drive while it can still stop 10 cm short (STOP_GAP), so on blocks (gap never closes) a hand 25 cm out does not stop
+  it; move the hand in (stops under ~10 cm). New test `tests/pi/test_real_lidar_bench.js` (in verify.sh: 42 pass).
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
   vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.

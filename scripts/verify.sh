@@ -78,6 +78,7 @@ node tests/pi/test_battery_log.js > /tmp/bat.log 2>&1 && ok "battery log: a poin
 node tests/pi/test_planner_grids.js > /tmp/pgr.log 2>&1 && ok "planner grids: incremental footprint growing = from scratch, 60 changing maps" || { no "planner grids"; grep FAIL /tmp/pgr.log | head -5; }
 node tests/pi/test_person_tracker.js > /tmp/ptr.log 2>&1 && ok "person tracker: walking IDs, crossings, furniture fades, dropped when gone" || { no "person tracker"; grep FAIL /tmp/ptr.log | head -5; }
 node tests/pi/test_follow.js > /tmp/fol.log 2>&1 && ok "follow mode: lock on, phone picks you in a group, ID swap caught, lost and found" || { no "follow mode"; grep FAIL /tmp/fol.log | head -5; }
+node tests/pi/test_real_lidar_bench.js > /tmp/rlb.log 2>&1 && ok "bench real LiDAR: a hand on the side the desk drives toward stops it" || { no "bench real LiDAR"; grep FAIL /tmp/rlb.log | head -5; }
 node tests/pi/test_pi_io.js > /tmp/pio.log 2>&1 && ok "pi_io on a fake SPARK bus: CAN IDs, units, field-relative, 180 flip, heartbeat, odometry, faults" || { no "pi_io"; grep FAIL /tmp/pio.log | head -5; }
 node tests/pi/test_hw_loop.js > /tmp/hwl.log 2>&1 && ok "fake hardware end to end: summon arrives, no contact, LiDAR/SPARK unplugged stop it, black box files" || { no "fake hardware end to end"; grep -E "FAIL|    " /tmp/hwl.log | head -8; }
 node tests/pi/test_swerve.js > /tmp/sw.log 2>&1 && ok "swerve maths: module angles/speeds, desaturate, 90° flip, odometry" || { no "swerve maths"; grep FAIL /tmp/sw.log | head -6; }

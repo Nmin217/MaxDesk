@@ -8,10 +8,11 @@
  *   node tools/pi_dry_run.js --seconds 60
  *   node tools/pi_dry_run.js --no-demo      don't drive by itself (use the phone)
  *   node tools/pi_dry_run.js --no-demo --real-lidar /dev/ttyUSB0
- *        + ONE REAL LiDAR (bench, 2026-12-11): it rides on the pretend desk's front edge, its 0-degree mark facing
- *        forward, and what it sees within --real-lidar-range m (default 1.2) is a live obstacle for the pretend desk
- *        (the "upper" layer: planned around and checked against the path, never stored on the map or used to find
- *        the desk's position, so the real room doesn't fight the pretend one). Hold a hand in front: the desk stops.
+ *        + ONE REAL LiDAR (bench, 2026-12-11) as a model of the whole desk (tools/bench_lidar.js): what it sees
+ *        within --real-lidar-range m (default 1.2) in a direction (its 0-degree mark = the desk's front) is placed that
+ *        far beyond the desk's edge in that direction, as a live obstacle (the "upper" layer: planned around and
+ *        checked against the path, never stored on the map or used to find the desk's position, so the real room
+ *        doesn't fight the pretend one). Hold a hand on the side of the LiDAR the wheels are rolling toward: it stops.
  *        If the real LiDAR goes quiet the desk stops (as for a dead upper LiDAR). --real-lidar sim = a pretend one.
  *
  * It starts the bridge (the phone app's server, port 8787), then the Pi runtime with pi_io.js on the fake SPARK bus
@@ -30,6 +31,7 @@ const { createPiIO, DEFAULT_MODULES } = require(path.join(root, 'robot/pi/pi_io'
 const { createFakeSparkBus } = require(path.join(root, 'robot/pi/fake_spark_bus'));
 const { createFakeWorld } = require(path.join(root, 'tests/pi/fake_world'));
 const { createLidarBus } = require(path.join(root, 'robot/pi/lidar_bus'));
+const { skinRays } = require(path.join(root, 'tools/bench_lidar'));
 
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
 const REAL_LIDAR = arg('--real-lidar', ''), REAL_RANGE = +arg('--real-lidar-range', 1.2);
@@ -53,18 +55,17 @@ function waitForBridge(tries = 100) {
   const world = createFakeWorld({ bus, modules: DEFAULT_MODULES });
   let lidar = world.lidar, real = null;
   if (REAL_LIDAR) {
-    // x 0.40: just past the desk top's front edge (0.381), so its points aren't dropped as "the desk itself".
-    real = createLidarBus({ units: [{ name: 'real', port: REAL_LIDAR, layer: 'high', x: 0.40, y: 0, yaw: 0, upsideDown: false }],
+    real = createLidarBus({ units: [{ name: 'real', port: REAL_LIDAR, layer: 'high', x: 0, y: 0, yaw: 0, upsideDown: false }],
       sim: REAL_LIDAR === 'sim', log: m => console.log(m) });
     lidar = {
       read: () => world.lidar.read(),
       readUpper: () => {
         const u = real.readUpper();
-        return u && { ...u, rays: u.rays.filter(r => Math.hypot(r[2] - r[0], r[3] - r[1]) <= REAL_RANGE) };
+        return u && { ...u, rays: skinRays(u.rays, REAL_RANGE) };
       },
       units: () => real.units()
     };
-    console.log(`Real LiDAR on ${REAL_LIDAR}: on the pretend desk's front edge, facing forward; obstacles within ${REAL_RANGE} m.`);
+    console.log(`Real LiDAR on ${REAL_LIDAR}: a model of the desk (0-degree mark = its front); what it sees within ${REAL_RANGE} m is that far from the desk's edge.`);
   }
   const io = createPiIO({ bus, lidar, inputs: { estopEngaged: () => false, readCord: () => ({ plugged: false, interlock_on: true }) } });
   // The runtime reads the bridge's pairing key from the same folder; we drive its loop ourselves to time each step.
