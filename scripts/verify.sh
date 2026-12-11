@@ -75,6 +75,7 @@ node tests/pi/test_surface_map.js > /tmp/sfm.log 2>&1 && ok "surface map: walls 
 node tests/pi/test_wheel_check.js > /tmp/wck.log 2>&1 && ok "wheel check: steer 90/180/270/0, drive forward/back, plain-word faults, stop ends it" || { no "wheel check"; grep FAIL /tmp/wck.log | head -5; }
 node tests/pi/test_stop_reason.js > /tmp/swy.log 2>&1 && ok "why did it stop: plain sentence for every stop the control loop makes" || { no "stop reason"; grep FAIL /tmp/swy.log | head -5; }
 node tests/pi/test_battery_log.js > /tmp/bat.log 2>&1 && ok "battery log: a point a minute for 3 h, time left from the last 30 min, saved" || { no "battery log"; grep FAIL /tmp/bat.log | head -5; }
+node tests/pi/test_planner_grids.js > /tmp/pgr.log 2>&1 && ok "planner grids: incremental footprint growing = from scratch, 60 changing maps" || { no "planner grids"; grep FAIL /tmp/pgr.log | head -5; }
 node tests/pi/test_pi_io.js > /tmp/pio.log 2>&1 && ok "pi_io on a fake SPARK bus: CAN IDs, units, field-relative, 180 flip, heartbeat, odometry, faults" || { no "pi_io"; grep FAIL /tmp/pio.log | head -5; }
 node tests/pi/test_hw_loop.js > /tmp/hwl.log 2>&1 && ok "fake hardware end to end: summon arrives, no contact, LiDAR/SPARK unplugged stop it, black box files" || { no "fake hardware end to end"; grep -E "FAIL|    " /tmp/hwl.log | head -8; }
 node tests/pi/test_swerve.js > /tmp/sw.log 2>&1 && ok "swerve maths: module angles/speeds, desaturate, 90° flip, odometry" || { no "swerve maths"; grep FAIL /tmp/sw.log | head -6; }

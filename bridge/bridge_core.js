@@ -16,7 +16,10 @@ const driveSeqs=new Map();
 // Command epoch: bumped when the simulator was stale and has just come back.
 // Commands may carry the client's last-seen epoch; a mismatch is rejected.
 let epoch=1,lastBrowserStateAt=0,realBattery=null,realWheels=null,jamReset=null;
-setInterval(()=>{const n=Date.now();const dt=Math.min(.05,(n-lastT)/1000);lastT=n;drainHeadless();update(dt)},16);
+// The bridge's own simulation is the stand-in desk until a real simulator / desk program connects. After that its
+// output is never used (see drainHeadless), so it stops running (2026-12-11: it took ~85 % of a Pi core, more than the
+// desk software itself). If the desk program goes quiet, the app is told it isn't responding, as before.
+setInterval(()=>{const n=Date.now();const dt=Math.min(.05,(n-lastT)/1000);lastT=n;if(browserState)return;drainHeadless();update(dt)},16);
 function drainHeadless(){
   // Headless mode is allowed only before a browser simulator has connected.
   // Once a browser has connected, never replay its queued commands into the
