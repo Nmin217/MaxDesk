@@ -136,6 +136,7 @@ function loadSim() {
       setStatusText: function (s) { els['st'].textContent = s; },
       getStatusText: function () { return els['st'].textContent; },
       clickGo: function () { els['go'].onclick(); },
+      setFollowing: function (on) { following = !!on; },
       clickBack: function () { els['back'].onclick(); },
       clickStop: function () { els['stop'].onclick(); },
       clickLearn: function () { els['learn'].onclick(); }
@@ -242,6 +243,7 @@ function createRuntime({
   }
   const lowPoints = hits => (hits || []).filter(h => h && h.hit && h.type === 'obstacle').map(h => ({ x: h.x * PX, y: h.y * PX }));
   function followStep(s) {
+    if (sim.setFollowing) sim.setFollowing(follow.on);
     if (!follow.on || ++followTick % 6) return;
     const t = nowMs() / 1000, desk = { x: s.T.x * PX, y: s.T.y * PX };
     if (t - wallMapAt > 1) { wallMapAt = t; try { const m = sim.getMap(); wallMap = m && m.width_m > 0 && m.height_m > 0 ? { width_m: m.width_m, height_m: m.height_m } : null; } catch (_) { wallMap = null; } }

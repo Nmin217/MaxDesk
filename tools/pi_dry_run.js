@@ -68,7 +68,22 @@ function waitForBridge(tries = 100) {
     }
   }
   function walkPeople(dt) {
-    const toward = (p, to, v) => { const d = Math.hypot(to.x - p.x, to.y - p.y); if (d <= v * dt) { p.x = to.x; p.y = to.y; return true; } p.x += (to.x - p.x) / d * v * dt; p.y += (to.y - p.y) / d * v * dt; return false; };
+    // People walk round the desk (keep 1.1 m from its centre), as real people do: a step that would go closer
+    // slides along the circle instead.
+    const T = rt.sim.getState().T, desk = { x: T.x * 0.02, y: T.y * 0.02 }, KEEP = 1.1;
+    const toward = (p, to, v) => {
+      const d = Math.hypot(to.x - p.x, to.y - p.y); if (d <= v * dt) { p.x = to.x; p.y = to.y; return true; }
+      let ux = (to.x - p.x) / d, uy = (to.y - p.y) / d;
+      const rx = p.x - desk.x, ry = p.y - desk.y, r = Math.hypot(rx, ry);
+      if (r < KEEP + 0.15 && r > 1e-6) {
+        const nx = rx / r, ny = ry / r, inward = ux * nx + uy * ny;
+        if (inward < 0) { ux -= inward * nx; uy -= inward * ny; const m = Math.hypot(ux, uy); if (m < 0.2) { ux = -ny; uy = nx; } else { ux /= m; uy /= m; } }
+      }
+      p.x += ux * v * dt; p.y += uy * v * dt;
+      const r2 = Math.hypot(p.x - desk.x, p.y - desk.y);
+      if (r2 < KEEP && r2 > 1e-6) { p.x = desk.x + (p.x - desk.x) / r2 * KEEP; p.y = desk.y + (p.y - desk.y) / r2 * KEEP; }   // the desk moved into them: step back
+      return false;
+    };
     if (me && meTo && toward(me, meTo, 1.0)) meTo = null;
     for (const s of strangers) {
       if (s.waitS > 0) { s.waitS -= dt; continue; }
