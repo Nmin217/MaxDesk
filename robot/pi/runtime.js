@@ -16,6 +16,8 @@ const { createSurfaceMap } = require('./surface_map');
 const { createWheelCheck } = require('./wheel_check');
 const { stopReason } = require('./stop_reason');
 const { createBatteryLog } = require('./battery_log');
+const { createPersonTracker } = require('./person_tracker');
+const { createFollow } = require('./follow');
 
 // Fake DOM so the simulator core runs headlessly. Mirrors bridge/bridge_sim.js.
 global.els = {};
@@ -180,6 +182,7 @@ function createRuntime({
   bay = {},   // bay watch options (bay_watch.js); null turns it off. Only used with real sensors (hardware input).
   batteryLogFile,    // where the battery graph is saved (default <dataDir>/battery-log.json; null = memory only)
   wheelEventsFile,   // where the Wheel problems history is saved (default <dataDir>/wheel-events.json; null = memory only)
+  onSimCommand = null,   // the dry run: app commands for its pretend room (sim_me, sim_strangers)
   blackBox = true,   // record the last 60 s and save it to <dataDir>/blackbox when something goes wrong (black_box.js)
   expectedModules = (process.env.MAXDESK_MODULES || 'FL,FR,RL,RR').split(',').map(x => x.trim()).filter(Boolean)   // the hardware check expects these
 } = {}) {
@@ -227,6 +230,26 @@ function createRuntime({
   const surfaceMap = createSurfaceMap();
   // Wheel check from the app (wheel_check.js): steer each wheel round, drive slowly forward and back, report per wheel.
   const wheelCheck = createWheelCheck();
+  // Follow mode (follow.js): the LiDARs track people (person_tracker.js, only while it's on, 10 times a second), the
+  // phone's own motion says which one is you, and the desk is summoned after you as you walk.
+  const tracker = createPersonTracker(), follow = createFollow();
+  let followTick = 0, wallMap = null, wallMapAt = -1e9;
+  // Points on the room's own outer walls aren't people. (Not the map's furniture cells: the map soon stores someone
+  // standing still as furniture, and they'd vanish. Chairs fade out in the tracker instead.)
+  function isWall(x, y) {
+    if (!wallMap) return false;
+    return x < 0.15 || y < 0.15 || x > wallMap.width_m - 0.15 || y > wallMap.height_m - 0.15;
+  }
+  const lowPoints = hits => (hits || []).filter(h => h && h.hit && h.type === 'obstacle').map(h => ({ x: h.x * PX, y: h.y * PX }));
+  function followStep(s) {
+    if (!follow.on || ++followTick % 6) return;
+    const t = nowMs() / 1000, desk = { x: s.T.x * PX, y: s.T.y * PX };
+    if (t - wallMapAt > 1) { wallMapAt = t; try { const m = sim.getMap(); wallMap = m && m.width_m > 0 && m.height_m > 0 ? { width_m: m.width_m, height_m: m.height_m } : null; } catch (_) { wallMap = null; } }
+    tracker.update(lowPoints(s.hits), t, desk, follow.targetId !== null ? new Set([follow.targetId]) : null, isWall);
+    const r = follow.step(tracker.tracks(), desk, t);
+    if (r.stopDesk) sim.clickStop();
+    else if (r.summon) { sim.setUser({ x: r.summon.x / PX, y: r.summon.y / PX, r: 13 }); sim.clickGo(); }
+  }
   const WHEEL_CHECK_ROOM_M = 0.6;
   let estopNow = false;   // the latest e-stop reading, for commands
   // "Why did it stop?" for the app (stop_reason.js): a stop stays shown until the desk drives again (or 30 s), a
@@ -370,7 +393,7 @@ function createRuntime({
       // The plan's live LiDAR dots (the browser simulator sends these too): angle from the desk's heading and range from
       // its centre, so the app places each dot exactly. At most ~240 points, to keep the 10-a-second update small.
       ...(Array.isArray(s.hits) && s.hits.length ? { lidar: lidarDots(s) } : {}),
-      ...(lastMods ? { wheels: wheelWatch.wheels(lastMods) } : {}), wheel_events: wheelWatch.events(), wheel_check: wheelCheck.json(), stop_reason: why,
+      ...(lastMods ? { wheels: wheelWatch.wheels(lastMods) } : {}), wheel_events: wheelWatch.events(), wheel_check: wheelCheck.json(), stop_reason: why, follow: follow.json(),
       // Battery graph and time left (battery_log.js): one point a minute, 3 hours.
       battery_log: (batteryLog.add(+s.bat.r, lastBattery && lastBattery.volts), batteryLog.json()),
       // Closest gap between the desk's outline and anything the LiDARs see, for the app (clearance.js). Display only.
@@ -398,7 +421,15 @@ function createRuntime({
 
   function applyCommand(c) {
     if (!c || typeof c.type !== 'string') return;
-    if (c.type === 'summon') {
+    // Anything else that moves (or stops) the desk ends follow mode.
+    if (follow.on && ['summon', 'return', 'stop', 'drive', 'learn'].includes(c.type)) follow.stop(c.type === 'stop' ? 'Follow stopped (Stop pressed).' : 'Follow stopped: you gave the desk another job.');
+    if (c.type === 'follow') {
+      if (c.on) { tracker.reset(); follow.start(nowMs() / 1000); }
+      else if (follow.on) { follow.stop('Follow stopped.'); sim.clickStop(); }
+    } else if (c.type === 'follow_pick') follow.pick(Number(c.id), nowMs() / 1000);
+    else if (c.type === 'phone_motion') follow.phone(c.walking === null ? null : !!c.walking, nowMs() / 1000);
+    else if (c.type.startsWith('sim_')) { if (onSimCommand) onSimCommand(c); }   // the dry run's pretend people
+    else if (c.type === 'summon') {
       sim.setUser({ x: c.x / PX, y: c.y / PX, r: 13 });
       sim.clickGo();
     } else if (c.type === 'return') sim.clickBack();
@@ -484,6 +515,7 @@ function createRuntime({
       }
       const tu = performance.now(); sim.update(dt); lastBrainMs = performance.now() - tu;
       const s = sim.getState();
+      followStep(s);
       const lidarStale = hwMode && (lidarAgeMs > LIDAR_HOLD_MS || (upAgeMs !== null && upAgeMs > LIDAR_HOLD_MS));   // never drive on an old picture of the room
       flags.stale = lidarStale;
       if (estop || !fresh || cordLocked || hwState.blocked || lidarStale) {
@@ -639,6 +671,7 @@ function createRuntime({
       try { if (bb && bb.pending) bb.flush(); } catch (_) {}   // an incident still recording its last seconds: save it now
     },
     get connected() { return connected; },
+    get followOn() { return follow.on; },
     get sim() { return sim; },
     get hardware() { return { ...hwState, lidarAgeMs, hwMode }; },
     get blackBox() { return bb; },

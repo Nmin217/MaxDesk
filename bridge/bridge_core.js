@@ -134,6 +134,14 @@ const server=require('http').createServer((req,res)=>{
     else if(url==='/v1/wheels/reset'){const name=String(body.name||'').slice(0,8);if(!/^[A-Za-z]{1,8}$/.test(name))return send(res,422,{accepted:false,status:'Which wheel?'});
       command={type:'wheel_reset',name};jamReset={id:(jamReset?jamReset.id:0)+1,name,at:Date.now()}}   // save the last minute of what the desk did (robot/pi/black_box.js)
     else if(url==='/v1/sim/cord')command={type:'cord',plugged:!!body.plugged};
+    // Follow mode (2026-12-11, robot/pi/follow.js): on/off; "that's me" (a person ID from the app's map); the phone's own
+    // motion (walking or standing, from its motion sensor) so the desk can tell you from others in a group.
+    else if(url==='/v1/follow')command={type:'follow',on:!!body.on};
+    else if(url==='/v1/follow/pick'){const id=Number(body.id);if(!Number.isInteger(id)||id<1)return send(res,422,{accepted:false,status:'Which person?'});command={type:'follow_pick',id}}
+    else if(url==='/v1/phone/motion')command={type:'phone_motion',walking:body.walking===null?null:!!body.walking};
+    // The dry run's pretend people: walk "you" somewhere, add strangers around you (tools/pi_dry_run.js).
+    else if(url==='/v1/sim/me'){const x=+body.x,y=+body.y;if(!Number.isFinite(x)||!Number.isFinite(y))return send(res,422,{accepted:false,status:'Where?'});command={type:'sim_me',x,y}}
+    else if(url==='/v1/sim/strangers')command={type:'sim_strangers',n:Math.max(0,Math.min(4,body.n|0))};
     else if(url==='/v1/zones'){
       // Keep-out zones in metres: [{name,x,y,w,h}], replaces the whole list (empty list clears them).
       const zs=body.zones,roomW=W*PX,roomH=H*PX;
@@ -153,7 +161,7 @@ const server=require('http').createServer((req,res)=>{
     const movementTypes=new Set(['summon','drive','return','learn']);
     const cordPlugged=browserState?!!browserState.cord?.plugged:!!cordIn;
     const cordInterlock=browserState?!!browserState.cord?.interlock_on:!!$('il').checked;
-    if(movementTypes.has(command.type)&&cordPlugged&&cordInterlock){
+    if((movementTypes.has(command.type)||(command.type==='follow'&&command.on))&&cordPlugged&&cordInterlock){
       return send(res,409,{accepted:false,status:'Movement refused: desk cord is plugged in. Unplug the cord before moving.',severity:'bad'});
     }
     const now=Date.now();
@@ -167,7 +175,7 @@ const server=require('http').createServer((req,res)=>{
     }
     if(command.type==='stop'){
       // Stop ALWAYS supersedes queued motion commands (even a coalesced repeat); do not let an old joystick packet run after it.
-      pendingCommands=pendingCommands.filter(c=>!['drive','summon','return','learn'].includes(c.type));
+      pendingCommands=pendingCommands.filter(c=>!['drive','summon','return','learn','follow'].includes(c.type));
       lastNavSignature='';lastNavAt=0;
       // Coalesce repeated Stop clicks for 250 ms, but only while the earlier Stop is still queued.
       if(now-lastStopAt<250&&pendingCommands.some(c=>c.type==='stop'))return send(res,200,{accepted:true,status:'Stop already queued',severity:'info'});
@@ -175,6 +183,8 @@ const server=require('http').createServer((req,res)=>{
     }else if(['summon','return'].includes(command.type)){
       // Navigation commands replace stale manual-drive packets and older navigation requests.
       pendingCommands=pendingCommands.filter(c=>!['drive','summon','return','learn'].includes(c.type));
+    }else if(command.type==='phone_motion'){
+      pendingCommands=pendingCommands.filter(c=>c.type!=='phone_motion');   // only the newest matters
     }else if(command.type==='drive'){
       // Keep only the newest joystick state instead of accumulating stale input.
       pendingCommands=pendingCommands.filter(c=>c.type!=='drive');

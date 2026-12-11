@@ -52,8 +52,34 @@ function waitForBridge(tries = 100) {
   if (!token) try { token = fs.readFileSync(path.join(keyDir, 'bridge-token.txt'), 'utf8').trim(); } catch (_) {}
   const mapDir = fs.mkdtempSync(path.join(os.tmpdir(), 'maxdesk-dryrun-'));
   // The Wheel problems history is kept in ~/.maxdesk (not the throw-away map folder), so it survives restarts.
+  // Pretend people for follow mode (2026-12-11), in app metres (x right, y down). "You" walk at 1 m/s to where the app's
+  // "Move me" puts you (a real walk, so the LiDAR tracker can follow); strangers wander near you at 0.6 m/s.
+  let me = null, meTo = null, strangers = [];
+  const clampRoom = p => ({ x: Math.max(0.5, Math.min(15.5, p.x)), y: Math.max(0.5, Math.min(9.5, p.y)) });
+  function onSimCommand(c) {
+    // Not following: you are put there at once. Following: you walk there.
+    if (c.type === 'sim_me' && Number.isFinite(+c.x) && Number.isFinite(+c.y)) { meTo = clampRoom({ x: +c.x, y: +c.y }); if (!me || !rt.followOn) { me = { ...meTo }; meTo = null; } }
+    if (c.type === 'sim_strangers') {
+      const n = Math.max(0, Math.min(4, c.n | 0)), base = me || { x: 4, y: 4 };
+      strangers = Array.from({ length: n }, (_, i) => {
+        const a = (i + 0.5) * 2 * Math.PI / n, home = clampRoom({ x: base.x + 1.3 * Math.cos(a), y: base.y + 1.3 * Math.sin(a) });
+        return { ...home, home, to: null, waitS: 1 + i };
+      });
+    }
+  }
+  function walkPeople(dt) {
+    const toward = (p, to, v) => { const d = Math.hypot(to.x - p.x, to.y - p.y); if (d <= v * dt) { p.x = to.x; p.y = to.y; return true; } p.x += (to.x - p.x) / d * v * dt; p.y += (to.y - p.y) / d * v * dt; return false; };
+    if (me && meTo && toward(me, meTo, 1.0)) meTo = null;
+    for (const s of strangers) {
+      if (s.waitS > 0) { s.waitS -= dt; continue; }
+      if (!s.to) { const a = Math.random() * 2 * Math.PI, r = 0.5 + 2 * Math.random(); s.to = clampRoom({ x: s.home.x + r * Math.cos(a), y: s.home.y + r * Math.sin(a) }); }
+      if (toward(s, s.to, 0.6)) { s.to = null; s.waitS = 1 + 2 * Math.random(); }
+    }
+    if (me) world.setPerson({ x: me.x, y: -me.y });
+    world.setStrangers(strangers.map(s => ({ x: s.x, y: -s.y })));
+  }
   const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + PORT, autoLoop: false, token, dataDir: mapDir,
-    wheelEventsFile: path.join(keyDir, 'wheel-events.json'), batteryLogFile: path.join(keyDir, 'battery-log.json') });
+    wheelEventsFile: path.join(keyDir, 'wheel-events.json'), batteryLogFile: path.join(keyDir, 'battery-log.json'), onSimCommand });
   if (!(await rt.start())) { console.error('The runtime could not reach the bridge.'); bridge.kill(); process.exit(1); }
   console.log('\nDry run started: pretend motors, pretend room, the real desk software at ' + HZ + ' Hz.');
   console.log(DEMO ? 'Demo: the desk drives across the room and back by itself, so the timing covers real driving.'
@@ -106,8 +132,10 @@ function waitForBridge(tries = 100) {
     const a = performance.now(), cpuA = process.cpuUsage();
     // You, where the app says you are (the summon spot): a body the pretend LiDARs see, as on the real desk. Without it
     // the desk drove straight through "you" (only a dot on the map).
+    // (Not while following: then the summon spot is where the desk is chasing you, not where you are.)
     const u = rt.sim.getState().user;
-    if (u && (u.x !== lastUser.x || u.y !== lastUser.y)) { lastUser = { x: u.x, y: u.y }; world.setPerson({ x: u.x * 0.02, y: -u.y * 0.02 }); }
+    if (u && (u.x !== lastUser.x || u.y !== lastUser.y)) { lastUser = { x: u.x, y: u.y }; if (!rt.followOn) { me = { x: u.x * 0.02, y: u.y * 0.02 }; meTo = null; } }
+    walkPeople(DT);
     world.step(DT);
     const w = performance.now() - a;
     demo();
