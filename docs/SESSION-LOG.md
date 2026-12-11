@@ -134,6 +134,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   (owner didn't want filament pins; M3s have nowhere to grip). Printed upright with supports under the seat.
   Owner measured: motor top ~48 mm above the module top, C1 bottom holes ~1.6 in apart (M3 doesn't fit: M2.5).
   Window height measured (round part 0.91 in up, 0.524 in tall): scan 29.8 mm up the C1; tower rebuilt.
+- **Hallway stop test** (`tests/hardware/app-drive-test/hallway_stop.py`, laptop): the bench wheels drive "forward
+  down a hallway" at 0.4 m/s (pretend) and the real LiDAR (read on the Pi by `tools/lidar_view.py`, /scan on :8790)
+  slows and stops them 0.30 m from the nearest thing in a 0.7 m wide path ahead; drives on 1.5 s after it clears;
+  stops if the LiDAR goes quiet for 0.4 s. Uses the 2nd-nearest point (one stray reading can't stop it). Runs
+  instead of the mirror (one sender). On blocks the desk doesn't close in: move your hand toward the LiDAR.
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
   vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.
