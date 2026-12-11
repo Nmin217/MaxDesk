@@ -7,6 +7,12 @@
  *   node tools/pi_dry_run.js            run until Ctrl+C, report every 10 s
  *   node tools/pi_dry_run.js --seconds 60
  *   node tools/pi_dry_run.js --no-demo      don't drive by itself (use the phone)
+ *   node tools/pi_dry_run.js --no-demo --real-lidar /dev/ttyUSB0
+ *        + ONE REAL LiDAR (bench, 2026-12-11): it rides on the pretend desk's front edge, its 0-degree mark facing
+ *        forward, and what it sees within --real-lidar-range m (default 1.2) is a live obstacle for the pretend desk
+ *        (the "upper" layer: planned around and checked against the path, never stored on the map or used to find
+ *        the desk's position, so the real room doesn't fight the pretend one). Hold a hand in front: the desk stops.
+ *        If the real LiDAR goes quiet the desk stops (as for a dead upper LiDAR). --real-lidar sim = a pretend one.
  *
  * It starts the bridge (the phone app's server, port 8787), then the Pi runtime with pi_io.js on the fake SPARK bus
  * and the fake room from the tests. Open the address the bridge prints on your phone, pair, and summon: the pretend
@@ -23,8 +29,10 @@ const { createRuntime } = require(path.join(root, 'robot/pi/runtime'));
 const { createPiIO, DEFAULT_MODULES } = require(path.join(root, 'robot/pi/pi_io'));
 const { createFakeSparkBus } = require(path.join(root, 'robot/pi/fake_spark_bus'));
 const { createFakeWorld } = require(path.join(root, 'tests/pi/fake_world'));
+const { createLidarBus } = require(path.join(root, 'robot/pi/lidar_bus'));
 
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
+const REAL_LIDAR = arg('--real-lidar', ''), REAL_RANGE = +arg('--real-lidar-range', 1.2);
 const SECONDS = +arg('--seconds', 0), PORT = +arg('--port', 8787), HZ = 60, DT = 1 / HZ, DEMO = !process.argv.includes('--no-demo');
 
 function waitForBridge(tries = 100) {
@@ -43,7 +51,22 @@ function waitForBridge(tries = 100) {
 
   const bus = createFakeSparkBus({ logLimit: 2000 });   // keep memory flat on long runs
   const world = createFakeWorld({ bus, modules: DEFAULT_MODULES });
-  const io = createPiIO({ bus, lidar: world.lidar, inputs: { estopEngaged: () => false, readCord: () => ({ plugged: false, interlock_on: true }) } });
+  let lidar = world.lidar, real = null;
+  if (REAL_LIDAR) {
+    // x 0.40: just past the desk top's front edge (0.381), so its points aren't dropped as "the desk itself".
+    real = createLidarBus({ units: [{ name: 'real', port: REAL_LIDAR, layer: 'high', x: 0.40, y: 0, yaw: 0, upsideDown: false }],
+      sim: REAL_LIDAR === 'sim', log: m => console.log(m) });
+    lidar = {
+      read: () => world.lidar.read(),
+      readUpper: () => {
+        const u = real.readUpper();
+        return u && { ...u, rays: u.rays.filter(r => Math.hypot(r[2] - r[0], r[3] - r[1]) <= REAL_RANGE) };
+      },
+      units: () => real.units()
+    };
+    console.log(`Real LiDAR on ${REAL_LIDAR}: on the pretend desk's front edge, facing forward; obstacles within ${REAL_RANGE} m.`);
+  }
+  const io = createPiIO({ bus, lidar, inputs: { estopEngaged: () => false, readCord: () => ({ plugged: false, interlock_on: true }) } });
   // The runtime reads the bridge's pairing key from the same folder; we drive its loop ourselves to time each step.
   // The pretend room's map goes in a new empty folder each run, never in ~/.maxdesk: there it would be loaded again next
   // time (obstacles on the map before the LiDAR has seen them) and by the real desk. The pairing key stays in ~/.maxdesk.
@@ -189,7 +212,7 @@ function waitForBridge(tries = 100) {
     slowest = null;
     sum = 0; worst = 0; over = 0; lateWorst = 0; n10 = 0; cpu0 = process.cpuUsage(); t0 = Date.now();
   }
-  function finish() { if (n10) report(); rt.stop(); bridge.removeAllListeners('exit'); bridge.kill(); console.log(`Done: ${steps} steps.`); process.exit(0); }
+  function finish() { if (n10) report(); if (real) real.close(); rt.stop(); bridge.removeAllListeners('exit'); bridge.kill(); console.log(`Done: ${steps} steps.`); process.exit(0); }
   process.on('SIGINT', finish);
   step();
 })().catch(e => { console.error(e); process.exit(1); });
