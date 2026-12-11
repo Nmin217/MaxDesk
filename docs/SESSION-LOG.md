@@ -139,6 +139,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   slows and stops them 0.30 m from the nearest thing in a 0.7 m wide path ahead; drives on 1.5 s after it clears;
   stops if the LiDAR goes quiet for 0.4 s. Uses the 2nd-nearest point (one stray reading can't stop it). Runs
   instead of the mirror (one sender). On blocks the desk doesn't close in: move your hand toward the LiDAR.
+  **Bench result:** stopped every time a hand came within ~30 cm of the LiDAR's centre (owner saw 8-9 in from it,
+  hand moving in fast) and drove on after the hand left. Owner then hit the Driver Station e-stop: the roboRIO
+  needs a reboot before the next run (e-stop latches until reboot).
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
   vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.
