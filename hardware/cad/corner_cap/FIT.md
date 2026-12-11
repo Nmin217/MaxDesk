@@ -34,5 +34,5 @@ Picture: `lidar_tower.png`.
    Loose? One layer of electrical tape round its base. Tight? File the pocket.
 6. Then `node tools/lidar_check.js` on the Pi, and set its position in `~/.maxdesk/desk.json`.
 
-Measure, then change in `corner_cap.py` and rebuild: `WINDOW_H` (table to the middle of the C1's window: 30 mm is
-a guess) and `MOTOR_TOP` (48 mm, from "a little under 2 in"). Rebuild needs `pip install cadquery`.
+Measure, then change in `corner_cap.py` and rebuild: `WINDOW_H` (table to the middle of the C1's window: 32.2 mm,
+measured: the middle of the round top part) and `MOTOR_TOP` (48 mm, from "a little under 2 in"). Rebuild needs `pip install cadquery`.

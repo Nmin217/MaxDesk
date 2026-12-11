@@ -132,7 +132,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   loose), 24 mm air gap above the motor (heat), scan at 230 mm. Held by the corner screw (~14 mm longer) and two
   1.75 mm filament pins (2 small holes added to the cap's top). Printed upright with supports under the seat.
   Owner measured: motor top ~48 mm above the module top, C1 bottom holes ~1.6 in apart (M3 doesn't fit: M2.5).
-  Still a guess: the C1's window height (30 mm), so the scan height may be off by a few mm; measure and rebuild.
+  Window height measured (round top part starts 0.91 in up): scan taken as 32.2 mm up the C1; tower rebuilt.
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
   vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.
