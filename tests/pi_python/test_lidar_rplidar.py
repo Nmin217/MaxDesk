@@ -57,6 +57,25 @@ class TestAssembler(unittest.TestCase):
         self.assertEqual(len(pts), 360)                       # thinned to one per degree
         self.assertTrue(all(abs(d - 2.0) < 1e-3 for _, d in pts))
 
+    def test_c1_flags_the_new_turn_just_before_zero_and_turns_are_not_split(self):
+        # The real C1 sets the start flag at ~358 degrees, a few points before the angle wraps to 0 (2026-12-11).
+        def c1_turn(step=0.72):
+            out, a = bytearray(), 358.0
+            out += node(a, 2.0, start=True)
+            for k in range(1, 500):
+                out += node((a + k * step) % 360, 2.0)
+            return bytes(out)
+        asm = lr.ScanAssembler()
+        done = asm.feed(c1_turn() + c1_turn() + c1_turn() + node(358.0, 2.0, start=True))
+        self.assertEqual([raw for raw, _ in done], [500, 500, 500])
+
+    def test_a_lost_start_flag_is_covered_by_the_angle_wrap(self):
+        asm = lr.ScanAssembler()
+        second = bytearray(revolution())
+        second[:5] = node(0, 2.0, start=False)                # its start flag corrupted away
+        done = asm.feed(revolution() + bytes(second) + node(0, 2.0, start=True))
+        self.assertEqual([raw for raw, _ in done], [720, 720])
+
     def test_the_partial_turn_before_the_first_start_flag_is_dropped(self):
         asm = lr.ScanAssembler()
         partial = b''.join(node(a, 1.0) for a in range(200, 360))

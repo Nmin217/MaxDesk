@@ -110,6 +110,17 @@ One entry per day worked. Every chat reads the newest entry at the start and add
     - Pretend people walked straight through the desk (emergency stops). They now walk round it, as real people do.
   - Still: top speed 0.8 m/s is slower than a normal walk (~1.2 m/s), so on a long straight walk it falls behind.
   - Owner decided: keep the 0.8 m/s top speed for following too (safety for a heavy desk); walk slowly with it.
+- **First real RPLIDAR C1 arrived** (also: Pi PD power module 9-24 V in, screw-terminal HAT, tall headers, DC plugs,
+  64 GB card). Bench test on the Pi 4 with `tools/lidar_one.py` found two bugs in the desk's reader
+  (`robot/pi/lidar_rplidar.py`), both would have hit the real desk:
+  - **No data at all, LiDAR "rumbling":** from standstill the C1 answers "scanning" at once but sends measurements
+    only when its motor is up to speed. The reader restarted it after 2 s of silence, which stopped the motor, so it
+    never got going. Now 6 s for the first measurements, 2 s once it is running.
+  - **Turns cut in pieces:** the C1 flags a new turn at ~358 degrees, just before the angle wraps, and the reader also
+    split on the wrap, so every other turn lost a 3-5 point scrap (13-18 "turns"/s). The wrap now only counts when
+    the turn already has 50+ points (a lost flag is still covered). Test added for both cases.
+  - Result: 10.0 turns/s, 508 points/turn, health good, model 0x41.
+  - A loose LiDAR wire seems to have reset the Pi twice: unplug the LiDAR's USB before touching its wires.
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
   vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.

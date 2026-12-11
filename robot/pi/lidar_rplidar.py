@@ -36,6 +36,7 @@ import sys
 import termios
 import time
 
+WRAP_MIN_NODES = 50   # see ScanAssembler.feed
 CMD_STOP = b'\xa5\x25'
 CMD_SCAN = b'\xa5\x20'
 SCAN_DESCRIPTOR = b'\xa5\x5a\x05\x00\x00\x40\x81'
@@ -84,8 +85,11 @@ class ScanAssembler:
                 continue
             i += NODE
             start, quality, angle, dist = n
-            # A new turn also starts when the angle wraps past 360: a corrupted byte can hide the start flag.
-            wrapped = self.started and self.last_angle is not None and self.last_angle - angle > 180
+            # A new turn also starts when the angle wraps past 360: a corrupted byte can hide the start flag. Only
+            # when this turn already has plenty of points: the C1 flags a new turn at ~357-359 degrees, just BEFORE
+            # the wrap, and counting both cut a 3-5 point scrap off every other turn (first real C1, 2026-12-11).
+            wrapped = (self.started and self.last_angle is not None and self.last_angle - angle > 180
+                       and self.raw >= WRAP_MIN_NODES)
             self.last_angle = angle
             if start or wrapped:
                 if self.started and self.pts:
@@ -137,15 +141,16 @@ class Unit:
         self.header = bytearray()
         self.retry_at = 0.0
         self.last_data = 0.0
+        self.measuring = False   # measurements have started arriving (not just the "scanning" reply)
 
     def start(self, now):
         try:
             self.fd = open_port(self.path, self.baud)
             os.write(self.fd, CMD_STOP)
-            time.sleep(0.01)
+            time.sleep(0.05)
             termios.tcflush(self.fd, termios.TCIFLUSH)
             os.write(self.fd, CMD_SCAN)
-            self.asm, self.header, self.last_data = None, bytearray(), now
+            self.asm, self.header, self.last_data, self.measuring = None, bytearray(), now, False
             return None
         except OSError as e:
             self.close()
@@ -188,6 +193,8 @@ class Unit:
                 return [], None
             self.asm = ScanAssembler()
             data = bytes(self.header[k + len(SCAN_DESCRIPTOR):])
+        if data:
+            self.measuring = True
         return self.asm.feed(data), None
 
 
@@ -266,7 +273,10 @@ def main(argv=None):
                         emit({'unit': u.name, 'error': err})
                     for raw, pts in scans:
                         emit({'unit': u.name, 't': round(now, 4), 'n': raw, 'pts': pts})
-                elif now - u.last_data > 2.0:             # silent: motor stalled, cable loose... start again
+                # Silent: motor stalled, cable loose... start again. From standstill the C1 replies "scanning" at
+                # once but sends measurements only when its motor is up to speed, a few seconds later (2026-12-11:
+                # restarting after 2 s stopped the motor every time, so it never got going): allow 6 s for that.
+                elif now - u.last_data > (2.0 if u.measuring else 6.0):
                     u.close()
                     u.retry_at = now
                     emit({'unit': u.name, 'error': f'no data from {u.path} for 2 s, restarting it'})
