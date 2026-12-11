@@ -46,7 +46,12 @@ One entry per day worked. Every chat reads the newest entry at the start and add
     600 MHz (normal 1.5-1.8 GHz).
   - That is why every timing run today was 2-3x slower than this morning's (step avg 11 ms vs 3 ms). Fix the Pi's
     power supply before judging timing.
-- **Found: the bridge (phone-link server) uses ~85 % of a core**, more than the desk software (38 %). To look into.
+- **Fixed: the bridge (phone-link server) used ~85 % of a core**, more than the desk software (38 %).
+  - It ran its own full desk simulation at 60 Hz all the time: the stand-in for when no desk program is connected.
+  - Once a desk program has connected, that simulation's output is never used (its own comment says so), so it now
+    stops.
+  - The app still says "not responding" if the desk program goes quiet.
+  - Helps the real desk too (`desk.js` starts the same bridge).
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
   vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.
