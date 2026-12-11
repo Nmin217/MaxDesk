@@ -393,7 +393,7 @@ function createRuntime({
       // The plan's live LiDAR dots (the browser simulator sends these too): angle from the desk's heading and range from
       // its centre, so the app places each dot exactly. At most ~240 points, to keep the 10-a-second update small.
       ...(Array.isArray(s.hits) && s.hits.length ? { lidar: lidarDots(s) } : {}),
-      ...(lastMods ? { wheels: wheelWatch.wheels(lastMods) } : {}), wheel_events: wheelWatch.events(), wheel_check: wheelCheck.json(), stop_reason: why, follow: follow.json(),
+      ...(lastMods ? { wheels: wheelWatch.wheels(lastMods) } : {}), wheel_events: wheelWatch.events(), wheel_check: wheelCheck.json(), stop_reason: why, follow: follow.json(), pretend_room: !!onSimCommand,
       // Battery graph and time left (battery_log.js): one point a minute, 3 hours.
       battery_log: (batteryLog.add(+s.bat.r, lastBattery && lastBattery.volts), batteryLog.json()),
       // Closest gap between the desk's outline and anything the LiDARs see, for the app (clearance.js). Display only.

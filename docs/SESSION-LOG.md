@@ -84,6 +84,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   - Tried in the pretend room on the Pi: locks on standing still, follows ~4 m and stops 1.5 m short, in a crowd
     asks and follows the tapped person. Tests: `test_person_tracker.js` (5), `test_follow.js` (9).
   - Not yet on real LiDARs (Friday): real legs and chair legs will need the sizes tuned.
+  - Fix: the Pi's pretend room looked like the real desk to the app (hardware-style LiDAR), so Simulator tools were
+    hidden and taps didn't walk you. The Pi now sends `pretend_room: true`; a plan tap there places / walks you.
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
   vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.
