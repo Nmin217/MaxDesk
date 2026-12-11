@@ -27,6 +27,12 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   - Left open: run the dry run on the Pi again (`node tools/pi_dry_run.js --seconds 120`) and read the "slowest
     step" lines; that says what the ~28 ms steps are. After `git pull`, reinstall the service for the priority:
     `sudo bash robot/pi/systemd/install.sh`.
+- **Standby battery test, started.** Battery checked with a Battery Beak after a week on the shelf:
+  - 13.06 V at 0 A, 13.04 V at 1 A, 12.68 V at 18 A, Rint 0.021 Ω, "Good".
+  - The PDH reads 12.7-12.8 V with the desk on idle.
+  - It rests above the app's standard chart (12.73 V = 100 %), so the app shows 100 % until it drops below that.
+    Watch volts. Plan: build this battery's own chart from the test's battery log.
+- Battery + wiring resistance for the app's sag correction set to the measured **0.026 Ω** (was 0.015).
 
 ## 2026-12-10
 - **3D tab: walls, objects and people in 3D** (owner asked; they were flat floor pixels and dots). The map's wall cells

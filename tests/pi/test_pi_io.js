@@ -160,13 +160,13 @@ test('battery: resting-voltage curve, and the sag under load is corrected, not r
   const { restVoltsToPercent } = require('../../robot/pi/pi_io');
   assert.equal(restVoltsToPercent(12.8), 100); assert.equal(restVoltsToPercent(11.0), 0);
   near(restVoltsToPercent(12.10), 50, 1e-9); near(restVoltsToPercent(12.5), 80, 1e-9);
-  // 12.5 V at rest, then 40 A of battery current at full duty sags the bus to 11.9 V: still ~80%, not ~35%.
+  // 12.5 V at rest, then 40 A of battery current at full duty sags the bus to 11.46 V: still ~80%, not ~10%.
   const statusAt = (volts, amps, duty) => ({ ageMs: 0, velocityRpm: 0, positionRot: 0, absRot: 0, currentA: amps, tempC: 30, busV: volts, duty, faults: [] });
   let st = statusAt(12.5, 0, 0);
   const bus = { configure() {}, status: () => st, setVelocity() {}, setPosition() {}, heartbeat() {} };
   const io = createPiIO({ bus });
   near(io.readBattery().robot_pct, 80, 0.1);
-  st = statusAt(11.9, 5, 1);   // 8 controllers x 5 A x duty 1 = 40 A; 11.9 + 40 x 0.015 = 12.5 V
+  st = statusAt(11.46, 5, 1);   // 8 controllers x 5 A x duty 1 = 40 A; 11.46 + 40 x 0.026 = 12.5 V
   for (let i = 0; i < 20; i++) io.readBattery();
   near(io.readBattery().robot_pct, 80, 0.5);
 });

@@ -39,7 +39,7 @@ const STALE_MS = 250;   // a controller silent this long counts as missing
 // Good to roughly +-10%. Only a current counter (PDH, or a shunt) would do better.
 const REST_CURVE = [[11.31, 0], [11.51, 10], [11.66, 20], [11.81, 30], [11.96, 40], [12.10, 50], [12.24, 60],
   [12.37, 70], [12.50, 80], [12.62, 90], [12.73, 100]];
-const BATTERY_OHMS = 0.015;   // FRC battery ~11 mOhm + main breaker, wires and PDH
+const BATTERY_OHMS = 0.026;   // measured 2026-12-11: the desk's battery 21 mOhm (Battery Beak) + ~5 mOhm breaker, wires, PDH
 function restVoltsToPercent(v, curve = REST_CURVE) {
   if (!Number.isFinite(v)) return NaN;
   if (v <= curve[0][0]) return 0;
