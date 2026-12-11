@@ -75,12 +75,24 @@ test('lost in a crowd: a stranger it could already see near your spot is not tak
   assert.equal(f.targetId, 9);
 });
 
-test('lost for good: the desk stops after 5 s and follow ends after 30 s', () => {
+test('lost round a corner: the desk heads for where you were last seen and stops there if you are not', () => {
+  const f = createFollow(); f.start(0);
+  run(f, 2, t => [P(1, 2 + 0.8 * t, 0, 0.8, 0)], () => null);   // walking away along x, last seen at ~3.5 m
+  const lostOut = run(f, 0.15, () => [], () => null, 2)[0];
+  assert.ok(lostOut.summon && lostOut.summon.x > 4 && lostOut.summon.x < 4.6, 'sent to ' + JSON.stringify(lostOut.summon));
+  // The desk gets there and you're not: it stops (well before the 12 s limit).
+  let stopped = false;
+  for (let t = 2.2; t < 4; t += 0.1) { const o = f.step([], { x: 4.0, y: 0 }, t); if (o.stopDesk) stopped = true; }
+  assert.ok(stopped);
+  assert.match(f.json().text, /stopped/);
+});
+
+test('lost for good: the desk stops after 12 s if it never gets there, and follow ends after 30 s', () => {
   const f = createFollow(); f.start(0);
   run(f, 1, () => [P(1, 2, 0)], () => null);
   const outs = run(f, 31, () => [], () => null, 1);
   const stopAt = outs.find(o => o.stopDesk).t;
-  assert.ok(stopAt > 5.9 && stopAt < 6.3, 'stopped at ' + stopAt);
+  assert.ok(stopAt > 12.9 && stopAt < 13.3, 'stopped at ' + stopAt);
   assert.equal(f.on, false);
   assert.match(f.json().text, /lost sight/);
 });

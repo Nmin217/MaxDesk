@@ -18,17 +18,19 @@
  *     you're standing, or the other way round: it has jumped to someone else in a crowd), the desk switches to the one
  *     person near you that does match, or stops and asks you to tap yourself.
  *   - Lost from view (behind someone, round a corner): the one NEW person who turns up near where you were heading is
- *     you again (checked against the phone). Anyone it could already see before it lost you is someone else. Several: ask. 5 s lost: the desk stops. 30 s: follow ends.
+ *     you again (checked against the phone). Anyone it could already see before it lost you is someone else. Several:
+ *     ask. Meanwhile the desk goes to where it last saw you (heading on 1 s), as a person would round a corner; it
+ *     stops once it gets there without seeing you, or after 12 s. 30 s lost: follow ends.
  *   - The desk is sent (the usual summon: it plans round furniture and parks next to you) whenever you are more than
  *     1.4 m away and have moved 0.5 m from where it was last sent.
  */
 const START_RADIUS = 3.0, NEAR_FAR = 1.4, RESEND_MOVE = 0.5, RESEND_MIN_S = 0.7;
 const MOVING = 0.35, STILL = 0.15, PHONE_HOLD_S = 1.5, MISMATCH_S = 2, PHONE_FRESH_S = 1.5;
-const LOST_RADIUS = 1.2, LOST_STOP_S = 5, LOST_END_S = 30, LOOK_END_S = 20, PICK_END_S = 60;
+const LOST_RADIUS = 1.2, LOST_STOP_S = 12, LOST_ARRIVED_M = 1.2, LOST_END_S = 30, LOOK_END_S = 20, PICK_END_S = 60;
 
 function createFollow() {
   let state = 'off', text = '', targetId = null, since = 0, lostAt = 0, last = null, lastSent = null, lastSentAt = -1e9;
-  let phoneVal = null, phoneSince = 0, phoneAt = -1e9, mismatchSince = null, people = [], stoppedForLost = false, note = '';
+  let phoneVal = null, phoneSince = 0, phoneAt = -1e9, mismatchSince = null, people = [], stoppedForLost = false, note = '', lastSeenSpot = null;
   const motion = new Map();   // track id -> { moving, since }
 
   const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -100,8 +102,8 @@ function createFollow() {
         if (fits.length === 1) lock(fits[0], now, 'Found you again.');
         else if (fits.length > 1) { state = 'picking'; since = now; text = 'Lost you among several people: tap yourself on the map.'; out.stopDesk = true; return out; }
         else {
-          if (now - lostAt > LOST_STOP_S && !stoppedForLost) { stoppedForLost = true; out.stopDesk = true; }
-          text = stoppedForLost ? "Can't see you: stopped. Step in front of the desk." : 'Lost sight of you: looking.';
+          if ((now - lostAt > LOST_STOP_S || d(desk, lastSeenSpot) <= LOST_ARRIVED_M) && !stoppedForLost) { stoppedForLost = true; out.stopDesk = true; }
+          text = stoppedForLost ? "Can't see you: stopped. Step in front of the desk." : 'Lost sight of you: going to where I last saw you.';
           if (now - lostAt > LOST_END_S) end('Follow stopped: lost sight of you.');
           return out;
         }
@@ -109,7 +111,13 @@ function createFollow() {
 
       // following
       const me = people.find(p => p.id === targetId);
-      if (!me) { state = 'lost'; lostAt = now; return out; }
+      if (!me) {   // lost: head for where you were last seen (1 s on along your way), then stop if you're still not there
+        state = 'lost'; lostAt = now;
+        lastSeenSpot = { x: last.x + Math.max(-1.5, Math.min(1.5, last.vx)), y: last.y + Math.max(-1.5, Math.min(1.5, last.vy)) };
+        text = 'Lost sight of you: going to where I last saw you.';
+        if (d(desk, lastSeenSpot) > LOST_ARRIVED_M) out.summon = { ...lastSeenSpot };
+        return out;
+      }
       last = { x: me.x, y: me.y, vx: me.vx, vy: me.vy };
       // Does your LiDAR ID still move like your phone?
       const p = phoneState(now), t = trackState(me, now, MISMATCH_S);

@@ -95,6 +95,15 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   - Not yet on real LiDARs (Friday): real legs and chair legs will need the sizes tuned.
   - Fix: the Pi's pretend room looked like the real desk to the app (hardware-style LiDAR), so Simulator tools were
     hidden and taps didn't walk you. The Pi now sends `pretend_room: true`; a plan tap there places / walks you.
+  - Owner tried it: "slow, desk kinda far away; people walking through the desk cause errors". Fixed:
+    - The summon slows hard near you (0.25-0.5 m/s at 1.5-2 m), and follow keeps you 1.5-2 m ahead, so it crawled the
+      whole time. While following it now only slows when really close (`following` in the simulator).
+      Measured: median gap 5.1 m -> 2.6 m in the same walk.
+    - No "turn the keyboard side to you" at every stop while following.
+    - Lost round a corner: it now goes to where it last saw you (1 s on along your way) and stops there if you
+      aren't; before it just stopped after 5 s.
+    - Pretend people walked straight through the desk (emergency stops). They now walk round it, as real people do.
+  - Still: top speed 0.8 m/s is slower than a normal walk (~1.2 m/s), so on a long straight walk it falls behind.
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
   vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.
