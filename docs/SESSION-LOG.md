@@ -4,6 +4,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-11
+- **3D print: roof over the Pi stack** (`hardware/cad/pi5_mount/stack_roof.py` + STEP/STL/picture): screws onto the
+  CAN HAT's 4 corner holes (standard 58 x 49 mm) with M2.5 x 10 screws into the standoffs under it, so only the space
+  above the HAT matters (14 mm: the HAT's tallest part must be <= 12 mm). Open sides for wires and air, slots on top.
+  Couldn't open the part makers' pages from here (blocked): owner checks the HAT's holes and tallest part first.
 - **3D print 1 of the list: Pi 5 mount** (`hardware/cad/pi5_mount/`, script + STEP + STL + picture). 120 x 60 x 4 mm
   plate, 4 posts 6 mm tall on the Pi 5's holes (58 x 49 mm, 2.2 mm pilots for M2.5 screws or the HAT's standoffs), 4
   #10-32 holes (104 x 36 mm) to the belly pan outside the Pi, air window. PETG/ABS, flat, no supports. Left open: the
