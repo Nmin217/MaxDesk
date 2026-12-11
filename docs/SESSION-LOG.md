@@ -33,6 +33,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   - It rests above the app's standard chart (12.73 V = 100 %), so the app shows 100 % until it drops below that.
     Watch volts. Plan: build this battery's own chart from the test's battery log.
 - Battery + wiring resistance for the app's sag correction set to the measured **0.026 Ω** (was 0.015).
+- **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
+  vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
+  3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.
 
 ## 2026-12-10
 - **3D tab: walls, objects and people in 3D** (owner asked; they were flat floor pixels and dots). The map's wall cells

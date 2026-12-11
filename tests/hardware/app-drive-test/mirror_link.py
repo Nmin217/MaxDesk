@@ -56,11 +56,11 @@ def command(fwd, left, ccw, vmax=VMAX, wmax=WMAX):
 
 
 def battery_body(value):
-    """/MaxDesk/battery from the bench program, [volts, total amps] -> body for the Pi's /v1/real-battery, or None."""
+    """/MaxDesk/battery from the bench program, [volts, total amps, 1 if the volts are the PDH's] -> body for the Pi's /v1/real-battery, or None."""
     if not value or not (isinstance(value[0], (int, float)) and 3.0 < value[0] < 20.0):
         return None
     amps = value[1] if len(value) > 1 and isinstance(value[1], (int, float)) and math.isfinite(value[1]) else None
-    return {'volts': round(float(value[0]), 2), 'amps': None if amps is None else round(float(amps), 1), 'source': 'roboRIO'}
+    return {'volts': round(float(value[0]), 2), 'amps': None if amps is None else round(float(amps), 1), 'source': 'PDH' if len(value) > 2 and value[2] == 1 else 'roboRIO'}
 
 
 def wheels_body(names, values):

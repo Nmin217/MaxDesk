@@ -191,9 +191,14 @@ public class Robot extends TimedRobot {
       pdhTried = true;
       try { pdh = new PowerDistribution(1, PowerDistribution.ModuleType.kRev); } catch (RuntimeException e) { pdh = null; }
     }
-    double amps = Double.NaN;
-    if (pdh != null) { try { amps = pdh.getTotalCurrent(); } catch (RuntimeException e) { amps = Double.NaN; } }
-    batteryOut.set(new double[] {RobotController.getBatteryVoltage(), amps});
+    // Volts from the PDH when it answers (2026-12-11: it reads within ~0.1 V of the battery; the roboRIO's own reading
+    // was ~0.4 V low through its wiring), else the roboRIO's. Third number: 1 = PDH, 0 = roboRIO.
+    double amps = Double.NaN, pdhVolts = Double.NaN;
+    if (pdh != null) {
+      try { amps = pdh.getTotalCurrent(); pdhVolts = pdh.getVoltage(); } catch (RuntimeException e) { amps = Double.NaN; pdhVolts = Double.NaN; }
+    }
+    boolean usePdh = Double.isFinite(pdhVolts) && pdhVolts > 5;
+    batteryOut.set(new double[] {usePdh ? pdhVolts : RobotController.getBatteryVoltage(), amps, usePdh ? 1 : 0});
     double[] all = new double[modules.size() * 8];
     String[] names = new String[modules.size()];
     for (int i = 0; i < modules.size(); i++) {
