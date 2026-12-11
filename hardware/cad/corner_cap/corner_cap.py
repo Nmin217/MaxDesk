@@ -66,7 +66,7 @@ HOLE_COMP = 0.15          # holes print small: added to every hole diameter
 # clear of the NEO; the LiDAR sits above the motor with an air gap, its scan at SCAN_H_FLOOR.
 MOTOR_TOP = 48.0          # the NEO's top (with its wire bump) above the module's top surface (owner: "a little under 2 in")
 SCAN_H_FLOOR = 230.0      # the low LiDARs' scan height off the floor that the desk software expects (bay watch: 23 cm)
-WINDOW_H = 32.2           # the C1's scan above its base: the middle of its round top part, 23.1 (owner, 0.91 in) to 41.3 mm
+WINDOW_H = 29.8           # the C1's scan above its base: the middle of its round part, 23.1 to 36.4 mm (owner: starts 0.91 in up, 0.524 in tall)
 LIDAR_W = 55.6            # the C1's base is 55.6 mm square (datasheet)
 LIDAR_HOLE_PITCH = 40.6   # its 4 bottom holes are ~1.6 in apart (owner): small holes under them, for screws one day
 POCKET_CLEAR = 0.4        # pocket bigger than the LiDAR by this (snug: tape the base if it's loose, file if tight)
