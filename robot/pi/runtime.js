@@ -110,6 +110,7 @@ function loadSim() {
       hwUpperScan: function (rays) { hwUpperScan(rays); },
       hwBattery: function (b) { hwBattery(b); },
       getExtras: function () { return extraStateJSON(); },
+      getPerf: function () { return perfMs; },   // ms in the brain's big jobs this step (dry run timing)
       // The room plan the app draws (same format as the browser simulator's /v1/sim/map): '#' obstacle,
       // '+' busy, '_' seen floor, '.' never seen.
       getMap: function () {
@@ -439,6 +440,9 @@ function createRuntime({
     return connected && (nowMs() - lastBridgeOk) < staleBridgeMs;
   }
 
+  let lastBrainMs = 0;
+  /** Where the last step's time went (ms): the brain in total, and its big jobs. For tools/pi_dry_run.js. */
+  function stepTiming() { const p = sim.getPerf ? sim.getPerf() : {}; return { brain: lastBrainMs, position: p.loc || 0, mapRebuild: p.field || 0, route: p.plan || 0, mapping: p.map || 0 }; }
   async function tickOnce(dt) {
     if (dt <= 0) return;
     // out = what went to the wheels this tick and why, for the black box.
@@ -478,7 +482,7 @@ function createRuntime({
           : lidarDead ? 'LiDAR not sending data: check its cable and power.'
           : upDead ? 'A LiDAR under the desk top is not sending data: check its cable and power.' : '');
       }
-      sim.update(dt);
+      const tu = performance.now(); sim.update(dt); lastBrainMs = performance.now() - tu;
       const s = sim.getState();
       const lidarStale = hwMode && (lidarAgeMs > LIDAR_HOLD_MS || (upAgeMs !== null && upAgeMs > LIDAR_HOLD_MS));   // never drive on an old picture of the room
       flags.stale = lidarStale;
@@ -641,7 +645,7 @@ function createRuntime({
     // Bench setup (2026-12-10): the real modules' state from the roboRIO (mirror_link.py -> bridge -> pi_dry_run.js),
     // in readModules() form. While fresh (< 1 s) the app's Wheels panel and Wheel problems show these, not the IO's.
     setRealWheels(mods) { realWheels = Array.isArray(mods) && mods.length ? { mods, at: nowMs() } : null; },
-    tickOnce, pollNow, pushStateNow, healthCheck
+    tickOnce, pollNow, pushStateNow, healthCheck, stepTiming
   };
 }
 

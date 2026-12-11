@@ -7,6 +7,15 @@ and the full history is in `docs/HANDOFF.md`.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
 
+## 2026-12-11: LiDAR setup ready; Pi timing
+
+- **When the C1s arrive:** follow `robot/pi/README.md` → LiDARs, "When the LiDARs arrive": `tools/lidar_ports.py
+  --write` → `node tools/lidar_check.js` (box check) → `--find-ignore` → `--align` (then `--align --write`) → app
+  3D tab "Colour each LiDAR". Try `--align --sim` first.
+- **Pi timing:** run `node tools/pi_dry_run.js --seconds 120` on the Pi; each report now has a "slowest step ... ms:"
+  line naming the job and whether it was waiting. Reinstall the service for `Nice=-10`
+  (`sudo bash robot/pi/systemd/install.sh`).
+
 ## Bench day 2026-12-10: real wheels follow the virtual desk; jam = caster; wheel panel, history, real battery
 
 - **Mirror test setup** (until the CAN HAT): Pi dry run (`tools/pi_dry_run.js --no-demo`) is the virtual desk.

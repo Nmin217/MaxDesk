@@ -88,6 +88,10 @@ function waitForBridge(tries = 100) {
     }).on('error', () => {});
   }, 200).unref();
 
+  // Memory clean-up pauses (garbage collection), to say when one landed in the slowest step.
+  const gcs = [];
+  try { new (require('perf_hooks').PerformanceObserver)(l => { for (const e of l.getEntries()) { gcs.push([e.startTime, e.duration]); if (gcs.length > 200) gcs.shift(); } }).observe({ entryTypes: ['gc'] }); } catch (_) { /* older Node */ }
+  let slowest = null;   // { ms, parts } for the slowest step in this 10 s
   let lastUser = {};
   let steps = 0, sum = 0, worst = 0, over = 0, lateWorst = 0, n10 = 0, polling = false, pushing = false;
   let lastPoll = 0, lastPush = 0, cpu0 = process.cpuUsage(), t0 = Date.now(), next = performance.now();
@@ -99,16 +103,22 @@ function waitForBridge(tries = 100) {
     const now = Date.now();
     if (!polling && now - lastPoll >= 100) { lastPoll = now; polling = true; rt.pollNow().finally(() => { polling = false; }); }
     if (!pushing && now - lastPush >= 100) { lastPush = now; pushing = true; rt.pushStateNow().finally(() => { pushing = false; }); }
-    const a = performance.now();
+    const a = performance.now(), cpuA = process.cpuUsage();
     // You, where the app says you are (the summon spot): a body the pretend LiDARs see, as on the real desk. Without it
     // the desk drove straight through "you" (only a dot on the map).
     const u = rt.sim.getState().user;
     if (u && (u.x !== lastUser.x || u.y !== lastUser.y)) { lastUser = { x: u.x, y: u.y }; world.setPerson({ x: u.x * 0.02, y: -u.y * 0.02 }); }
     world.step(DT);
+    const w = performance.now() - a;
     demo();
     await rt.tickOnce(DT);
-    const ms = performance.now() - a;
+    const b = performance.now(), ms = b - a;
     steps++; n10++; sum += ms; worst = Math.max(worst, ms); if (ms > 1000 / HZ) over++;
+    if (!slowest || ms > slowest.ms) {
+      const gc = gcs.filter(([t, d]) => t + d > a && t < b).reduce((x, [, d]) => x + d, 0);
+      const cu = process.cpuUsage(cpuA), cpuMs = (cu.user + cu.system) / 1000;
+      slowest = { ms, world: w, gc, cpuMs, ...rt.stepTiming() };
+    }
     if (Date.now() - t0 >= 10000) report();
     if (SECONDS && Date.now() - startedAt >= SECONDS * 1000) return finish();
     setTimeout(step, Math.max(0, next - performance.now()));
@@ -122,6 +132,18 @@ function waitForBridge(tries = 100) {
     const warm = Date.now() - startedAt < 12000;
     const verdict = warm ? '(warm-up: the first seconds are always slower)' : worst < 12 && over === 0 ? 'OK: plenty of headroom' : worst < 16.7 && over === 0 ? 'OK, but close to the limit' : (over <= 2 ? 'Mostly OK: ' + over + ' slow step(s)' : 'TOO SLOW: ' + over + ' steps missed the 16.7 ms budget');
     console.log('           ' + verdict);
+    if (slowest && slowest.ms >= 4) {
+      const q = slowest, f = v => v.toFixed(1), parts = [
+        [q.position - q.mapRebuild, 'checking its position'], [q.mapRebuild, 'rebuilding the distance map'], [q.route, 'planning the route'],
+        [q.mapping, 'adding to the map'], [q.brain - q.position - q.route - q.mapping, 'rest of the brain'],
+        [q.world, 'the pretend room (not on the real desk)'], [q.gc, 'memory clean-up (garbage collection)']].filter(([v]) => v >= 0.5);
+      const rest = q.ms - q.brain - q.world - q.gc;
+      if (rest >= 0.5) parts.push([rest, 'motors, LiDAR and app messages']);
+      // Wall time with little CPU time = the program was waiting: another program had the processor (or the disk).
+      const waited = q.ms - q.cpuMs;
+      console.log(`           slowest step ${f(q.ms)} ms (${waited >= 2 && waited > q.ms * 0.4 ? `of which ~${f(waited)} ms WAITING: another program had the processor` : `${f(q.cpuMs)} ms of it computing`}): ` + parts.sort((x, y) => y[0] - x[0]).map(([v, t]) => `${t} ${f(v)}`).join(', '));
+    }
+    slowest = null;
     sum = 0; worst = 0; over = 0; lateWorst = 0; n10 = 0; cpu0 = process.cpuUsage(); t0 = Date.now();
   }
   function finish() { if (n10) report(); rt.stop(); bridge.removeAllListeners('exit'); bridge.kill(); console.log(`Done: ${steps} steps.`); process.exit(0); }

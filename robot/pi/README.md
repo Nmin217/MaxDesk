@@ -259,14 +259,22 @@ test on it may misbehave for that reason alone; the MCP2518FD HAT or a CANable i
   fitted and goes quiet, the wheels hold (and after 2 s: "A LiDAR under the desk top is not sending data").
   Tested: a legless tabletop 60-78 cm up across the summon route; with the upper pair the desk gets round with no
   contact, with only the floor-level pair it hits it.
-- **First check on the Pi:** `node tools/lidar_check.js` (`--sim` to try it). It shows each unit's points and the
-  nearest thing in front / left / back / right of the desk. Move a box round the desk: the right direction must
-  drop on every unit that sees it; if not, fix that unit's `yaw` / `upsideDown` in `DESK_LIDARS`.
-- **Fixed names for the four USB ports.** All four use the same USB chip, so name them by the port they're plugged
-  into. Plug one in, run `udevadm info -q path -n /dev/ttyUSB0` and note the part like `1-1.2:1.0`, then add a line per
-  unit to `/etc/udev/rules.d/99-maxdesk-lidar.rules`:
-  `SUBSYSTEM=="tty", KERNELS=="1-1.2:1.0", SYMLINK+="lidar_low_fl"` (and `lidar_low_br`, `lidar_high_fr`,
-  `lidar_high_bl`), then `sudo udevadm control --reload && sudo udevadm trigger`. Always plug each unit into the same port.
+- **When the LiDARs arrive, in this order** (each step is one command on the Pi, in the MaxDesk folder):
+  1. **Port names:** `python3 tools/lidar_ports.py --write`. It asks you to unplug them all, then plug in each
+     unit in turn (low_fl, low_br, high_fr, high_bl), and installs a fixed name per USB port (`/dev/lidar_low_fl`,
+     ...). All four use the same USB chip, so they are told apart by the PORT: always plug each into the same one.
+  2. **Is each one sending, and facing the right way?** `node tools/lidar_check.js`. Each unit's points, and the
+     nearest thing in front / left / back / right of the desk. Move a box round the desk: the right direction must
+     drop on every unit that sees it. If one shows it in the wrong direction, its `yaw` / `upsideDown` is wrong
+     (step 4 can fix that too). This step is the only check of where the whole SET points.
+  3. **The desk's own parts:** with nothing within 1 m of the desk, `node tools/lidar_check.js --find-ignore`, and
+     copy each unit's `"ignore"` line into `~/.maxdesk/desk.json`.
+  4. **Do they agree?** Park the desk still somewhere with walls round it (not the middle of an empty square room),
+     then `node tools/lidar_check.js --align`. It lines each unit's view of the room up with the first low unit's and
+     says how far its setting is off ("direction set 3.2 deg too far clockwise, really 2 cm further left than set").
+     `--align --write` saves the corrections (the old desk.json is kept as a .bak file); restart the desk and run it
+     again: it should say "already right". Units it isn't sure about are left alone. Try it now: `--align --sim`.
+  5. **In the app:** the 3D tab, **Colour each LiDAR**. A wall drawn twice in two colours means one unit is still off.
 - Tested without hardware: byte streams and a pretend serial port (Python), the desk-frame maths (Node), and the whole
   loop with four RPLIDAR-style units at odd mountings feeding the brain through `lidar_bus` (learn the room + summon
   arrive, 3 cm). Flipping the turning direction makes that test fail, as it should.

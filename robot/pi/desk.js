@@ -79,6 +79,9 @@ function waitForBridge(port, tries = 150) {
   const s = loadSettings();
   console.log(`MaxDesk ${SIM ? '(PRETEND hardware)' : `(CAN ${s.can.iface}, SPARK firmware ${s.can.firmware})`}`);
   const bridge = spawn(process.execPath, [path.join(root, 'bridge/bridge_sim.js')], { env: { ...process.env, PORT: String(s.port) }, stdio: ['ignore', 'inherit', 'inherit'] });
+  // The service runs this at raised priority (Nice=-10, systemd/maxdesk.service); the phone-app server goes back to
+  // normal, so a busy phone can't delay a control step. Lowering a child's priority needs no special rights.
+  try { if (os.getPriority(process.pid) < 0) os.setPriority(bridge.pid, 0); } catch (_) { /* not allowed or gone: harmless */ }
   let stopping = false;
   bridge.on('exit', code => { if (!stopping) { console.error(`The bridge stopped (${code}); exiting so auto-start restarts everything.`); shutdown(1); } });
   await waitForBridge(s.port);

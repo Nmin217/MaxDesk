@@ -438,18 +438,25 @@ function lidarSees(z0,z1){if(lidar3D())return z1>=.03&&z0<=deskH+.05;const h=lid
 // pulls the belief halfway there, 5 times a second.
 const LF=2,LFW=W/LF,LFH=H/LF,lfield=new Float32Array(LFW*LFH),LOC_SIG=6,LOC_MAP_AGE=8;
 let lfAt=-99,locT=0,locState='off',locInliers=0,locLost=false,locSuspect=false,locGlobalT=0,locLostT=0,locCand=null,locCandN=0;
+// The field only depends on which map cells are established, so it is rebuilt only when one of them changed: in a
+// learned room that never changes, it is built once instead of every second (it was the Pi's biggest slow step).
+const lfMask=new Uint8Array(GW*GH);let lfMaskOk=false;
 function buildField(){
+  let same=lfMaskOk;
+  for(let k=0;k<GW*GH;k++){const e=(smap[k]>0&&time-mapBorn[k]>=LOC_MAP_AGE)?1:0;if(e!==lfMask[k]){lfMask[k]=e;same=false}}
+  if(same){lfAt=time;return}
+  lfMaskOk=true;const tf=performance.now();
   const BIG=1e6,a=LF,b=LF*Math.SQRT2;
   for(let j=0;j<LFH;j++)for(let i=0;i<LFW;i++){
     const k=((j*LF)/CS|0)*GW+((i*LF)/CS|0);
-    lfield[j*LFW+i]=(i===0||j===0||i===LFW-1||j===LFH-1||(smap[k]>0&&time-mapBorn[k]>=LOC_MAP_AGE))?0:BIG}
+    lfield[j*LFW+i]=(i===0||j===0||i===LFW-1||j===LFH-1||lfMask[k])?0:BIG}
   for(let j=0;j<LFH;j++)for(let i=0;i<LFW;i++){let v=lfield[j*LFW+i];if(!v)continue;   // two-pass chamfer distance
     if(i>0)v=Math.min(v,lfield[j*LFW+i-1]+a);if(j>0){v=Math.min(v,lfield[(j-1)*LFW+i]+a);if(i>0)v=Math.min(v,lfield[(j-1)*LFW+i-1]+b);if(i<LFW-1)v=Math.min(v,lfield[(j-1)*LFW+i+1]+b)}
     lfield[j*LFW+i]=v}
   for(let j=LFH-1;j>=0;j--)for(let i=LFW-1;i>=0;i--){let v=lfield[j*LFW+i];if(!v)continue;
     if(i<LFW-1)v=Math.min(v,lfield[j*LFW+i+1]+a);if(j<LFH-1){v=Math.min(v,lfield[(j+1)*LFW+i]+a);if(i<LFW-1)v=Math.min(v,lfield[(j+1)*LFW+i+1]+b);if(i>0)v=Math.min(v,lfield[(j+1)*LFW+i-1]+b)}
     lfield[j*LFW+i]=v}
-  lfAt=time;
+  lfAt=time;perfMs.field=performance.now()-tf;
 }
 function scanScore(pts,px,py,pth,sig=LOC_SIG){const c=Math.cos(pth),s=Math.sin(pth);let sc=0,inl=0;
   for(const p of pts){const x=px+c*p[0]-s*p[1],y=py+s*p[0]+c*p[1],i=x/LF|0,j=y/LF|0;
@@ -1038,7 +1045,9 @@ function startParking(){
   parkTh=t+Math.round((T.th-t)/(2*Math.PI))*2*Math.PI;parkT=8;   // mod 2*PI here: which SIDE faces you matters
   return true;
 }
-function update(dt){time+=dt;syncTruth();
+// Time spent this step in the brain's big jobs (ms), for the Pi dry run's "what made the slowest step slow" line.
+const perfMs={loc:0,field:0,plan:0,map:0};
+function update(dt){perfMs.loc=perfMs.field=perfMs.plan=perfMs.map=0;time+=dt;syncTruth();
 
 // ============ PEOPLE ============
 for(const p of people){
@@ -1097,8 +1106,8 @@ for(const p of people){
   p.lastX = p.x; p.lastY = p.y;
 }
 
-scan();{const b={x:T.x,y:T.y,th:T.th};if(locStep(dt)){if(HWIN&&HWIN.at){HWIN.at.x+=T.x-b.x;HWIN.at.y+=T.y-b.y;HWIN.at.th+=T.th-b.th}scan()}}mapUpdate();   // a position correction moves T: re-place this frame's points before mapping
-rp-=dt; if(active&&rp<=0){const t0=performance.now();plan();const pd=(performance.now()-t0)/1000;rp=path.length?Math.min(.5,Math.max(.2,10*pd)):.7}
+scan();{const b={x:T.x,y:T.y,th:T.th},tl=performance.now(),lm=locStep(dt);perfMs.loc=performance.now()-tl;if(lm){if(HWIN&&HWIN.at){HWIN.at.x+=T.x-b.x;HWIN.at.y+=T.y-b.y;HWIN.at.th+=T.th-b.th}scan()}}{const tm=performance.now();mapUpdate();perfMs.map=performance.now()-tm}   // a position correction moves T: re-place this frame's points before mapping
+rp-=dt; if(active&&rp<=0){const t0=performance.now();plan();const pd=(performance.now()-t0)/1000;perfMs.plan=pd*1000;rp=path.length?Math.min(.5,Math.max(.2,10*pd)):.7}
 
 let cx=0,cy=0,w=0;
 if(active&&mode==='tour'&&frontierMode()&&!estop&&!locLost)frontierStep(dt,fGoal?Math.hypot(fGoal.x-T.x,fGoal.y-T.y):0);   // before du: it may change the destination

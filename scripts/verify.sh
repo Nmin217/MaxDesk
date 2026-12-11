@@ -69,6 +69,7 @@ node tests/pi/test_hardware_check.js > /tmp/hwc.log 2>&1 && ok "hardware check: 
 node tests/bridge/test_pairing.js > /tmp/pair.log 2>&1 && ok "pairing: random key, 6-digit codes, guess limits, old dev-token refused, phones pair each other" || { no "pairing"; grep FAIL /tmp/pair.log | head -5; }
 node tests/pi/test_black_box.js > /tmp/bbx.log 2>&1 && ok "black box: 60 s ring, save 5 s after a trigger, one file per incident, keep 20, safe on write errors" || { no "black box"; grep FAIL /tmp/bbx.log | head -5; }
 node tests/pi/test_wheel_watch.js > /tmp/ww.log 2>&1 && ok "wheel watch: per-wheel state, jams/stalls/faults logged once, saved history" || { no "wheel watch"; grep FAIL /tmp/ww.log | head -5; }
+node tests/pi/test_lidar_align.js > /tmp/lal.log 2>&1 && ok "LiDAR mounting check: finds yaw, spot and upside-down mistakes; unsure units left alone" || { no "LiDAR mounting check"; tail -8 /tmp/lal.log; }
 node tests/pi/test_clearance.js > /tmp/clr.log 2>&1 && ok "closest gap: desk outline to nearest LiDAR point, side and corner names" || { no "closest gap"; grep FAIL /tmp/clr.log | head -5; }
 node tests/pi/test_surface_map.js > /tmp/sfm.log 2>&1 && ok "surface map: walls in 5 cm cells where the LiDARs hit" || { no "surface map"; grep FAIL /tmp/sfm.log | head -5; }
 node tests/pi/test_wheel_check.js > /tmp/wck.log 2>&1 && ok "wheel check: steer 90/180/270/0, drive forward/back, plain-word faults, stop ends it" || { no "wheel check"; grep FAIL /tmp/wck.log | head -5; }

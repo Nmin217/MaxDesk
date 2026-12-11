@@ -188,6 +188,7 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
 .lidar-stats div{background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}.lidar-stats strong{display:block;font:600 14px/1.3 var(--mono);overflow-wrap:anywhere}
 .lidar-wrap{position:relative;aspect-ratio:1;max-height:65vh;min-height:260px;width:100%;border-radius:12px;overflow:hidden;background:#0e1a20;border:1px solid var(--line2)}
 .lidar-wrap canvas{display:block;width:100%;height:100%;touch-action:none}
+.lidar-byunit{position:absolute;left:8px;top:8px;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(8,18,24,.85);color:#e6f1f3;font:600 11px/1 inherit;cursor:pointer}.lidar-byunit[aria-pressed=true]{border-color:#4fd8ff;color:#4fd8ff}.lidar-legend .by-unit{display:none}.lidar-legend.units .by-unit{display:flex}.lidar-legend.units .by-layer{display:none}
 .lidar-follow{position:absolute;left:8px;bottom:8px;padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(8,18,24,.85);color:#e6f1f3;font:600 12px/1 inherit;cursor:pointer}
 .lidar-legend{position:absolute;right:8px;top:8px;display:grid;gap:4px;padding:7px 8px;border-radius:8px;background:rgba(8,18,24,.78);color:#cfdadd;font-size:11px}
 .lidar-legend span{display:flex;align-items:center;gap:6px}.lidar-key{width:8px;height:8px;border-radius:50%;background:#53d1b8}.lidar-key.robot{background:#c9a27a}.lidar-key.wall{background:#e0a83e}.lidar-key.low{background:#4fd8ff}.lidar-key.high{background:#b98cff}.lidar-key.person{background:#ffa24c}
@@ -319,9 +320,9 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
  <section class="panel">
   <div class="drive-head"><div><h2>What the LiDARs see</h2><p class="small" style="margin:2px 0 0">Live points from the four RPLIDAR C1s. Drag to turn the view, two fingers to move around, pinch to zoom.</p></div><span id="lidarBadge" class="tag">WAITING</span></div>
   <div class="lidar-stats"><div><span class="eyebrow">Points</span><strong id="lidarPoints">—</strong></div><div><span class="eyebrow">Farthest</span><strong id="lidarRange">—</strong></div><div><span class="eyebrow">Updated</span><strong id="lidarAge">Waiting</strong></div></div>
-  <div class="lidar-wrap"><canvas id="lidarCanvas" aria-label="3D view of the LiDAR points around the desk"></canvas><button id="lidarFollowBtn" class="lidar-follow" type="button" hidden>Follow desk</button><div class="lidar-legend"><span><i class="lidar-key low"></i>Floor LiDARs (23 cm)</span><span><i class="lidar-key high"></i>Under the desk top</span><span><i class="lidar-key wall"></i>Walls &amp; objects</span><span><i class="lidar-key person"></i>Person</span><span><i class="lidar-key robot"></i>Desk</span></div></div>
+  <div class="lidar-wrap"><canvas id="lidarCanvas" aria-label="3D view of the LiDAR points around the desk"></canvas><button id="lidarFollowBtn" class="lidar-follow" type="button" hidden>Follow desk</button><button id="lidarByUnitBtn" class="lidar-byunit" type="button" aria-pressed="false" title="Each LiDAR in its own colour: a wall drawn twice in two colours means a LiDAR's mounting setting is off">Colour each LiDAR</button><div class="lidar-legend" id="lidarLegend"><span class="by-layer"><i class="lidar-key low"></i>Floor LiDARs (23 cm)</span><span class="by-layer"><i class="lidar-key high"></i>Under the desk top</span><span class="by-unit"><i class="lidar-key" style="background:linear-gradient(90deg,#4fd8ff 25%,#ff5fd2 25% 50%,#a6f04a 50% 75%,#ffd23f 75%)"></i>Each LiDAR (puck = same colour)</span><span><i class="lidar-key wall"></i>Walls &amp; objects</span><span><i class="lidar-key person"></i>Person</span><span><i class="lidar-key robot"></i>Desk</span></div></div>
   <div id="lidarStatus" class="lidar-status" role="status" aria-live="polite">Waiting for the LiDARs…</div>
-  <p class="small lidar-note">Each RPLIDAR C1 sees one flat slice at its own height: about 500 points a turn, up to 12 m, within a few cm. Anything above or below its slice (a tabletop, a low box) is invisible to it. Walls and objects are the saved map stood up as blocks, all drawn 1 m tall (the LiDARs see where things are, not how tall they are). A person is drawn where the LiDARs see legs. A picture of the scans, not a safety system.</p>
+  <p class="small lidar-note">Each RPLIDAR C1 sees one flat slice at its own height: about 500 points a turn, up to 12 m, within a few cm. Anything above or below its slice (a tabletop, a low box) is invisible to it. Walls and objects are the saved map stood up as blocks, all drawn 1 m tall (the LiDARs see where things are, not how tall they are). A person is drawn where the LiDARs see legs. <b>Colour each LiDAR</b> (top left): if a wall shows twice in two colours, one LiDAR's mounting setting is off; on the Pi run <code>node tools/lidar_check.js --align</code>. A picture of the scans, not a safety system.</p>
  </section>
 </section>
 
@@ -619,7 +620,9 @@ var lidarFrames=[], lidarBeams=null, lidarMapSig='', lidarMapAt=0, lidarTarget={
 var lidarYaw=0.9, lidarPitch=0.75, lidarRadius=5;
 var lidarFollow=true, lidarLastPose=null, lidarMapSize=null;
 var lidarWalls=null, lidarPeople=null, lidarPersonParts=null;   // walls stood up in 3D; a figure for each person the LiDARs see
-var WALL_H_3D=1.0;   // drawn height of walls and objects: the LiDARs see two slices (23 cm and under the top), not how tall a thing is   // follow the desk until you slide the view away
+var WALL_H_3D=1.0;
+var lidarByUnit=false, lidarUnitIdx={}, LIDAR_UNIT_COLS=[[0.31,0.85,1.0],[1.0,0.37,0.82],[0.65,0.94,0.29],[1.0,0.82,0.25]];   // 'Colour each LiDAR': a double wall in two colours = a mounting setting off
+function lidarUnitColour(key){if(!(key in lidarUnitIdx))lidarUnitIdx[key]=Object.keys(lidarUnitIdx).length%LIDAR_UNIT_COLS.length;return LIDAR_UNIT_COLS[lidarUnitIdx[key]]}   // drawn height of walls and objects: the LiDARs see two slices (23 cm and under the top), not how tall a thing is   // follow the desk until you slide the view away
 var LIDAR_LOW_H=0.23, DESK_HALF_L=0.61, DESK_HALF_W=0.38, LEG_X=0.546;
 var LIDAR_DEFAULT_UNITS=[[-0.572,0.254,'low'],[0.572,-0.254,'low'],[0.528,0.3,'high'],[-0.528,-0.3,'high']];
 
@@ -694,6 +697,8 @@ function initLidar3D(){
     e.preventDefault();
     lidarRadius=Math.max(1.5,Math.min(26,lidarRadius*(1+Math.sign(e.deltaY)*0.12)));
   },{passive:false});
+  var bu=$('lidarByUnitBtn');
+  if(bu)bu.addEventListener('click',function(){lidarByUnit=!lidarByUnit;bu.setAttribute('aria-pressed',String(lidarByUnit));var lg=$('lidarLegend');if(lg)lg.classList.toggle('units',lidarByUnit);pollLidar()});
   var fb=$('lidarFollowBtn');
   if(fb)fb.addEventListener('click',function(){lidarFollow=true;fb.hidden=true;if(lidarLastPose){lidarTarget.x=lidarLastPose.x;lidarTarget.z=lidarLastPose.y}});
   return true;
@@ -774,9 +779,10 @@ function lidarScanToWorld(points,s){
     var ox=Number.isFinite(+q.ox)?+q.ox:0, oy=Number.isFinite(+q.oy)?+q.oy:0, high=q.layer==='high', h=high?deskH-0.06:LIDAR_LOW_H;
     var wx0=px+c*ox-sn*oy, wy0=py+sn*ox+c*oy, wx=wx0+Math.cos(th+a)*r, wy=wy0+Math.sin(th+a)*r;
     if(q.type==='person')persons.push(wx,wy);
-    pos.push(wx,h,wy); var k=q.type==='person'?PERSON:high?HIGH:LOW; col.push(k[0],k[1],k[2]);
+    var ukey=ox.toFixed(2)+','+oy.toFixed(2)+','+(high?1:0);
+    pos.push(wx,h,wy); var k=q.type==='person'?PERSON:lidarByUnit?lidarUnitColour(ukey):high?HIGH:LOW; col.push(k[0],k[1],k[2]);
     if(n%6===0)beams.push(wx0,h,wy0,wx,h,wy);
-    units[ox.toFixed(2)+','+oy.toFixed(2)+','+(high?1:0)]=[ox,oy,high]; if(r>far)far=r; n++}
+    units[ukey]=[ox,oy,high,ukey]; if(r>far)far=r; n++}
   return {pos:pos,col:col,beams:beams,units:units,count:n,far:far,deskH:deskH,persons:persons};
 }
 
@@ -796,7 +802,7 @@ function showLidarScan(v,s){
   lidarDeskTop.position.y=v.deskH; lidarLegs.forEach(function(l){l.scale.y=Math.max(0.2,v.deskH-0.14);l.position.y=0.14+(v.deskH-0.14)/2});
   while(lidarPucks.children.length) disposeObj(lidarPucks.children[0]);
   var us=Object.keys(v.units).map(function(k){return v.units[k]}); if(!us.length) us=LIDAR_DEFAULT_UNITS.map(function(u){return [u[0],u[1],u[2]==='high']});
-  us.forEach(function(u){var p=new THREE.Mesh(new THREE.CylinderGeometry(0.028,0.028,0.041,20),new THREE.MeshStandardMaterial({color:0x151515,emissive:u[2]?0x3a2266:0x0d4a5c,emissiveIntensity:0.9}));
+  us.forEach(function(u){var uc=lidarByUnit&&u[3]?lidarUnitColour(u[3]):null;var p=new THREE.Mesh(new THREE.CylinderGeometry(0.028,0.028,0.041,20),new THREE.MeshStandardMaterial({color:0x151515,emissive:uc?new THREE.Color(uc[0],uc[1],uc[2]):u[2]?0x3a2266:0x0d4a5c,emissiveIntensity:0.9}));
     p.position.set(u[0],u[2]?v.deskH-0.06:LIDAR_LOW_H,u[1]); lidarPucks.add(p)});
   lidarLastPose={x:+s.pose.x,y:+s.pose.y}; if(lidarFollow){lidarTarget.x=+s.pose.x; lidarTarget.z=+s.pose.y}
 }

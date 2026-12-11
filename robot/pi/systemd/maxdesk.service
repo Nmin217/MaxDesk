@@ -12,6 +12,9 @@ WorkingDirectory=/home/maxdesk/MaxDesk
 ExecStartPre=-+/sbin/ip link set can0 down
 ExecStartPre=-+/sbin/ip link set can0 up type can bitrate 1000000
 ExecStart=/usr/bin/node robot/pi/desk.js
+# Ahead of other programs on the Pi (desktop, updates, ssh), so they can't delay a 60-a-second control step. desk.js
+# puts the phone-app server it starts back at normal priority, so serving the phone never delays the motors either.
+Nice=-10
 Restart=on-failure
 RestartSec=3
 # The helpers (CAN, LiDAR, GPIO) are children: stopping the service stops them, and the SPARKs disable within 0.1 s.

@@ -3,6 +3,31 @@
 One entry per day worked. Every chat reads the newest entry at the start and adds to today's entry as it works
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
+## 2026-12-11
+- **LiDAR setup ready for when the C1s arrive** (owner: "so when it gets here we are good to go"). The steps are in
+  `robot/pi/README.md` (LiDARs), in order: port names, direction check, the desk's own parts, line them up, app.
+  - `tools/lidar_ports.py`: plug the units in one at a time, it installs a fixed `/dev/lidar_<name>` per USB port
+    (`--write`, uses sudo). Tests: `tests/pi_python/test_lidar_ports.py`.
+  - `node tools/lidar_check.js --align` (`robot/pi/lidar_align.js`): with the desk still, lines each unit's view up
+    with the first low unit's and says how far its yaw / x / y / upsideDown setting is off; `--write` saves the
+    corrections into desk.json (backup kept); unsure units are left alone. Pretend test: three planted mistakes
+    (7 deg + 3 cm, a backwards 0 mark, one mounted the other way up) all found to within 0.4 deg and 1 cm.
+    `--align --sim` shows it. Tests: `tests/pi/test_lidar_align.js` (in verify.sh).
+  - App 3D tab: **Colour each LiDAR** button: each unit's points and its puck in its own colour; a wall drawn twice
+    in two colours = a mounting setting off. Checked with a unit set 6 deg off (screenshot).
+  - What it can't know: where the whole set points (all four turned alike agree). Step 2's box check covers that.
+- **Pi speed:**
+  - The position check's distance map is rebuilt only when the map changed (it was every second): parked, 4 rebuilds
+    in 90 s instead of ~90. Results identical (drift, recovery, lidar scenarios match line for line).
+  - Tried a "faster" position search: it was 20 % slower (V8 already does it well), so it was dropped.
+  - The dry run now names what took the time in each 10 s's slowest step (position check, map rebuild, route,
+    mapping, pretend room, memory clean-up, motors/app), and whether it was computing or waiting for the processor.
+    Here the big steps are in the first ~40 s: Node compiling the big jobs (more CPU than wall time), then <5 ms.
+  - The service runs at raised priority (`Nice=-10`); the phone-app server it starts goes back to normal.
+  - Left open: run the dry run on the Pi again (`node tools/pi_dry_run.js --seconds 120`) and read the "slowest
+    step" lines; that says what the ~28 ms steps are. After `git pull`, reinstall the service for the priority:
+    `sudo bash robot/pi/systemd/install.sh`.
+
 ## 2026-12-10
 - **3D tab: walls, objects and people in 3D** (owner asked; they were flat floor pixels and dots). The map's wall cells
   (the Pi's 5 cm surface cells, or 20 cm squares from older software) stand up as blocks, joined into slabs (one
