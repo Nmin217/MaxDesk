@@ -13,10 +13,11 @@
 const CELL_M = 0.05;
 const MIN_HITS = 2;          // one stray reading isn't a wall
 const MAX_CELLS = 40000;     // memory cap (~2 km of wall at 5 cm): the oldest go first
+const KEY = 100000;          // cell key = j * KEY + i (i < KEY: a room up to 5 km wide)
 const MAX_OUT = 12000;       // cells sent to the app (keeps the room plan under the bridge's 256 KB)
 
 function createSurfaceMap({ cellM = CELL_M, minHits = MIN_HITS, maxCells = MAX_CELLS } = {}) {
-  let cells = new Map();     // "i,j" -> hit count (capped)
+  let cells = new Map();     // key j * KEY + i (numbers: cheaper than "i,j" strings on the Pi) -> hit count (capped)
   return {
     add(hits, pxToM = 0.02) {
       if (!Array.isArray(hits)) return;
@@ -24,7 +25,7 @@ function createSurfaceMap({ cellM = CELL_M, minHits = MIN_HITS, maxCells = MAX_C
         if (!h || !h.hit || h.type === 'person' || !Number.isFinite(h.x) || !Number.isFinite(h.y)) continue;
         const i = Math.floor(h.x * pxToM / cellM), j = Math.floor(h.y * pxToM / cellM);
         if (i < 0 || j < 0) continue;
-        const k = i + ',' + j, n = cells.get(k) || 0;
+        const k = j * KEY + i, n = cells.get(k) || 0;
         if (n) cells.delete(k);              // re-insert: Map order = least recently seen first
         cells.set(k, Math.min(255, n + 1));
       }
@@ -36,7 +37,7 @@ function createSurfaceMap({ cellM = CELL_M, minHits = MIN_HITS, maxCells = MAX_C
       const gw = Math.round((coarse && coarse.width_m || 0) / cellM), gh = Math.round((coarse && coarse.height_m || 0) / cellM);
       for (const [k, n] of cells) {
         if (n < minHits) continue;
-        let [i, j] = k.split(',').map(Number);
+        let i = k % KEY, j = (k - i) / KEY;
         if (gw && gh) { i = Math.min(i, gw - 1); j = Math.min(j, gh - 1); }   // a hit on the room's far edge
         if (coarse && Array.isArray(coarse.rows)) {
           const row = coarse.rows[Math.floor(j / fine)];

@@ -33,6 +33,20 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   - It rests above the app's standard chart (12.73 V = 100 %), so the app shows 100 % until it drops below that.
     Watch volts. Plan: build this battery's own chart from the test's battery log.
 - Battery + wiring resistance for the app's sag correction set to the measured **0.026 Ω** (was 0.015).
+- **Pi timing, route planning:**
+  - The planner rebuilt its "where does the desk fit, at 8 angles" grids from scratch on every replan: over half its
+    time on the Pi. It now keeps a count per cell and only updates around cells that changed (`makeDilator` in the
+    simulator).
+  - Identical grids: `tests/pi/test_planner_grids.js` compares against the old from-scratch version over 60 changing
+    maps.
+  - Pi, same conditions, old vs new: slowest route-planning steps 46-139 ms → 20-27 ms.
+  - The wall map's export now uses number keys instead of "i,j" text (cheaper).
+- **Found: the Pi is UNDER-VOLTAGE.**
+  - `vcgencmd get_throttled` = 0x50005, and dmesg "Undervoltage detected" repeating, so the CPU is throttled to
+    600 MHz (normal 1.5-1.8 GHz).
+  - That is why every timing run today was 2-3x slower than this morning's (step avg 11 ms vs 3 ms). Fix the Pi's
+    power supply before judging timing.
+- **Found: the bridge (phone-link server) uses ~85 % of a core**, more than the desk software (38 %). To look into.
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
   vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.

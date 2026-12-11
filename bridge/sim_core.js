@@ -665,12 +665,35 @@ function buildOccupancy(){
   markZones(occ);
   return occ;
 }
+// Growing obstacles by the desk's footprint (2026-12-11, Pi timing): instead of stamping every obstacle cell's kernel
+// again on every replan (over half of the planner's time on the Pi), a dilator keeps, for each cell, how many obstacle
+// cells reach it, and on each call only adds or removes the kernels of cells that changed since the last call. Same
+// grids as stamping from scratch (buildBlockedFull / buildRoomyFull below, checked in tests/pi/test_planner_grids.js).
+function makeDilator(kernLists){
+  const NC=GW*GH,L=kernLists.length,cnt=kernLists.map(()=>new Uint16Array(NC)),prev=new Uint8Array(NC);
+  const flat=kernLists.map(k=>{const f=new Int16Array(k.length*2);k.forEach(([a,b],i)=>{f[2*i]=a;f[2*i+1]=b});return f});
+  function stamp(i,d){const cx=i%GW,cy=i/GW|0;for(let k=0;k<L;k++){const c=cnt[k],f=flat[k];
+    for(let q=0;q<f.length;q+=2){const x=cx+f[q],y=cy+f[q+1];if(x>=0&&x<GW&&y>=0&&y<GH)c[y*GW+x]+=d}}}
+  return function(occ){
+    for(let i=0;i<NC;i++){const o=occ[i]?1:0;if(o!==prev[i]){stamp(i,o?1:-1);prev[i]=o}}
+    return cnt.map(c=>{const B=new Uint8Array(NC);for(let j=0;j<NC;j++)if(c[j])B[j]=1;return B});
+  };
+}
+const DILATORS=new Map();   // kernel set -> its dilator (one per margin / roomy radius)
+function dilate(occ,kernLists){let d=DILATORS.get(kernLists);if(!d){d=makeDilator(kernLists);DILATORS.set(kernLists,d)}return d(occ)}
 function buildBlocked(occ,kern,mg){
+  const B=dilate(occ,kern);
+  return blockedEdges(B,mg);
+}
+function buildBlockedFull(occ,kern,mg){   // the original: stamp every obstacle cell (kept as the reference for the test)
   const NC=GW*GH,B=[];for(let k=0;k<NKF;k++)B.push(new Uint8Array(NC));
   for(let i=0;i<NC;i++){
     if(!occ[i])continue;const cx=i%GW,cy=i/GW|0;
     for(let k=0;k<NKF;k++){const bk=B[k];for(const[a,b]of kern[k]){const x=cx+a,y=cy+b;if(x>=0&&x<GW&&y>=0&&y<GH)bk[y*GW+x]=1}}
   }
+  return blockedEdges(B,mg);
+}
+function blockedEdges(B,mg){
   for(let k=0;k<NKF;k++){
     const ac=Math.abs(Math.cos(k*DK)),as=Math.abs(Math.sin(k*DK)),ex=HW*ac+HH*as+mg,ey=HW*as+HH*ac+mg;
     for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const px=(x+.5)*CS,py=(y+.5)*CS;if(px<ex||px>W-ex||py<ey||py>H-ey)B[k][y*GW+x]=1}
@@ -762,6 +785,12 @@ const ROOMY_R=Math.hypot(HW,HH)+22, ROT_R=Math.hypot(HW,HH)+8, roomOffs=[], rotO
 for(let a=-8;a<=8;a++)for(let b=-8;b<=8;b++){const d=Math.hypot(a*CS,b*CS);if(d<=ROOMY_R+CS/2)roomOffs.push([a,b]);if(d<=ROT_R+CS/2)rotOffs.push([a,b])}
 let ROOMY=new Uint8Array(GW*GH),ROTOK=new Uint8Array(GW*GH);   // 1 = NOT roomy / NOT safe to rotate here
 function buildRoomy(occ,offs,rad){
+  if(!offs.__one)offs.__one=[offs];   // one kernel set: the dilator above, kept per offsets list
+  const R=dilate(occ,offs.__one)[0];
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const px=(x+.5)*CS,py=(y+.5)*CS;if(px<rad||px>W-rad||py<rad||py>H-rad)R[y*GW+x]=1}
+  return R;
+}
+function buildRoomyFull(occ,offs,rad){
   const R=new Uint8Array(GW*GH);
   for(let i=0;i<GW*GH;i++){
     if(!occ[i])continue;const cx=i%GW,cy=i/GW|0;
