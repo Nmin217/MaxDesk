@@ -16,6 +16,18 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   - App 3D tab: **Colour each LiDAR** button: each unit's points and its puck in its own colour; a wall drawn twice
     in two colours = a mounting setting off. Checked with a unit set 6 deg off (screenshot).
   - What it can't know: where the whole set points (all four turned alike agree). Step 2's box check covers that.
+- **Pi speed, round 2 (the other chat's drive data: up to 95 ms steps, 11 % over budget while driving; route
+  planning 34-63 ms, map rebuild 13 ms):**
+  - The planner's obstacle grids are reused while the room hasn't changed (about half its work). Identical routes:
+    parking, boxed, recovery, zones, stop-priority scenarios match line for line.
+  - On the real desk (hardware mode) a replan and a distance-map rebuild now run in slices of at most 4 / 3 ms per
+    control step; the desk follows its current path / uses the last map until the new one is ready. A new trip, Stop,
+    recovery or a moved destination throws an unfinished plan away. The browser simulator still does both in one go
+    (identical results). Hardware tests 22/22.
+  - Dry run here after warm-up: slowest steps 4-7 ms (were 11-15 ms; planning no longer shows up). The first ~20 s
+    are still slow (Node compiling), with the desk parked.
+  - Left open: rerun on the Pi while driving with the app and mirror; the position check itself (13-18 ms on the
+    Pi) is not split yet.
 - **Pi speed:**
   - The position check's distance map is rebuilt only when the map changed (it was every second): parked, 4 rebuilds
     in 90 s instead of ~90. Results identical (drift, recovery, lidar scenarios match line for line).

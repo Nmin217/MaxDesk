@@ -436,27 +436,36 @@ function lidarSees(z0,z1){if(lidar3D())return z1>=.03&&z0<=deskH+.05;const h=lid
 // "Established" = an obstacle for LOC_MAP_AGE s, so the desk doesn't line the scan up with what it just
 // drew from that same (drifted) scan. Search: +-8 px / +-4 deg in coarse steps, then fine; the best pose
 // pulls the belief halfway there, 5 times a second.
-const LF=2,LFW=W/LF,LFH=H/LF,lfield=new Float32Array(LFW*LFH),LOC_SIG=6,LOC_MAP_AGE=8;
+const LF=2,LFW=W/LF,LFH=H/LF,LOC_SIG=6,LOC_MAP_AGE=8;
+// Two buffers: a new field is built in lfNext and swapped in when complete. On the real desk the build is spread over
+// several control steps (FIELD_BUDGET_MS each) while position checks keep using the last complete field.
+let lfield=new Float32Array(LFW*LFH),lfNext=new Float32Array(LFW*LFH),fieldG=null,fieldDeadline=Infinity;const FIELD_BUDGET_MS=3;
 let lfAt=-99,locT=0,locState='off',locInliers=0,locLost=false,locSuspect=false,locGlobalT=0,locLostT=0,locCand=null,locCandN=0;
 // The field only depends on which map cells are established, so it is rebuilt only when one of them changed: in a
 // learned room that never changes, it is built once instead of every second (it was the Pi's biggest slow step).
 const lfMask=new Uint8Array(GW*GH);let lfMaskOk=false;
-function buildField(){
+function fieldSlice(){const t=performance.now();fieldDeadline=t+FIELD_BUDGET_MS;if(fieldG.next().done)fieldG=null;perfMs.field+=performance.now()-t}
+function buildField(){fieldDeadline=Infinity;const g=fieldJob();while(!g.next().done);}
+function* fieldJob(){
   let same=lfMaskOk;
   for(let k=0;k<GW*GH;k++){const e=(smap[k]>0&&time-mapBorn[k]>=LOC_MAP_AGE)?1:0;if(e!==lfMask[k]){lfMask[k]=e;same=false}}
   if(same){lfAt=time;return}
-  lfMaskOk=true;const tf=performance.now();
+  lfMaskOk=true;const t0=time,F=lfNext;
   const BIG=1e6,a=LF,b=LF*Math.SQRT2;
   for(let j=0;j<LFH;j++)for(let i=0;i<LFW;i++){
     const k=((j*LF)/CS|0)*GW+((i*LF)/CS|0);
-    lfield[j*LFW+i]=(i===0||j===0||i===LFW-1||j===LFH-1||lfMask[k])?0:BIG}
-  for(let j=0;j<LFH;j++)for(let i=0;i<LFW;i++){let v=lfield[j*LFW+i];if(!v)continue;   // two-pass chamfer distance
-    if(i>0)v=Math.min(v,lfield[j*LFW+i-1]+a);if(j>0){v=Math.min(v,lfield[(j-1)*LFW+i]+a);if(i>0)v=Math.min(v,lfield[(j-1)*LFW+i-1]+b);if(i<LFW-1)v=Math.min(v,lfield[(j-1)*LFW+i+1]+b)}
-    lfield[j*LFW+i]=v}
-  for(let j=LFH-1;j>=0;j--)for(let i=LFW-1;i>=0;i--){let v=lfield[j*LFW+i];if(!v)continue;
-    if(i<LFW-1)v=Math.min(v,lfield[j*LFW+i+1]+a);if(j<LFH-1){v=Math.min(v,lfield[(j+1)*LFW+i]+a);if(i<LFW-1)v=Math.min(v,lfield[(j+1)*LFW+i+1]+b);if(i>0)v=Math.min(v,lfield[(j+1)*LFW+i-1]+b)}
-    lfield[j*LFW+i]=v}
-  lfAt=time;perfMs.field=performance.now()-tf;
+    F[j*LFW+i]=(i===0||j===0||i===LFW-1||j===LFH-1||lfMask[k])?0:BIG}
+  for(let j=0;j<LFH;j++){   // two-pass chamfer distance
+    for(let i=0;i<LFW;i++){let v=F[j*LFW+i];if(!v)continue;
+      if(i>0)v=Math.min(v,F[j*LFW+i-1]+a);if(j>0){v=Math.min(v,F[(j-1)*LFW+i]+a);if(i>0)v=Math.min(v,F[(j-1)*LFW+i-1]+b);if(i<LFW-1)v=Math.min(v,F[(j-1)*LFW+i+1]+b)}
+      F[j*LFW+i]=v}
+    if((j&15)===15&&performance.now()>fieldDeadline)yield}
+  for(let j=LFH-1;j>=0;j--){
+    for(let i=LFW-1;i>=0;i--){let v=F[j*LFW+i];if(!v)continue;
+      if(i<LFW-1)v=Math.min(v,F[j*LFW+i+1]+a);if(j<LFH-1){v=Math.min(v,F[(j+1)*LFW+i]+a);if(i<LFW-1)v=Math.min(v,F[(j+1)*LFW+i+1]+b);if(i>0)v=Math.min(v,F[(j+1)*LFW+i-1]+b)}
+      F[j*LFW+i]=v}
+    if((j&15)===0&&performance.now()>fieldDeadline)yield}
+  lfNext=lfield;lfield=F;lfAt=t0;   // swap in the finished field
 }
 function scanScore(pts,px,py,pth,sig=LOC_SIG){const c=Math.cos(pth),s=Math.sin(pth);let sc=0,inl=0;
   for(const p of pts){const x=px+c*p[0]-s*p[1],y=py+s*p[0]+c*p[1],i=x/LF|0,j=y/LF|0;
@@ -529,9 +538,10 @@ function locStep(dt){
   if((G===T&&!HWIN)||!locOn()){locState='off';locLost=false;locSuspect=false;return false}
   if(jolt){jolt=false;locSuspect=true;locT=.2}   // felt a shove: stop mapping and check the position right now
   if(!locLost)gsJob=null;
+  if(fieldG)fieldSlice();   // a field rebuild in progress (real desk) carries on every step
   if(gsJob){const g=gsStep(GS_BUDGET_MS);return g===undefined?false:acceptGlobal(g)}   // a sliced search carries on every step
   if((locT+=dt)<.2)return false;locT=0;
-  if(time-lfAt>1)buildField();
+  if(time-lfAt>1){if(!HWIN)buildField();else if(!fieldG){fieldG=fieldJob();fieldSlice()}}
   if(locLost){
     locLostT+=.2;
     if(locLostT>=10&&locLostT<10.2)batAlert('Lost: I can\'t work out where I am. Push me back near the dock, or Forget map and Learn the room.');
@@ -759,7 +769,7 @@ function buildOccupancy(){
   markZones(occ);
   return occ;
 }
-function buildBlocked(occ,kern,mg){
+function buildBlocked(occ,kern,mg,clearStart=true){
   const NC=GW*GH,B=[];for(let k=0;k<NKF;k++)B.push(new Uint8Array(NC));
   for(let i=0;i<NC;i++){
     if(!occ[i])continue;const cx=i%GW,cy=i/GW|0;
@@ -769,14 +779,18 @@ function buildBlocked(occ,kern,mg){
     const ac=Math.abs(Math.cos(k*DK)),as=Math.abs(Math.sin(k*DK)),ex=HW*ac+HH*as+mg,ey=HW*as+HH*ac+mg;
     for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const px=(x+.5)*CS,py=(y+.5)*CS;if(px<ex||px>W-ex||py<ey||py>H-ey)B[k][y*GW+x]=1}
   }
+  if(!clearStart)return B;
   const sx=T.x/CS|0,sy=T.y/CS|0;
   for(let k=0;k<NKF;k++)for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const x=sx+a,y=sy+b;if(x>=0&&x<GW&&y>=0&&y<GH)B[k][y*GW+x]=0}
   return B;
 }
 const _NS=GW*GH*NK,_G=new Float32Array(_NS),_P=new Int32Array(_NS),_Cl=new Uint8Array(_NS),_HF=new Float32Array(_NS*10),_HI=new Int32Array(_NS*10);
 const HW_W=1.5, SECTOR_PEN=45, MAX_POPS=64000;   // heuristic weight, cost of NOT parking above/below you, search cap
-function planOri(B,Bt){
-  const NC=GW*GH,G=_G,P=_P,Cl=_Cl;G.fill(1e9);P.fill(-1);Cl.fill(0);
+// The search is split into start / run (until done or a deadline) / result, so on the real desk it can be spread over
+// several control steps (see planJob). planOri = all three at once, as before.
+function planOri(B,Bt,S=T){const j=planOriStart(B,Bt,S);planOriRun(j,Infinity);return planOriResult(j)}
+function planOriStart(B,Bt,S){
+  const NC=GW*GH,G=_G;G.fill(1e9);_P.fill(-1);_Cl.fill(0);
   const goHome=mode==='home'||mode==='tour',dd=dest(),gx=dd.x,gy=dd.y;
   // goal = (cell, orientation). Near you: a ring cell AND the parking orientation for that cell, so the turn to face
   // you is planned (and footprint-checked) on the way in. Cells directly above/below you (table horizontal) are free;
@@ -792,14 +806,21 @@ function planOri(B,Bt){
       kPk[c]=((Math.round(t/DK)%NK)+NK)%NK;
     }
   }
-  let hn=0;
+  const sx=Math.max(0,Math.min(GW-1,S.x/CS|0)),sy=Math.max(0,Math.min(GH-1,S.y/CS|0));
+  const k0=((Math.round(S.th/DK)%NK)+NK)%NK;
+  const s0=k0*NC+sy*GW+sx;G[s0]=0;_HF[0]=hfa[s0%NC];_HI[0]=s0;
+  return {B,Bt,ring,kPk,gpen,hfa,hn:1,goalS:-1,pops:0,bestS:-1,bestC:1e18,done:false};
+}
+// Runs the search until it is finished (true) or performance.now() passes `deadline` (false: call again to carry on).
+function planOriRun(j,deadline){
+  if(j.done)return true;
+  const NC=GW*GH,G=_G,P=_P,Cl=_Cl,B=j.B,Bt=j.Bt,ring=j.ring,kPk=j.kPk,gpen=j.gpen,hfa=j.hfa;
+  let hn=j.hn,goalS=j.goalS,pops=j.pops,bestS=j.bestS,bestC=j.bestC,n=0;
   const push=(f,i)=>{let k=hn++;while(k>0){const p=(k-1)>>1;if(_HF[p]<=f)break;_HF[k]=_HF[p];_HI[k]=_HI[p];k=p}_HF[k]=f;_HI[k]=i};
   const pop=()=>{const ri=_HI[0],lf=_HF[--hn],li=_HI[hn];if(hn>0){let k=0;for(;;){const a=2*k+1;if(a>=hn)break;let m=a;if(a+1<hn&&_HF[a+1]<_HF[a])m=a+1;if(_HF[m]>=lf)break;_HF[k]=_HF[m];_HI[k]=_HI[m];k=m}_HF[k]=lf;_HI[k]=li}return ri};
-  const sx=Math.max(0,Math.min(GW-1,T.x/CS|0)),sy=Math.max(0,Math.min(GH-1,T.y/CS|0));
-  const k0=((Math.round(T.th/DK)%NK)+NK)%NK;
-  const s0=k0*NC+sy*GW+sx;G[s0]=0;push(hfa[s0%NC],s0);
-  let goalS=-1,pops=0,bestS=-1,bestC=1e18;
+  let done=true;
   while(hn>0){
+    if((++n&255)===0&&performance.now()>deadline){done=false;break}
     const e=pop();
     if(e<0){goalS=-e-1;break}                       // a goal entry reached the top: it is the cheapest total
     const s=e;if(Cl[s])continue;Cl[s]=1;
@@ -830,11 +851,29 @@ function planOri(B,Bt){
       if(ng<G[ns]){G[ns]=ng;P[ns]=s;push(ng+hfa[c],ns)}
     }
   }
-  if(goalS<0)goalS=bestS;                          // search was cut short: use the best goal found so far
+  j.hn=hn;j.goalS=goalS;j.pops=pops;j.bestS=bestS;j.bestC=bestC;j.done=done;
+  return done;
+}
+function planOriResult(j){
+  const NC=GW*GH,P=_P;let goalS=j.goalS;
+  if(goalS<0)goalS=j.bestS;                        // search was cut short: use the best goal found so far
   if(goalS<0)return [];
   const out=[];
   for(let s=goalS;s!==-1;s=P[s]){const c=s%NC,k=(s/NC)|0;out.push({x:(c%GW+.5)*CS,y:((c/GW|0)+.5)*CS,th:k*DK,k})}
   return out.reverse();
+}
+// The planner's grids (where the desk fits at each angle, where it may turn) depend only on the occupancy grid, and
+// that rarely changes between replans (2-5 a second): rebuild them only when it did. The only per-plan part is the
+// start cells cleared round the desk, done on a copy. Same grids as building them every time, about half the work.
+let pgOcc=null,pgBt0=null,pgBs0=null;const pgBt=[],pgBs=[];for(let k=0;k<NKF;k++){pgBt.push(new Uint8Array(GW*GH));pgBs.push(new Uint8Array(GW*GH))}
+function planGrids(occ,S){
+  let same=!!pgOcc;if(same)for(let i=0;i<GW*GH;i++)if(occ[i]!==pgOcc[i]){same=false;break}
+  if(!same){pgOcc=occ;ROOMY=buildRoomy(occ,roomOffs,ROOMY_R);ROTOK=buildRoomy(occ,rotOffs,ROT_R);
+    pgBt0=buildBlocked(occ,KERN_TIGHT,MG_TIGHT,false);pgBs0=buildBlocked(occ,KERN_STRICT,MG_STRICT,false)}
+  const sx=S.x/CS|0,sy=S.y/CS|0;
+  for(let k=0;k<NKF;k++){pgBt[k].set(pgBt0[k]);pgBs[k].set(pgBs0[k]);
+    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const x=sx+a,y=sy+b;if(x>=0&&x<GW&&y>=0&&y<GH){pgBt[k][y*GW+x]=0;pgBs[k][y*GW+x]=0}}}
+  return {Bt:pgBt,Bs:pgBs};
 }
 // Try the spot above/below you first (table ends up horizontal); use it unless it means a big detour.
 function planBest(B){return planOri(B)}
@@ -864,18 +903,25 @@ function buildRoomy(occ,offs,rad){
   for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const px=(x+.5)*CS,py=(y+.5)*CS;if(px<rad||px>W-rad||py<rad||py>H-rad)R[y*GW+x]=1}
   return R;
 }
-function plan(){
+// A replan as a job: it pauses (yield) whenever the step's time budget (planDeadline) runs out and carries on in the
+// next step, while the desk keeps following its current path. In the browser simulator the deadline is never reached,
+// so it runs in one go exactly as before. S = where the desk was when the job started (the search starts there).
+let planDeadline=Infinity,planG=null,planCpu=0,planMode='',planDest0={x:0,y:0};const PLAN_BUDGET_MS=4;
+function* searchJob(B,Bt,S){const j=planOriStart(B,Bt,S);while(!planOriRun(j,planDeadline))yield;return planOriResult(j)}
+function plan(){planDeadline=Infinity;const g=planJob();while(!g.next().done);}
+function* planJob(){
+  const S={x:T.x,y:T.y,th:T.th};
   const occ=buildOccupancy();
-  for(let i=0;i<GW*GH;i++)RISK[i]=(seen[i]?0:UNK_PEN)+Math.min(TRAF_MAX,traffic[i]*TRAF_K)+stuckP[i];ROOMY=buildRoomy(occ,roomOffs,ROOMY_R);ROTOK=buildRoomy(occ,rotOffs,ROT_R);
-  const Bt=buildBlocked(occ,KERN_TIGHT,MG_TIGHT),Bs=buildBlocked(occ,KERN_STRICT,MG_STRICT);
+  for(let i=0;i<GW*GH;i++)RISK[i]=(seen[i]?0:UNK_PEN)+Math.min(TRAF_MAX,traffic[i]*TRAF_K)+stuckP[i];
+  const {Bt,Bs}=planGrids(occ,S);
   let r;
   if(time<squeezeUntil){   // flipping between a strict route and a tight one every replan made the desk go back and forth
-    r=planOri(Bt,Bt);squeeze=true;
-    if(!r.length){r=planOri(Bs,Bt);squeeze=false}
+    r=yield* searchJob(Bt,Bt,S);squeeze=true;
+    if(!r.length){r=yield* searchJob(Bs,Bt,S);squeeze=false}
   }else{
-    r=planOri(Bs,Bt);squeeze=false;
+    r=yield* searchJob(Bs,Bt,S);squeeze=false;
     if(!r.length){   // nothing fits with the full margin: retry tighter (the supervisor still guards contact)
-      const r2=planOri(Bt,Bt);
+      const r2=yield* searchJob(Bt,Bt,S);
       if(r2.length){r=r2;squeeze=true;squeezeUntil=time+3}
     }
   }
@@ -1107,7 +1153,13 @@ for(const p of people){
 }
 
 scan();{const b={x:T.x,y:T.y,th:T.th},tl=performance.now(),lm=locStep(dt);perfMs.loc=performance.now()-tl;if(lm){if(HWIN&&HWIN.at){HWIN.at.x+=T.x-b.x;HWIN.at.y+=T.y-b.y;HWIN.at.th+=T.th-b.th}scan()}}{const tm=performance.now();mapUpdate();perfMs.map=performance.now()-tm}   // a position correction moves T: re-place this frame's points before mapping
-rp-=dt; if(active&&rp<=0){const t0=performance.now();plan();const pd=(performance.now()-t0)/1000;perfMs.plan=pd*1000;rp=path.length?Math.min(.5,Math.max(.2,10*pd)):.7}
+// Replanning. On the real desk (HWIN) a replan may take PLAN_BUDGET_MS of each control step and finish over several
+// steps, so the 60-a-second control loop is never held up by it (it took up to 60 ms on the Pi). Anything that asks
+// for a fresh plan meanwhile (rp=0: new trip, Stop, recovery) or the destination moving throws the unfinished one away.
+if(planG&&(!active||rp<=0||mode!==planMode||Math.hypot(dest().x-planDest0.x,dest().y-planDest0.y)>CS)){planG=null;rp=0}   // rp=0: plan afresh now
+if(!planG){rp-=dt;if(active&&rp<=0){planG=planJob();planCpu=0;planMode=mode;planDest0={...dest()};rp=1e9}}   // 1e9 while running: someone setting rp=0 = asking for a fresh plan
+if(planG){const t0=performance.now();planDeadline=HWIN?t0+PLAN_BUDGET_MS:Infinity;const r=planG.next();const d=performance.now()-t0;planCpu+=d;perfMs.plan=d;
+  if(r.done){planG=null;const pd=planCpu/1000;rp=path.length?Math.min(.5,Math.max(.2,10*pd)):.7}}
 
 let cx=0,cy=0,w=0;
 if(active&&mode==='tour'&&frontierMode()&&!estop&&!locLost)frontierStep(dt,fGoal?Math.hypot(fGoal.x-T.x,fGoal.y-T.y):0);   // before du: it may change the destination
