@@ -21,18 +21,19 @@ Change anything: edit the numbers at the top of `corner_cap.py` and run `python3
 A separate part (`lidar_tower.stl`) that sits on the cap and holds an RPLIDAR C1 in a snug pocket, no screws.
 Its column stands at the corner beside the NEO (1.6 mm outside the motor's 3 mm keep-out); the LiDAR sits 24 mm
 above the motor top (air gap: the motor gets hot), its scan 230 mm off the floor, where the desk software expects it.
-Picture: `lidar_tower.png`.
+Picture: `lidar_tower.png`. At these two corners use **`corner_cap_lidar.stl`**: the same cap with a 1.5 mm deep
+pocket in its top, the shape of the tower's foot. The foot sits in it, so the tower can't turn. No pins or extra
+screws: the one corner screw holds it all.
 
-1. Print it **upright** (foot on the bed) with **supports from the build plate only** (under the LiDAR seat).
-   PETG, 4 walls, 30 % infill. 48 cm3.
-2. Cut two 6 mm pieces of 1.75 mm filament: the pins. Push them into the two small holes on the cap's top.
-3. Set the tower on the cap: the pins go into the holes under its foot.
-4. The corner screw goes down through the tower (a long screwdriver through the hole in the pocket floor) and the
-   cap into the module. It must be about **14 mm (9/16 in) longer than the module's own** screw: 1/2 in longer, or
-   5/8 in if that doesn't bottom out. Snug, not tight.
-5. Drop the LiDAR in, its **0 degree mark facing the desk's front**, cable out through one of the four notches.
+1. Print the tower **upright** (foot on the bed) with **supports from the build plate only** (under the LiDAR seat).
+   PETG, 4 walls, 30 % infill. Print `corner_cap_lidar.stl` like the plain cap (top face down, no supports).
+2. Cap on the module as above (steps 2-3), then set the tower's foot into the pocket on the cap's top.
+3. The corner screw goes down through the tower (a long screwdriver through the hole in the pocket floor) and the
+   cap into the module. It must be **1/2 in longer than the module's own** screw (12.6 mm). Snug, not tight.
+4. Drop the LiDAR in, its **0 degree mark facing the desk's front**, cable out through one of the four notches.
    Loose? One layer of electrical tape round its base. Tight? File the pocket.
-6. Then `node tools/lidar_check.js` on the Pi, and set its position in `~/.maxdesk/desk.json`.
+5. Then `node tools/lidar_check.js` on the Pi, and set its position in `~/.maxdesk/desk.json`.
 
-Measure, then change in `corner_cap.py` and rebuild: `WINDOW_H` (table to the middle of the C1's window: 29.8 mm,
-measured: the middle of the round top part) and `MOTOR_TOP` (48 mm, from "a little under 2 in"). Rebuild needs `pip install cadquery`.
+Measured (owner, 2026-12-11), in `corner_cap.py`: `WINDOW_H` 29.8 mm (the middle of the C1's round part: it starts
+0.91 in up and is 0.524 in tall; the C1 is 1.61 in tall) and `MOTOR_TOP` 48 mm ("a little under 2 in"). Change and
+rebuild: `pip install cadquery`, `python3 corner_cap.py`.

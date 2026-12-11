@@ -129,8 +129,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **3D print: LiDAR tower** (`hardware/cad/corner_cap/`: `lidar_tower.stl/.step`, picture, FIT.md section), for
   the front-left and back-right corners. A separate part on the corner cap: column at the corner beside the NEO
   (1.6 mm outside its keep-out), C1 in a snug pocket on top (no screws: owner has no spare M2.5; tape the base if
-  loose), 24 mm air gap above the motor (heat), scan at 230 mm. Held by the corner screw (~14 mm longer) and two
-  1.75 mm filament pins (2 small holes added to the cap's top). Printed upright with supports under the seat.
+  loose), 24 mm air gap above the motor (heat), scan at 230 mm. Held by the corner screw (1/2 in longer); its
+  foot sits in a 1.5 mm pocket of its own shape in `corner_cap_lidar.stl` (the LiDAR corners' cap) so it can't turn
+  (owner didn't want filament pins; M3s have nowhere to grip). Printed upright with supports under the seat.
   Owner measured: motor top ~48 mm above the module top, C1 bottom holes ~1.6 in apart (M3 doesn't fit: M2.5).
   Window height measured (round part 0.91 in up, 0.524 in tall): scan 29.8 mm up the C1; tower rebuilt.
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
