@@ -149,6 +149,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   the pretend desk drove backwards to its summon, so the hand was on the wrong side. Found: the brain's safety lets it
   drive while it can still stop 10 cm short (STOP_GAP), so on blocks (gap never closes) a hand 25 cm out does not stop
   it; move the hand in (stops under ~10 cm). New test `tests/pi/test_real_lidar_bench.js` (in verify.sh: 42 pass).
+- **LiDAR left/right check (bench): PASSED.** A laptop at the C1's front-left read ~330 deg; moved a quarter turn
+  clockwise (seen from above) to its right it read ~100 deg: the C1 counts clockwise from the top, as lidar_bus.js
+  assumes, and the owner's "front" is the 0-degree mark. Something ~0.5 m away at 50-69 deg stays put on the bench
+  (motor or cables), so the bench test-3 run uses `--real-lidar-range 0.4`. The Pi restarted by itself ~17:58
+  (log cut mid-line; no throttling since): cause not known yet.
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
   vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.
