@@ -4,6 +4,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-11
+- **3D print 1 of the list: Pi 5 mount** (`hardware/cad/pi5_mount/`, script + STEP + STL + picture). 120 x 60 x 4 mm
+  plate, 4 posts 6 mm tall on the Pi 5's holes (58 x 49 mm, 2.2 mm pilots for M2.5 screws or the HAT's standoffs), 4
+  #10-32 holes (104 x 36 mm) to the belly pan outside the Pi, air window. PETG/ABS, flat, no supports. Left open: the
+  owner prints it and checks the fit; next print: battery corner blocks (needs the battery's size).
 - **LiDAR setup ready for when the C1s arrive** (owner: "so when it gets here we are good to go"). The steps are in
   `robot/pi/README.md` (LiDARs), in order: port names, direction check, the desk's own parts, line them up, app.
   - `tools/lidar_ports.py`: plug the units in one at a time, it installs a fixed `/dev/lidar_<name>` per USB port
