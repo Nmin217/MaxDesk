@@ -60,6 +60,28 @@ SCREW_D = 5.0             # #10 clearance
 HEAD_D, HEAD_SEAT = 11.0, 2.0   # counterbore for the screw head, 2 mm deep into the cap
 HOLE_COMP = 0.15          # holes print small: added to every hole diameter
 
+# ---- LiDAR tower (2026-12-11): a separate part that sits on the cap at the 2 LiDAR corners (front-left, back-right)
+# and holds an RPLIDAR C1 in a snug pocket, no screws (the owner has no M2.5 to spare). Held down by the same corner
+# screw (longer again by TOWER_FOOT_T); two pins (scraps of 1.75 mm filament) between it and the cap stop it turning. Its column stands over the corner,
+# clear of the NEO; the LiDAR sits above the motor with an air gap, its scan at SCAN_H_FLOOR.
+MOTOR_TOP = 48.0          # the NEO's top (with its wire bump) above the module's top surface (owner: "a little under 2 in")
+SCAN_H_FLOOR = 230.0      # the low LiDARs' scan height off the floor that the desk software expects (bay watch: 23 cm)
+WINDOW_H = 30.0           # the C1's scan (middle of its window) above its base: A GUESS, measure it and change this
+LIDAR_W = 55.6            # the C1's base is 55.6 mm square (datasheet)
+LIDAR_HOLE_PITCH = 40.6   # its 4 bottom holes are ~1.6 in apart (owner): small holes under them, for screws one day
+POCKET_CLEAR = 0.4        # pocket bigger than the LiDAR by this (snug: tape the base if it's loose, file if tight)
+POCKET_DEPTH = 10.0       # pocket walls: well below the window
+POCKET_WALL = 2.4
+NOTCH_W = 16.0            # a gap in the middle of each wall: the cable leaves through one, a finger lifts it out
+SEAT_T = 4.0
+LIDAR_C = 11.0            # the LiDAR's centre, in from each outer face: its edges land about at the lip, so it
+                          # sees along both sides of the desk
+COL_LO, COL_HI = -(SKIRT_GAP + SKIRT_T), 20.0   # the column's footprint (each axis), from the skirt's outer face in
+BORE_D = 12.0             # a hole down through the tower over the corner screw: the screwdriver goes in from the top
+TOWER_FOOT_T = 5.0        # the tower's foot on the cap; the corner screw gets this much longer again
+PEG_D, PEG_H = 2.0, 3.0   # pin holes (for 1.75 mm filament pins) in the foot's underside and the cap's top
+PEGS = ((16.0, 2.0), (2.0, 16.0))
+
 SKIRT_DROP = TOP_TO_PLATE2_BOTTOM + SKIRT_BELOW_PLATE2
 
 
@@ -89,6 +111,51 @@ def build():
                     .circle((SCREW_D + HOLE_COMP) / 2).extrude(RECESS_DEPTH + t))
     part = part.cut(cq.Workplane("XY").workplane(offset=t - HEAD_SEAT).center(SCREW_IN, SCREW_IN)
                     .circle((HEAD_D + HOLE_COMP) / 2).extrude(HEAD_SEAT))
+    for x, y in PEGS:   # pin holes for the LiDAR tower (harmless on the other two corners)
+        part = part.cut(cq.Workplane("XY").workplane(offset=t - PEG_H).center(x, y)
+                        .circle((PEG_D + HOLE_COMP) / 2).extrude(PEG_H))
+    return part
+
+
+def tower_levels():
+    """z (mm, up from the module's top surface) of: the LiDAR's base (seat top), the seat's underside, the foot."""
+    base = SCAN_H_FLOOR - TOP_TO_FLOOR - WINDOW_H
+    return base, base - SEAT_T, PLATE_T
+
+
+def build_tower():
+    base, under, foot = tower_levels()
+    w = COL_HI - COL_LO
+    col = (cq.Workplane("XY").workplane(offset=foot).center((COL_LO + COL_HI) / 2, (COL_LO + COL_HI) / 2)
+           .rect(w, w).extrude(under - foot).edges("|Z").fillet(3))
+    ow = LIDAR_W + 2 * POCKET_CLEAR + 2 * POCKET_WALL
+    seat = (cq.Workplane("XY").workplane(offset=under).center(LIDAR_C, LIDAR_C).rect(ow, ow)
+            .extrude(SEAT_T + POCKET_DEPTH).edges("|Z").fillet(5))
+    iw = LIDAR_W + 2 * POCKET_CLEAR
+    seat = seat.cut(cq.Workplane("XY").workplane(offset=base).center(LIDAR_C, LIDAR_C).rect(iw, iw)
+                    .extrude(POCKET_DEPTH).edges("|Z").fillet(3))
+    for dx, dy, ww, hh in ((0, 1, NOTCH_W, ow), (1, 0, ow, NOTCH_W)):   # a notch across the middle of each wall
+        seat = seat.cut(cq.Workplane("XY").workplane(offset=base).center(LIDAR_C, LIDAR_C).rect(ww, hh)
+                        .extrude(POCKET_DEPTH))
+    part = col.union(seat)
+    for sx in (-1, 1):   # small holes under the LiDAR's own screw holes (screws one day; also let air under it)
+        for sy in (-1, 1):
+            part = part.cut(cq.Workplane("XY").workplane(offset=under).center(LIDAR_C + sx * LIDAR_HOLE_PITCH / 2,
+                            LIDAR_C + sy * LIDAR_HOLE_PITCH / 2).circle(1.5).extrude(SEAT_T))
+    part = part.cut(cq.Workplane("XY").workplane(offset=foot).center(SCREW_IN, SCREW_IN)   # screwdriver bore
+                    .circle(BORE_D / 2).extrude(base - foot))
+    part = part.cut(cq.Workplane("XY").workplane(offset=foot).center(SCREW_IN, SCREW_IN)   # the screw itself
+                    .circle((SCREW_D + HOLE_COMP) / 2).extrude(TOWER_FOOT_T))
+    part = part.cut(cq.Workplane("XY").workplane(offset=foot + TOWER_FOOT_T).center(SCREW_IN, SCREW_IN)
+                    .circle(BORE_D / 2).extrude(1))
+    # the foot: the column's bottom TOWER_FOOT_T is solid round the screw; the bore above starts at the foot's top
+    part = part.cut(cq.Workplane("XY").workplane(offset=foot).center(SCREW_IN, SCREW_IN)
+                    .circle(BORE_D / 2).extrude(TOWER_FOOT_T)).union(
+        cq.Workplane("XY").workplane(offset=foot).center(SCREW_IN, SCREW_IN).circle(BORE_D / 2)
+        .circle((SCREW_D + HOLE_COMP) / 2).extrude(TOWER_FOOT_T))
+    for x, y in PEGS:
+        part = part.cut(cq.Workplane("XY").workplane(offset=foot).center(x, y).circle((PEG_D + HOLE_COMP) / 2)
+                        .extrude(PEG_H))
     return part
 
 
@@ -111,6 +178,22 @@ def check():
         f"({LIP_OUT:.0f} mm on the straight): room for the trim's groove")
     lift = PLATE_T - HEAD_SEAT + RECESS_DEPTH
     say(lift <= 9.6, f"corner screw head rises {lift:.1f} mm: use a screw 3/8 in (9.5 mm) longer")
+    # LiDAR tower
+    base, under, foot = tower_levels()
+    axis = (WHEEL_IN, WHEEL_IN)
+    far = math.hypot(axis[0] - COL_HI, axis[1] - COL_HI) - (NEO_R + NEO_GAP)
+    say(far >= 0, f"tower column is {far:.1f} mm clear of the NEO keep-out")
+    say(under - MOTOR_TOP >= 15, f"air gap between the motor top and the LiDAR seat: {under - MOTOR_TOP:.0f} mm")
+    say(abs(TOP_TO_FLOOR + base + WINDOW_H - SCAN_H_FLOOR) < 0.5, f"LiDAR scan {TOP_TO_FLOOR + base + WINDOW_H:.0f} mm "
+        f"off the floor (window {WINDOW_H:.0f} mm up the LiDAR: a guess until measured)")
+    say(base + WINDOW_H - (base + POCKET_DEPTH) >= 10, f"pocket walls stop {WINDOW_H - POCKET_DEPTH:.0f} mm below the "
+        "scan: they don't block the view")
+    peg_bore = min(math.hypot(x - SCREW_IN, y - SCREW_IN) for x, y in PEGS) - PEG_D / 2 - BORE_D / 2
+    say(peg_bore >= 1.5, f"pin holes are {peg_bore:.1f} mm clear of the screwdriver bore")
+    say(PEG_H < PLATE_T, "pin holes don't go through the cap's top")
+    total = (PLATE_T - HEAD_SEAT + RECESS_DEPTH) + TOWER_FOOT_T
+    say(True, f"at the LiDAR corners the corner screw is {total:.1f} mm longer than the module's own "
+        f"({total / 25.4:.2f} in: 1/2 in longer, or 5/8 in if it doesn't bottom out)")
     return ok
 
 
@@ -123,6 +206,18 @@ if __name__ == "__main__":
     printable = part.rotate((0, 0, 0), (1, 0, 0), 180)
     cq.exporters.export(printable, os.path.join(here, "corner_cap.step"))
     cq.exporters.export(printable, os.path.join(here, "corner_cap.stl"), tolerance=0.05, angularTolerance=0.1)
+    tower = build_tower()
+    base, under, foot = tower_levels()
+    # printed upright, foot on the bed: supports under the seat (from the build plate only)
+    t_print = tower
+    cq.exporters.export(t_print, os.path.join(here, "lidar_tower.step"))
+    cq.exporters.export(t_print, os.path.join(here, "lidar_tower.stl"), tolerance=0.05, angularTolerance=0.1)
+    tb = tower.val().BoundingBox()
+    print(f"wrote lidar_tower.step / .stl: {tb.xlen:.1f} x {tb.ylen:.1f} x {tb.zlen:.1f} mm, "
+          f"{tower.val().Volume() / 1000:.1f} cm3 of plastic")
+    both = part.union(tower)
+    cq.exporters.export(both, os.path.join(here, "corner_cap_with_lidar.svg"),
+                        opt={"projectionDir": (-1.0, -0.6, 0.55), "showHidden": False, "width": 700, "height": 600})
     bb = part.val().BoundingBox()
     print(f"wrote corner_cap.step / .stl: {bb.xlen:.1f} x {bb.ylen:.1f} x {bb.zlen:.1f} mm, "
           f"{part.val().Volume() / 1000:.1f} cm3 of plastic")
