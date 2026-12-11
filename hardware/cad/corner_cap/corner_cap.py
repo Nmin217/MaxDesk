@@ -1,106 +1,117 @@
 #!/usr/bin/env python3
-r"""Corner cap for a MAXSwerve module: a hard, rounded cover over the module's outer corner, with a 3 mm lip that the
-rubber U-channel edge trim pushes onto (the soft layer: no TPU, no glue).
+r"""Corner cap for a 3 in MAXSwerve module (REV-21-3005): a hard, rounded cover over the module's outer corner,
+with a 3 mm lip that the rubber U-channel edge trim pushes onto (the soft layer: no TPU, no glue).
 
-NOT REV's CAD. Numbers marked measured=False are GUESSES until measured on a real module (MEASURE.md says how).
+Sizes are from REV's own model and drawing of the module (REV-21-3005.STEP / -DR.pdf, sent by the owner
+2026-12-11), measured in that model. Check the fit on one module before printing four.
 Run:
     pip install cadquery
-    python3 corner_cap.py            # writes corner_cap.step / .stl (print 4: the same part fits every corner,
-                                     # flip it over in the slicer for the mirror-image corners if the holes aren't
-                                     # symmetric - --check says)
-    python3 corner_cap.py --check    # lists the guesses still left, and checks the wheel clearance
+    python3 corner_cap.py            # writes corner_cap.step / .stl. Print 4: it is symmetric about the corner's
+                                     # diagonal, so the same part fits every module.
+    python3 corner_cap.py --check    # the clearance checks only
 
-Shape (top view, module's outer corner at the bottom-left, the module inward = up and right):
+Top view, the module's outer corner at the bottom-left (the corner of the desk frame), the module inward = up/right:
 
-        |  |   <- leg along the side face, LEG long
+        |  |       ( NEO )      <- the cap stays 3 mm outside the NEO drive motor's round body
         |  |
-        |  '-----------
-         \______________  <- leg along the end face
-     rounded corner (radius R), lip all round the outer edge for the trim
+        |o '---------           o = the module's corner screw (9.5 mm in from each face), reused
+         \___________
+     rounded corner, lip all round the outer edge for the trim
 
-  - A flat top plate (an L, BAND wide) sits on the module's top plate along its two outer edges, held by the
-    module's own bolts (HOLES). It stays out of the middle, where the motors are.
-  - A skirt hangs down outside the module's two outer faces, so a shin or a chair leg meets a round plastic wall
-    instead of a metal corner. It is OFFSET out from the faces, so nothing on the module can rub it.
-  - The top plate carries on outward as a 3 mm lip: the edge trim clips onto it, facing outward.
-Print: PETG or ABS, top face down on the bed (it is exported that way), no supports needed for the skirt.
+  - The top plate sits flat on the module's top plate around the corner, held by the module's own corner screw
+    (the #10 in the recess at the corner). That screw needs to be 3/8 in LONGER (the cap lifts its head 9 mm).
+    A boss under the cap drops into the screw's recess and centres the cap.
+  - A skirt hangs down 0.5 mm outside the module's two outer faces, past both plates' corners, so a shin or a chair
+    leg meets a round plastic wall. Touching both faces, it stops the cap turning about its one screw.
+  - Outside the skirt the top carries on as a 3 mm lip for the edge trim, facing outward.
+Print: PETG or ABS, top face down on the bed (it is exported that way), no supports. 4 walls, 30 % infill.
 """
+import math
 import os
 import sys
 
 import cadquery as cq
 
-# ---- Dimensions in mm. (value, measured) - measured=False means "a guess: measure it" ------------------------------
-P = {
-    # where it sits
-    "leg":          (70.0, False),   # A: how far along each outer face the cap reaches from the corner (stop
-                                     #    before the rail / anything sticking up)
-    "band":         (22.0, False),   # B: how far in from the outer edge the top plate may go before it meets
-                                     #    something (motor, gear cover, bolt head that isn't one of the HOLES)
-    "plate_t":      (4.0,  True),    # top plate thickness (a choice)
-    "corner_r":     (35.0, True),    # how round the corner is (a choice: bigger = softer, sticks out less)
-    # skirt
-    "skirt_drop":   (30.0, False),   # C: how far it hangs below the module's top plate. Must stay above the
-                                     #    floor and above the wheel's tread: top plate to floor, minus 25 mm
-    "skirt_t":      (3.0,  True),
-    "offset":       (4.0,  True),    # gap between the module's outer faces and the skirt (a choice)
-    # lip for the trim
-    "lip_t":        (3.0,  True),    # the trim's groove fits a 3 mm (1/8 in) edge
-    "lip_out":      (11.0, True),    # how far the lip sticks out past the skirt: the trim's groove depth + 1 mm
-    # bolts through the cap into the module's own holes, measured from the module's outer corner:
-    # (x along the end face, y along the side face)
-    "hole1_x":      (12.7, False),   # D1, E1: first hole
-    "hole1_y":      (38.1, False),
-    "hole2_x":      (38.1, False),   # D2, E2: second hole
-    "hole2_y":      (12.7, False),
-    "hole_d":       (5.0,  False),   # F: the module's bolt size: #10 = 5.0 clearance (add HOLE_COMP below)
-    "head_d":       (0.0,  True),    # counterbore for the bolt head, 0 = head sits on top of the cap
-    "hole_comp":    (0.15, True),    # holes print small: added to every hole diameter
-}
-v = {k: x[0] for k, x in P.items()}
+# ---- Dimensions in mm, origin = the module's outer corner on its top surface, x/y inward along the two faces -----
+# From REV's model:
+WHEEL_IN = 44.45          # wheel / steering axis: this far in from each outer face
+NEO_R = 30.0              # the NEO's round body, centred on the steering axis, standing up through the top plate
+SCREW_IN = 9.52           # the corner screw, in from each face
+RECESS_DEPTH = 7.1        # the screw head sits this far below the top surface, in a recess
+RECESS_FREE_D = 8.6       # a round boss this size fits the recess (a hex-shaped pocket; checked against REV's model)
+TOP_TO_PLATE2_BOTTOM = 58.7   # top surface down to the underside of the bottom plate
+TOP_TO_FLOOR = 124.3          # top surface down to the floor (3 in wheel)
+WHEEL_SWEEP_R = 40.2          # the wheel's widest reach from the steering axis, as it steers (r 38.1, 25.6 wide)
+
+# Choices:
+LEG = 60.0                # how far along each face the cap reaches from the corner
+BAND = 30.0               # how far in from the faces the top plate reaches (the NEO keep-out trims it near the motor)
+NEO_GAP = 3.0
+PLATE_T = 4.0
+CORNER_R = 18.0           # how round the lip (and the trim on it) is at the corner. Rounder would leave too little
+                          # lip at the corner for the trim's groove (--check)
+MODULE_CORNER_R = 3.0     # the module's own plate corners are rounded about this much (REV model)
+SKIRT_T = 3.0
+SKIRT_GAP = 0.5           # skirt to module face
+SKIRT_BELOW_PLATE2 = 7.0  # skirt reaches this far below the bottom plate
+LIP_T = 3.0               # the trim's groove fits a 3 mm (1/8 in) edge
+LIP_OUT = 11.0            # lip past the skirt: the trim's groove depth + 1 mm
+SCREW_D = 5.0             # #10 clearance
+HEAD_D, HEAD_SEAT = 11.0, 2.0   # counterbore for the screw head, 2 mm deep into the cap
+HOLE_COMP = 0.15          # holes print small: added to every hole diameter
+
+SKIRT_DROP = TOP_TO_PLATE2_BOTTOM + SKIRT_BELOW_PLATE2
 
 
-def rounded_sq(grow, h, z0):
-    """Solid from `grow` mm outside the skirt's outer face in to LEG, with the outer corner rounded."""
-    o = v["offset"] + v["skirt_t"] + grow
-    w = v["leg"] + o
-    r = max(1.0, min(v["corner_r"] + grow, w - 1))
+def rounded_sq(grow, h, z0, r):
+    """Solid from `grow` mm outside the skirt's outer face in to LEG, its outer corner rounded with radius r."""
+    o = SKIRT_GAP + SKIRT_T + grow
+    w = LEG + o
     return (cq.Workplane("XY").workplane(offset=z0).center(-o + w / 2, -o + w / 2).rect(w, w).extrude(h)
             .edges("|Z and <X and <Y").fillet(r))
 
 
 def build():
-    t, drop, lip = v["plate_t"], v["skirt_drop"], v["lip_out"]
-    # top plate: the lip's edge in to BAND inside the module's faces, sitting on the module's top (z = 0)
-    band_cut = (cq.Workplane("XY").center(v["band"] + 500, v["band"] + 500).rect(1000, 1000).extrude(t))
-    plate = rounded_sq(lip, t, 0).cut(band_cut)
-    # lip: outside the skirt the plate is only lip_t thick (the top lip_t of it), for the trim
-    if t > v["lip_t"]:
-        plate = plate.cut(rounded_sq(lip, t - v["lip_t"], 0).cut(rounded_sq(0, t - v["lip_t"], 0)))
-    # skirt: a wall skirt_t thick, OFFSET outside the module's faces, hanging down
-    skirt = rounded_sq(0, drop, -drop).cut(rounded_sq(-v["skirt_t"], drop, -drop))
-    part = plate.union(skirt)
-    holes = [(v["hole1_x"], v["hole1_y"]), (v["hole2_x"], v["hole2_y"])]
-    part = part.cut(cq.Workplane("XY").pushPoints(holes).circle((v["hole_d"] + v["hole_comp"]) / 2).extrude(t))
-    if v["head_d"]:
-        part = part.cut(cq.Workplane("XY").workplane(offset=t - 2).pushPoints(holes)
-                        .circle((v["head_d"] + v["hole_comp"]) / 2).extrude(2))
+    t = PLATE_T
+    band_cut = cq.Workplane("XY").center(BAND + 500, BAND + 500).rect(1000, 1000).extrude(t)
+    neo_cut = cq.Workplane("XY").center(WHEEL_IN, WHEEL_IN).circle(NEO_R + NEO_GAP).extrude(t)
+    # the skirt hugs the module's square corner (small rounding); the lip carries the big rounding
+    r_in = MODULE_CORNER_R + SKIRT_GAP
+    r_skirt = r_in + SKIRT_T
+    plate = rounded_sq(LIP_OUT, t, 0, CORNER_R).cut(band_cut).cut(neo_cut)
+    plate = plate.cut(rounded_sq(LIP_OUT, t - LIP_T, 0, CORNER_R).cut(rounded_sq(0, t - LIP_T, 0, r_skirt)))
+    skirt = (rounded_sq(0, SKIRT_DROP, -SKIRT_DROP, r_skirt)
+             .cut(rounded_sq(-SKIRT_T, SKIRT_DROP, -SKIRT_DROP, r_in)))
+    boss = (cq.Workplane("XY").workplane(offset=-(RECESS_DEPTH - 0.3)).center(SCREW_IN, SCREW_IN)
+            .circle(RECESS_FREE_D / 2 - 0.3).extrude(RECESS_DEPTH - 0.3))   # 0.3 short: the cap sits on the plate
+    part = plate.union(skirt).union(boss)
+    part = part.cut(cq.Workplane("XY").workplane(offset=-RECESS_DEPTH).center(SCREW_IN, SCREW_IN)
+                    .circle((SCREW_D + HOLE_COMP) / 2).extrude(RECESS_DEPTH + t))
+    part = part.cut(cq.Workplane("XY").workplane(offset=t - HEAD_SEAT).center(SCREW_IN, SCREW_IN)
+                    .circle((HEAD_D + HOLE_COMP) / 2).extrude(HEAD_SEAT))
     return part
 
 
 def check():
-    guesses = [k for k, (_, m) in P.items() if not m]
     ok = True
-    for name, (x, y) in (("hole 1", (v["hole1_x"], v["hole1_y"])), ("hole 2", (v["hole2_x"], v["hole2_y"]))):
-        on = (x <= v["band"] - v["hole_d"] / 2 - 1.5 or y <= v["band"] - v["hole_d"] / 2 - 1.5) and \
-             max(x, y) <= v["leg"] - v["hole_d"]
-        ok &= on
-        print(("ok    " if on else "PROBLEM ") + f"{name} at ({x:.1f}, {y:.1f}) mm is inside the cap's top plate")
-    if guesses:
-        print("STILL GUESSES (won't fit until measured): " + ", ".join(guesses))
-    else:
-        print("all measured")
-    return ok and not guesses
+    def say(good, text):
+        nonlocal ok
+        ok &= good
+        print(("ok    " if good else "PROBLEM ") + text)
+    say(WHEEL_IN + SKIRT_GAP - WHEEL_SWEEP_R >= 3, f"skirt is {WHEEL_IN + SKIRT_GAP - WHEEL_SWEEP_R:.1f} mm outside "
+        "the wheel's widest reach as it steers")
+    say(TOP_TO_FLOOR - SKIRT_DROP >= 25, f"skirt stops {TOP_TO_FLOOR - SKIRT_DROP:.0f} mm above the floor")
+    d = math.hypot(WHEEL_IN - SCREW_IN, WHEEL_IN - SCREW_IN) - (NEO_R + NEO_GAP)
+    say(d >= HEAD_D / 2 + 2, f"corner screw head is {d - HEAD_D / 2:.1f} mm clear of the NEO keep-out")
+    # how far the lip sticks out past the skirt at the corner (along the diagonal), vs on the straight
+    r_skirt = MODULE_CORNER_R + SKIRT_GAP + SKIRT_T
+    o_s, o_l = SKIRT_GAP + SKIRT_T, SKIRT_GAP + SKIRT_T + LIP_OUT
+    at_corner = (CORNER_R - (CORNER_R - o_l) * math.sqrt(2)) - (r_skirt - (r_skirt - o_s) * math.sqrt(2))
+    say(at_corner >= LIP_OUT - 1.5, f"lip sticks out {at_corner:.1f} mm past the skirt at the corner "
+        f"({LIP_OUT:.0f} mm on the straight): room for the trim's groove")
+    lift = PLATE_T - HEAD_SEAT + RECESS_DEPTH
+    say(lift <= 9.6, f"corner screw head rises {lift:.1f} mm: use a screw 3/8 in (9.5 mm) longer")
+    return ok
 
 
 if __name__ == "__main__":

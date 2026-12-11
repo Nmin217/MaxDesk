@@ -4,11 +4,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-11
-- **3D print: MAXSwerve corner caps, DRAFT** (`hardware/cad/corner_cap/`: script, MEASURE.md, picture). Hard
-  PETG/ABS L-shaped top on the module's own 2 bolts, rounded skirt hanging outside the two outer faces (4 mm gap),
-  3 mm lip for the rubber U-channel trim. Not REV's CAD: leg, band, skirt drop, 2 hole positions and bolt size are
-  guesses until the owner measures (MEASURE.md); `--check` lists them. Left open: measurements + a photo from above;
-  the edge trim isn't ordered yet.
+- **3D print: MAXSwerve corner caps** (`hardware/cad/corner_cap/`: script, STEP/STL, picture, FIT.md), from REV's
+  own model + drawing of the module (owner sent them; the model isn't stored in the repo). Held by the module's corner
+  screw (3/8 in longer screw), boss into its recess, skirt 0.5 mm off both outer faces down past the bottom plate,
+  round 3 mm lip for the trim. Checked in REV's model: no overlaps, wheel >= 9.6 mm away at every steering angle.
+  Same part for all 4. Left open: print one and check; edge trim not ordered yet.
 - **3D print: roof over the Pi stack** (`hardware/cad/pi5_mount/stack_roof.py` + STEP/STL/picture): screws onto the
   CAN HAT's 4 corner holes (standard 58 x 49 mm) with M2.5 x 10 screws into the standoffs under it, so only the space
   above the HAT matters (14 mm: the HAT's tallest part must be <= 12 mm). Open sides for wires and air, slots on top.
