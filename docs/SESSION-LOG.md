@@ -68,6 +68,22 @@ One entry per day worked. Every chat reads the newest entry at the start and add
     stops.
   - The app still says "not responding" if the desk program goes quiet.
   - Helps the real desk too (`desk.js` starts the same bridge).
+- **Pi on a 100 W USB-C charger:** under-voltage gone (`throttled=0x0`), CPU back to 1.8 GHz. Step avg ~3 ms.
+  (The swap restarted the Pi: the battery standby test's dry run was restarted afterwards.)
+- **Follow me mode** (new): the desk follows one person; LiDAR does the following, the phone says who "you" are.
+  - `robot/pi/person_tracker.js`: person-sized blobs (legs within 30 cm, at most 70 cm across) in the low LiDARs'
+    points, each with an ID that stays as they walk. Things that never move fade out after ~15 s.
+  - `robot/pi/follow.js`: one person within 3 m -> locked on. Several -> the one moving like the phone (walking or
+    standing still), else the app asks you to tap yourself. While following, if your ID stops moving like the phone
+    for 2 s (it jumped to a stranger), it switches back or asks. Lost: only someone NEW near where you were heading
+    is you again; 5 s lost = desk stops, 30 s = follow ends. The desk is summoned after you (plans round furniture,
+    parks next to you) whenever you are > 1.4 m away and have moved 0.5 m.
+  - App: Follow me button, status line, numbered people on the plan, tap yourself to pick. Simulator tools: while
+    following, a tap walks the pretend you there; "Add 3 people near me" for crowd tests.
+  - Phone motion needs a secure (https) page: on today's http link it is off and a group means tapping yourself.
+  - Tried in the pretend room on the Pi: locks on standing still, follows ~4 m and stops 1.5 m short, in a crowd
+    asks and follows the tapped person. Tests: `test_person_tracker.js` (5), `test_follow.js` (9).
+  - Not yet on real LiDARs (Friday): real legs and chair legs will need the sizes tuned.
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
   vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.

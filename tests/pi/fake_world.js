@@ -112,6 +112,11 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
       person = p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y, r: 0.22, z1: 1.8, person: true } : null;
       if (person) room.circs.push(person);
     },
+    // Other people (2026-12-11, follow-mode crowd tests): [{ x, y }] field metres, replaces the list.
+    setStrangers(list) {
+      room.circs = room.circs.filter(c => !c.stranger);
+      for (const p of list || []) if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) room.circs.push({ x: p.x, y: p.y, r: 0.2, z1: 1.8, person: true, stranger: true });
+    },
     get pose() { return { ...pose }; },
     get contacts() { return contacts; },
     get time() { return t; }
