@@ -99,6 +99,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
       aren't; before it just stopped after 5 s.
     - Pretend people walked straight through the desk (emergency stops). They now walk round it, as real people do.
   - Still: top speed 0.8 m/s is slower than a normal walk (~1.2 m/s), so on a long straight walk it falls behind.
+  - Owner decided: keep the 0.8 m/s top speed for following too (safety for a heavy desk); walk slowly with it.
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
   vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.
