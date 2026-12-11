@@ -121,6 +121,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
     the turn already has 50+ points (a lost flag is still covered). Test added for both cases.
   - Result: 10.0 turns/s, 508 points/turn, health good, model 0x41.
   - A loose LiDAR wire seems to have reset the Pi twice: unplug the LiDAR's USB before touching its wires.
+  - Hand-waving check: steady 10 turns/s, ~510 points/turn, hand seen down to ~5 cm. Left/right mirroring is
+    still to confirm once mounted (`lidar_check.js` box test).
+- **Simple LiDAR view** (`tools/lidar_view.py`, new): a web page from the Pi (port 8790) showing one LiDAR from
+  above: dots coloured by distance, rings, ahead/right/behind/left, a big "closest thing" readout, zoom 1-8 m.
+  Read-only. Run `python3 tools/lidar_view.py` on the Pi, open http://10.3.12.134:8790.
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
   vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.
