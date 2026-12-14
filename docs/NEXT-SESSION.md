@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-12-10)
+# MaxDesk: summary for the next session (latest: 2026-12-11, evening)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,28 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## 2026-12-11 evening: one real C1 on the bench, LiDAR tower printed parts, follow mode
+
+- **Real C1 works** (`/dev/ttyUSB0`, 10 turns/s, ~500 pts). **Left/right check passed**: it counts clockwise from the
+  top, as `lidar_bus.js` assumes; the owner's "front" is its 0-degree mark. `tools/lidar_view.py` = simple web view
+  on port 8790.
+- **Hallway stop test** (`tests/hardware/app-drive-test/hallway_stop.py`, laptop, instead of the mirror): wheels
+  drive forward, the real LiDAR stops them ~30 cm from a hand. Worked.
+- **Test 3, real LiDAR in the dry run:** `node tools/pi_dry_run.js --no-demo --real-lidar /dev/ttyUSB0
+  --real-lidar-range 0.4` (+ the mirror). The LiDAR is a model of the whole desk (`tools/bench_lidar.js`): hold a
+  hand on the side the wheels roll toward and move it in: stops at ~10 cm (the brain's STOP_GAP; on blocks the gap
+  never closes, so 25 cm doesn't stop it). Worked on the bench. **New, not yet run on the Pi:** what the real LiDAR
+  sees in one spot for 1 s is drawn on the room map as a wall (`hwUpperToMap`, benchCell: the pretend LiDAR doesn't
+  erase it, position matching skips it); `--real-lidar-no-map` turns it off. Send the Pi the latest bundle first
+  (last one sent: maxdesk34; the Pi needs the commits after 78d5ab2).
+- **Range 0.4 on the bench** because the motor/cables sit ~0.5 m from the LiDAR at 50-69 deg.
+- **The Pi restarted by itself ~17:58** (log cut mid-line, no throttling): cause unknown. Watch for it.
+- **3D prints** (`hardware/cad/corner_cap/`, FIT.md): `lidar_tower.stl` x2 (C1 in a snug pocket, no screws; scan at
+  230 mm; window height measured), `corner_cap_lidar.stl` x2 (pocket the tower's foot keys into), `corner_cap.stl` x2.
+  Screw 1/2 in longer at LiDAR corners. Copies in the owner's Downloads. Not printed yet.
+- **Follow me mode** (LiDAR tracking + phone motion to pick you in a group) is in, tested in the dry run; 0.8 m/s kept.
+- **Offered, not started:** real PDH current; planner waits in the why-line.
 
 ## 2026-12-11: LiDAR setup ready; Pi timing
 

@@ -110,6 +110,7 @@ function loadSim() {
       hwOdometry: function (dx, dy, dth) { hwOdometry(dx, dy, dth); },
       hwScan: function (rays) { hwScan(rays); },
       hwUpperScan: function (rays) { hwUpperScan(rays); },
+      hwUpperToMap: function (on) { upToMap = !!on; },   // bench only (tools/pi_dry_run.js --real-lidar): upper points become walls
       hwBattery: function (b) { hwBattery(b); },
       getExtras: function () { return extraStateJSON(); },
       getPerf: function () { return perfMs; },   // ms in the brain's big jobs this step (dry run timing)

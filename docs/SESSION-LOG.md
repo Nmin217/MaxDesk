@@ -154,6 +154,12 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   assumes, and the owner's "front" is the 0-degree mark. Something ~0.5 m away at 50-69 deg stays put on the bench
   (motor or cables), so the bench test-3 run uses `--real-lidar-range 0.4`. The Pi restarted by itself ~17:58
   (log cut mid-line; no throttling since): cause not known yet.
+- **Test 3 on the bench: worked** (wheels stopped as a hand came close on the side they rolled toward).
+- **Bench LiDAR walls on the map** (owner asked): with `--real-lidar`, what the real LiDAR sees in one spot for 1 s is
+  stored on the room map (`upToMap` / `hwUpperToMap` in the brain; `benchCell` cells aren't erased by the pretend
+  LiDAR's free-space rays and are left out of position matching). `--real-lidar-no-map` turns it off. Test added to
+  `test_real_lidar_bench.js` (drawn after >1 s, in the right place, stays). Not yet sent to or run on the Pi: owner
+  called it a day; mirror stopped.
 - **App battery from the PDH now** (bench program `publishBattery`): the roboRIO's own reading was ~0.4 V low (12.31
   vs the PDH's 12.7-12.8 V). It falls back to the roboRIO's if the PDH doesn't answer. `/MaxDesk/battery` gains a
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.

@@ -87,7 +87,39 @@ function handRays(dist, th) {   // a hand ~12 cm wide, dist m from the LiDAR in 
     assert.ok(free.fwd > 0.08, 'with the hand gone it drives on');
     console.log('PASS the real bench LiDAR stops the desk for a hand on the side it drives toward, and lets it go again');
   } catch (e) { ok = false; console.log('FAIL the real bench LiDAR: ' + e.message); }
+  // Walls on the map (pi_dry_run.js turns this on): something held still for over a second is drawn on the room map,
+  // where it really is, and the pretend room's LiDAR (which can't see it) doesn't erase it.
+  let ok2 = true;
+  try {
+    bridge.queue({ type: 'stop', epoch: 1, id: 's' }); await rt.pollNow();
+    await tick(3 * 60);
+    rt.sim.hwUpperToMap(true);
+    const wallsAt = (wx, wy) => {   // '#' cells within 15 cm of world point (wx, wy)
+      const m = rt.sim.getMap(), ax = wx, ay = -wy, c = m.cell_m || m.width_m / m.gw; let n = 0;
+      for (let gy = Math.floor((ay - 0.15) / c); gy <= Math.floor((ay + 0.15) / c); gy++)
+        for (let gx = Math.floor((ax - 0.15) / c); gx <= Math.floor((ax + 0.15) / c); gx++) if (m.rows[gy] && m.rows[gy][gx] === '#') n++;
+      return n;
+    };
+    const p0 = world.pose, th = Math.PI / 2, d = edgeAt(th) + 0.3;   // a hand 30 cm out on the desk's left
+    const hx = p0.x + d * Math.cos(p0.heading + th), hy = p0.y + d * Math.sin(p0.heading + th);
+    const before = wallsAt(hx, hy);
+    hand = { d: 0.3, th };
+    await tick(Math.round(0.5 * 60));
+    const early = wallsAt(hx, hy);
+    await tick(2 * 60);
+    const held = wallsAt(hx, hy);
+    hand = null;
+    await tick(4 * 60);
+    const after = wallsAt(hx, hy);
+    console.log(`  wall cells where the hand is: ${before} before, ${early} after 0.5 s, ${held} after 2.5 s, ${after} 4 s after it went`);
+    assert.equal(before, 0, 'nothing there to start with');
+    assert.equal(early, 0, 'not drawn before it has been there a second');
+    assert.ok(held > 0, 'drawn on the map once it has been there over a second');
+    assert.ok(after > 0, 'the pretend LiDAR does not erase it');
+    console.log('PASS what the bench LiDAR sees for over a second goes on the map, in the right place, and stays');
+  } catch (e) { ok2 = false; console.log('FAIL bench LiDAR walls on the map: ' + e.message); }
+  ok = ok && ok2;
   rt.stop(); await bridge.close();
-  console.log(ok ? '1 passed, 0 failed' : '0 passed, 1 failed');
+  console.log(ok ? 'all passed' : 'something failed');
   process.exit(ok ? 0 : 1);
 })();

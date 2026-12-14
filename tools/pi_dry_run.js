@@ -14,6 +14,8 @@
  *        checked against the path, never stored on the map or used to find the desk's position, so the real room
  *        doesn't fight the pretend one). Hold a hand on the side of the LiDAR the wheels are rolling toward: it stops.
  *        If the real LiDAR goes quiet the desk stops (as for a dead upper LiDAR). --real-lidar sim = a pretend one.
+ *        Something it sees in the same spot for 1 s is also drawn on the room map as a wall (the planner then routes
+ *        round it); the pretend room's LiDAR doesn't erase those. --real-lidar-no-map: live obstacle only.
  *
  * It starts the bridge (the phone app's server, port 8787), then the Pi runtime with pi_io.js on the fake SPARK bus
  * and the fake room from the tests. Open the address the bridge prints on your phone, pair, and summon: the pretend
@@ -34,7 +36,7 @@ const { createLidarBus } = require(path.join(root, 'robot/pi/lidar_bus'));
 const { skinRays } = require(path.join(root, 'tools/bench_lidar'));
 
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
-const REAL_LIDAR = arg('--real-lidar', ''), REAL_RANGE = +arg('--real-lidar-range', 1.2);
+const REAL_LIDAR = arg('--real-lidar', ''), REAL_RANGE = +arg('--real-lidar-range', 1.2), REAL_MAP = !process.argv.includes('--real-lidar-no-map');
 const SECONDS = +arg('--seconds', 0), PORT = +arg('--port', 8787), HZ = 60, DT = 1 / HZ, DEMO = !process.argv.includes('--no-demo');
 
 function waitForBridge(tries = 100) {
@@ -120,6 +122,7 @@ function waitForBridge(tries = 100) {
   const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + PORT, autoLoop: false, token, dataDir: mapDir,
     wheelEventsFile: path.join(keyDir, 'wheel-events.json'), batteryLogFile: path.join(keyDir, 'battery-log.json'), onSimCommand });
   if (!(await rt.start())) { console.error('The runtime could not reach the bridge.'); bridge.kill(); process.exit(1); }
+  if (real && REAL_MAP) { rt.sim.hwUpperToMap(true); console.log('What the real LiDAR sees in one spot for 1 s goes on the room map as a wall.'); }
   console.log('\nDry run started: pretend motors, pretend room, the real desk software at ' + HZ + ' Hz.');
   console.log(DEMO ? 'Demo: the desk drives across the room and back by itself, so the timing covers real driving.'
     + ' Pair your phone (code above) to watch or take over. --no-demo to stop that. Ctrl+C to stop.\n'

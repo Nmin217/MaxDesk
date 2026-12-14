@@ -41,6 +41,9 @@ const since=new Float32Array(GW*GH).fill(-99),ESX=-14,HMIN=.63,LIFT=.05;
 const smap=new Float32Array(GW*GH); let clrRays=[];
 // Long-term memory. smap = static obstacles (kept until a lidar ray passes through the cell). seen = cells the lidar has
 // ever covered. traffic = where people tend to be. All three persist between trips and, in this browser, between visits.
+// Bench (2026-12-11, tools/pi_dry_run.js --real-lidar): upToMap lets the obstacle-only (upper) layer store walls; the
+// cells it made are benchCell: the pretend room's LiDAR can't see them, so it doesn't erase them, and position matching skips them.
+let upToMap=false; const benchCell=new Uint8Array(GW*GH);
 const seen=new Uint8Array(GW*GH), traffic=new Float32Array(GW*GH), mapBorn=new Float32Array(GW*GH).fill(-1e9),seenAt=new Float32Array(GW*GH).fill(-1e9);   // when a cell became an obstacle / was first seen
 let sceneKey=BASE_SCENE,mapChanged=false,lastSaveT=0,mapCalls=0,stuckCalls=0,tourI=0,tourT=0,readyPending=false,wasCharging=false,cordIn=false,breakaways=0,alertT=0;
 const RISK=new Float32Array(GW*GH), UNK_PEN=.15, TRAF_K=.015, TRAF_MAX=.4;
@@ -243,7 +246,7 @@ function mapUpdate(){
   for(const[ox,oy,c,s,d0,d1]of clrRays)for(let d=d0;d<d1;d+=5){
     const gx=(ox+c*d)/CS|0,gy=(oy+s*d)/CS|0;
     if(gx>=0&&gx<GW&&gy>=0&&gy<GH){const k=gy*GW+gx;
-      if(smap[k]){smap[k]=0;seenAt[k]=time;mapChanged=true}   // a just-cleared cell isn't long-known floor
+      if(smap[k]&&!benchCell[k]){smap[k]=0;seenAt[k]=time;mapChanged=true}   // a just-cleared cell isn't long-known floor
       if(!seen[k]){seen[k]=1;seenAt[k]=time;mapChanged=true}}
   }
   for(const q of hits){
@@ -252,8 +255,8 @@ function mapUpdate(){
     const k=gy*GW+gx;
     if(!seen[k]){seen[k]=1;seenAt[k]=time;mapChanged=true}
     if(q.type==='person'){traffic[k]=Math.min(40,traffic[k]+.01);continue}   // people are tracked separately, never stored as furniture
-    if(q.type==='user'||q.type==='upper')continue;   // desk-top-height points: live obstacles only, never stored
-    if(time-since[k]>=1){if(!smap[k]){mapChanged=true;mapBorn[k]=time}smap[k]=time}
+    if(q.type==='user'||(q.type==='upper'&&!upToMap))continue;   // desk-top-height points: live obstacles only, never stored
+    if(time-since[k]>=1){if(!smap[k]){mapChanged=true;mapBorn[k]=time;if(q.type==='upper')benchCell[k]=1}smap[k]=time}
   }
   if((++mapCalls)%60===0)for(let i=0;i<GW*GH;i++)if(traffic[i]>0)traffic[i]*=.9982;   // busy spots fade slowly (~9 min)
   if(time-lastSaveT>10){lastSaveT=time;if(mapChanged){saveMap();mapChanged=false}}
@@ -355,7 +358,7 @@ function fieldSlice(){const t=performance.now();fieldDeadline=t+FIELD_BUDGET_MS;
 function buildField(){fieldDeadline=Infinity;const g=fieldJob();while(!g.next().done);}
 function* fieldJob(){
   let same=lfMaskOk;
-  for(let k=0;k<GW*GH;k++){const e=(smap[k]>0&&time-mapBorn[k]>=LOC_MAP_AGE)?1:0;if(e!==lfMask[k]){lfMask[k]=e;same=false}}
+  for(let k=0;k<GW*GH;k++){const e=(smap[k]>0&&!benchCell[k]&&time-mapBorn[k]>=LOC_MAP_AGE)?1:0;if(e!==lfMask[k]){lfMask[k]=e;same=false}}
   if(same){lfAt=time;return}
   lfMaskOk=true;const t0=time,F=lfNext;
   const BIG=1e6,a=LF,b=LF*Math.SQRT2;
