@@ -8,7 +8,8 @@
  * (it goes backwards and sideways too), you hold your hand on that side of the LiDAR.
  *
  *   skinRays(rays, range) : rays from a unit mounted at x 0, y 0, yaw 0 (lidar_bus.js) -> rays from the desk's edge,
- *                           dropping anything farther than `range` m from the LiDAR (the real room, the bench).
+ *                           dropping anything farther than `range` m from the LiDAR (the real room, the bench); a
+ *                           2-degree slice with nothing nearer comes back as a 'seen through' ray (hit 0), `range` long.
  */
 const HALF_FWD = 0.381, HALF_LEFT = 0.61;   // the desk top, 48 x 30 in (as runtime.js and lidar_check.js)
 
@@ -18,13 +19,26 @@ function edgeAt(th) {
   return Math.min(c > 1e-9 ? HALF_FWD / c : Infinity, s > 1e-9 ? HALF_LEFT / s : Infinity);
 }
 
+// Directions where the LiDAR sees nothing within `range` come back as "seen through" rays (hit 0), `range` long, one per
+// 2-degree slice: that is how a wall it drew is wiped once the thing is moved (2026-12-14). No scan at all, no rays.
+const SLICE = 2 * Math.PI / 180;
 function skinRays(rays, range = 1.2) {
-  const out = [];
+  const out = [], near = new Set();
+  let any = false;
   for (const r of rays || []) {
     const dx = r[2] - r[0], dy = r[3] - r[1], d = Math.hypot(dx, dy);
-    if (!(d > 0) || d > range) continue;
+    if (!(d > 0)) continue;
+    any = true;
+    if (d > range || r[4] === 0) continue;
     const th = Math.atan2(dy, dx), e = edgeAt(th), c = Math.cos(th), s = Math.sin(th);
-    out.push([e * c, e * s, (e + d) * c, (e + d) * s, r[4] === undefined ? 1 : r[4]]);
+    near.add(Math.floor((th + Math.PI) / SLICE));
+    out.push([e * c, e * s, (e + d) * c, (e + d) * s, 1]);
+  }
+  if (!any) return out;
+  for (let i = 0; i * SLICE < 2 * Math.PI; i++) {
+    if (near.has(i)) continue;
+    const th = (i + 0.5) * SLICE - Math.PI, e = edgeAt(th), c = Math.cos(th), s = Math.sin(th);
+    out.push([e * c, e * s, (e + range) * c, (e + range) * s, 0]);
   }
   return out;
 }

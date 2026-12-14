@@ -448,3 +448,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   12 mm bore). Tighten from below with a 5/32 in hex key. Bolt 3/8 in longer (plain), 1/2 in (LiDAR corners). Old
   `corner_cap_lidar` prints still fit; old towers need reprinting. Nut height assumed 6.0 mm (not measured).
 - Pushed the 2026-12-11 evening work (map walls from the bench LiDAR, next-session notes), cut off last time.
+- **Bench LiDAR walls now go away when the thing is moved.** Tested on the Pi: a box held still beside the LiDAR became
+  a wall on the phone map. But it stayed forever. Now `skinRays` (tools/bench_lidar.js) also sends a "seen through" ray
+  (hit 0, range long) for every 2-degree slice with nothing nearer; a bench wall cell the real LiDAR sees through for
+  1 s is wiped (`benchClr` in the sim). Held still it never flickers (each hit restarts the second); an empty scan
+  wipes nothing. test_real_lidar_bench.js checks all of it.
+- Manual drive passes over map walls: by design, the safety supervisor stops only for what the LiDAR sees right now (a
+  map can be out of date); the map steers summon routes. On the bench the held box rides with the pretend desk, so the
+  wall it drew is behind it once the pretend desk moves.

@@ -30,8 +30,12 @@ const { skinRays, edgeAt } = require('../../tools/bench_lidar');
 function handRays(dist, th) {   // a hand ~12 cm wide, dist m from the LiDAR in desk direction th, as the LiDAR bus gives it
   const out = [], c = Math.cos(th), s = Math.sin(th);
   for (let w = -0.06; w <= 0.06 + 1e-9; w += 0.01) out.push([0, 0, dist * c - w * s, dist * s + w * c, 1]);
-  return skinRays(out, 1.2);
+  return out;
 }
+// The room the bench LiDAR also sees, 3 m away all round (beyond the range: only "seen through" rays come of it).
+const room = Array.from({ length: 360 }, (_, i) => [0, 0, 3 * Math.cos(i * Math.PI / 180), 3 * Math.sin(i * Math.PI / 180), 1]);
+let blind = false;   // the LiDAR sends an empty scan
+const benchScan = hand => blind ? [] : skinRays([...room, ...(hand ? handRays(hand.d, hand.th) : [])], 1.2);
 
 (async () => {
   const dt = 1 / 60;
@@ -39,7 +43,7 @@ function handRays(dist, th) {   // a hand ~12 cm wide, dist m from the LiDAR in 
   const bus = createFakeSparkBus();
   const world = createFakeWorld({ bus, modules: DEFAULT_MODULES, seed: 3 });
   let hand = null, upSeq = 0;   // hand = { d, th } (m from the LiDAR, desk direction)
-  const lidar = { read: () => world.lidar.read(), readUpper: () => ({ rays: hand ? handRays(hand.d, hand.th) : [], ageMs: 30, seq: ++upSeq }) };
+  const lidar = { read: () => world.lidar.read(), readUpper: () => ({ rays: benchScan(hand), ageMs: 30, seq: ++upSeq }) };
   const io = createPiIO({ bus, lidar, inputs: { estopEngaged: () => false, readCord: () => ({ plugged: false, interlock_on: true }) } });
   const rt = createRuntime({ io, bridgeUrl: bridge.url, token: 't', statePushMs: 1e12, pollMs: 1e12, nowMs: () => fakeMs, autoLoop: false,
     dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'maxdesk-rl-')) });
@@ -88,7 +92,8 @@ function handRays(dist, th) {   // a hand ~12 cm wide, dist m from the LiDAR in 
     console.log('PASS the real bench LiDAR stops the desk for a hand on the side it drives toward, and lets it go again');
   } catch (e) { ok = false; console.log('FAIL the real bench LiDAR: ' + e.message); }
   // Walls on the map (pi_dry_run.js turns this on): something held still for over a second is drawn on the room map,
-  // where it really is, and the pretend room's LiDAR (which can't see it) doesn't erase it.
+  // where it really is, and the pretend room's LiDAR (which can't see it) doesn't erase it; the real LiDAR does, once it
+  // has seen through the spot for over a second (2026-12-14).
   let ok2 = true;
   try {
     bridge.queue({ type: 'stop', epoch: 1, id: 's' }); await rt.pollNow();
@@ -108,15 +113,26 @@ function handRays(dist, th) {   // a hand ~12 cm wide, dist m from the LiDAR in 
     const early = wallsAt(hx, hy);
     await tick(2 * 60);
     const held = wallsAt(hx, hy);
-    hand = null;
-    await tick(4 * 60);
+    await tick(2.5 * 60);
+    const longer = wallsAt(hx, hy);
+    hand = null; blind = true;
+    await tick(3 * 60);
+    const blinded = wallsAt(hx, hy);
+    blind = false;
+    await tick(Math.round(0.5 * 60));
+    const soon = wallsAt(hx, hy);
+    await tick(Math.round(1.5 * 60));
     const after = wallsAt(hx, hy);
-    console.log(`  wall cells where the hand is: ${before} before, ${early} after 0.5 s, ${held} after 2.5 s, ${after} 4 s after it went`);
+    console.log(`  wall cells where the hand is: ${before} before, ${early} after 0.5 s, ${held} after 2.5 s, ${longer} after 5 s;`);
+    console.log(`  hand gone: ${blinded} after 3 s of empty scans, then seen through: ${soon} after 0.5 s, ${after} after 2 s`);
     assert.equal(before, 0, 'nothing there to start with');
     assert.equal(early, 0, 'not drawn before it has been there a second');
     assert.ok(held > 0, 'drawn on the map once it has been there over a second');
-    assert.ok(after > 0, 'the pretend LiDAR does not erase it');
-    console.log('PASS what the bench LiDAR sees for over a second goes on the map, in the right place, and stays');
+    assert.equal(longer, held, 'held still, it stays (no flicker)');
+    assert.equal(blinded, held, 'an empty scan wipes nothing (the pretend LiDAR does not either)');
+    assert.equal(soon, held, 'not wiped the moment it is gone');
+    assert.equal(after, 0, 'wiped once the LiDAR has seen through the spot for over a second');
+    console.log('PASS what the bench LiDAR sees for over a second goes on the map, in the right place, and goes once it is moved');
   } catch (e) { ok2 = false; console.log('FAIL bench LiDAR walls on the map: ' + e.message); }
   ok = ok && ok2;
   rt.stop(); await bridge.close();

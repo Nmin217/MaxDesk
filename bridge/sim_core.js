@@ -44,6 +44,9 @@ const smap=new Float32Array(GW*GH); let clrRays=[];
 // Bench (2026-12-11, tools/pi_dry_run.js --real-lidar): upToMap lets the obstacle-only (upper) layer store walls; the
 // cells it made are benchCell: the pretend room's LiDAR can't see them, so it doesn't erase them, and position matching skips them.
 let upToMap=false; const benchCell=new Uint8Array(GW*GH);
+// A bench wall the real LiDAR then sees THROUGH for 1 s (the box was moved) is wiped (2026-12-14). benchClr: when it was
+// last hit (or first seen through after a break), benchClrLast: when it was last seen through. upClrRays: this scan's.
+const benchClr=new Float32Array(GW*GH),benchClrLast=new Float32Array(GW*GH);let upClrRays=[];
 const seen=new Uint8Array(GW*GH), traffic=new Float32Array(GW*GH), mapBorn=new Float32Array(GW*GH).fill(-1e9),seenAt=new Float32Array(GW*GH).fill(-1e9);   // when a cell became an obstacle / was first seen
 let sceneKey=BASE_SCENE,mapChanged=false,lastSaveT=0,mapCalls=0,stuckCalls=0,tourI=0,tourT=0,readyPending=false,wasCharging=false,cordIn=false,breakaways=0,alertT=0;
 const RISK=new Float32Array(GW*GH), UNK_PEN=.15, TRAF_K=.015, TRAF_MAX=.4;
@@ -249,10 +252,17 @@ function mapUpdate(){
       if(smap[k]&&!benchCell[k]){smap[k]=0;seenAt[k]=time;mapChanged=true}   // a just-cleared cell isn't long-known floor
       if(!seen[k]){seen[k]=1;seenAt[k]=time;mapChanged=true}}
   }
+  if(upToMap)for(const[ox,oy,c,s,d1]of upClrRays)for(let d=0;d<d1;d+=4){
+    const gx=(ox+c*d)/CS|0,gy=(oy+s*d)/CS|0;
+    if(!(gx>=0&&gx<GW&&gy>=0&&gy<GH))continue;const k=gy*GW+gx;if(!benchCell[k])continue;
+    if(time-benchClrLast[k]>.4)benchClr[k]=time;benchClrLast[k]=time;
+    if(time-benchClr[k]>=1){benchCell[k]=0;smap[k]=0;seenAt[k]=time;mapChanged=true}
+  }
   for(const q of hits){
     const gx=q.x/CS|0,gy=q.y/CS|0;
     if(!(gx>=0&&gx<GW&&gy>=0&&gy<GH))continue;
     const k=gy*GW+gx;
+    if(q.type==='upper'){benchClr[k]=time;benchClrLast[k]=time}   // still there: seeing past it starts over
     if(!seen[k]){seen[k]=1;seenAt[k]=time;mapChanged=true}
     if(q.type==='person'){traffic[k]=Math.min(40,traffic[k]+.01);continue}   // people are tracked separately, never stored as furniture
     if(q.type==='user'||(q.type==='upper'&&!upToMap))continue;   // desk-top-height points: live obstacles only, never stored
@@ -294,7 +304,7 @@ function hwBattery(b){if(HWIN)HWIN.bat=b&&typeof b==='object'?b:null}
 function deskToWorld(p,q,P){const c=Math.cos(P.th),s=Math.sin(P.th);return[P.x+(p*s-q*c)/M_PER_PX,P.y+(-p*c-q*s)/M_PER_PX]}
 // The real scan, placed where the desk was when it arrived, becomes this step's hits and free-space rays.
 function hwScanToHits(){
-  hits=[];peopleInPathCount=0;clrRays=[];const r=HWIN.rays,P=HWIN.at;if(!r||!P)return;const R=260;
+  hits=[];peopleInPathCount=0;clrRays=[];upClrRays=[];const r=HWIN.rays,P=HWIN.at;if(!r||!P)return;const R=260;
   for(const ray of r){if(!Array.isArray(ray)||ray.length<5)continue;const [ox,oy,ex,ey,hit]=ray;
     const [wx,wy]=deskToWorld(ox,oy,P),[hx,hy]=deskToWorld(ex,ey,P),dx=hx-wx,dy=hy-wy,d=Math.hypot(dx,dy);if(!(d>0))continue;
     const c=dx/d,sn=dy/d;
@@ -302,9 +312,11 @@ function hwScanToHits(){
     clrRays.push([wx,wy,c,sn,3,d-12]);
     hits.push({a:Math.atan2(sn,c),d,hit:true,x:hx,y:hy,ox:wx,oy:wy,dyn:false,settledPerson:false,type:'obstacle'});
     const gx=hx/CS|0,gy=hy/CS|0;if(gx>=0&&gx<GW&&gy>=0&&gy<GH){const k=gy*GW+gx;if(time-last[k]>.4)since[k]=time;last[k]=time}}
-  const U=HWIN.up,UP=HWIN.upAt;if(!U||!UP)return;
-  for(const ray of U){if(!Array.isArray(ray)||ray.length<5||!ray[4])continue;const [ox,oy,ex,ey]=ray;
-    const [wx,wy]=deskToWorld(ox,oy,UP),[hx,hy]=deskToWorld(ex,ey,UP),d=Math.hypot(hx-wx,hy-wy);if(!(d>0)||d>=R)continue;
+  upClrRays=[];const U=HWIN.up,UP=HWIN.upAt;if(!U||!UP)return;
+  for(const ray of U){if(!Array.isArray(ray)||ray.length<5)continue;const [ox,oy,ex,ey]=ray;
+    const [wx,wy]=deskToWorld(ox,oy,UP),[hx,hy]=deskToWorld(ex,ey,UP),d=Math.hypot(hx-wx,hy-wy);if(!(d>0))continue;
+    upClrRays.push([wx,wy,(hx-wx)/d,(hy-wy)/d,ray[4]?d-3:Math.min(d,R)]);   // seen through up to just short of the hit
+    if(!ray[4]||d>=R)continue;
     hits.push({a:Math.atan2(hy-wy,hx-wx),d,hit:true,x:hx,y:hy,ox:wx,oy:wy,dyn:false,settledPerson:false,type:'upper'});
     const gx=hx/CS|0,gy=hy/CS|0;if(gx>=0&&gx<GW&&gy>=0&&gy<GH){const k=gy*GW+gx;if(time-last[k]>.4)since[k]=time;last[k]=time}}
 }
