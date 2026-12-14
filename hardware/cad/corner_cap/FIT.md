@@ -5,9 +5,14 @@ Checked against it: nothing overlaps, the steering wheel stays at least 9.6 mm a
 59 mm above the floor.
 
 1. Print ONE (PETG or ABS, as exported: top face down, no supports, 4 walls, 30 % infill).
-2. Take out the module's corner screw (the one in the recess at the outer corner, 9.5 mm in from each face).
-3. Set the cap on: its little boss drops into that recess and the skirt sits against both outer faces.
-4. Screw it down with the same kind of screw, **3/8 in longer** (the cap raises the head 9 mm). Snug, not tight.
+2. The module's corner bolt (9.5 mm in from each face) is a **10-32 socket head bolt coming up from underneath**,
+   its **lock nut** sitting in a hex pocket in the module's top plate (owner, 2026-12-14). Take the nut off and pull
+   the bolt out.
+3. Set the cap on: its little boss drops into the module's now-empty nut pocket and the skirt sits against both
+   outer faces.
+4. Push a bolt **3/8 in longer** up from underneath through the module and the cap. Drop the lock nut into the
+   shallow hex pocket on the cap's top (it sticks up a little), then turn the bolt **from underneath** with a
+   5/32 in hex key: the pocket stops the nut turning. Snug, not tight.
 5. Steer the wheel all the way round by hand and roll it: nothing may touch. Then print the other three
    (the same part fits every corner).
 6. Push the rubber U-channel edge trim onto the 3 mm lip (the trim isn't ordered yet: get one that fits a
@@ -23,17 +28,23 @@ Its column stands at the corner beside the NEO (1.6 mm outside the motor's 3 mm 
 above the motor top (air gap: the motor gets hot), its scan 230 mm off the floor, where the desk software expects it.
 Picture: `lidar_tower.png`. At these two corners use **`corner_cap_lidar.stl`**: the same cap with a 1.5 mm deep
 pocket in its top, the shape of the tower's foot. The foot sits in it, so the tower can't turn. No pins or extra
-screws: the one corner screw holds it all.
+screws: the one corner bolt holds it all, its lock nut in a hex pocket at the bottom of the tower's bore.
 
 1. Print the tower **upright** (foot on the bed) with **supports from the build plate only** (under the LiDAR seat).
    PETG, 4 walls, 30 % infill. Print `corner_cap_lidar.stl` like the plain cap (top face down, no supports).
 2. Cap on the module as above (steps 2-3), then set the tower's foot into the pocket on the cap's top.
-3. The corner screw goes down through the tower (a long screwdriver through the hole in the pocket floor) and the
-   cap into the module. It must be **1/2 in longer than the module's own** screw (12.6 mm). Snug, not tight.
-4. Drop the LiDAR in, its **0 degree mark facing the desk's front**, cable out through one of the four notches.
+3. Drop the lock nut down the hole in the LiDAR pocket's floor: it lands in a hex pocket at the bottom (nylon ring
+   up). Nudge it with a screwdriver until it drops flat into the hex.
+4. Push a bolt **1/2 in longer than the module's own** up from underneath through the module, the cap and the
+   tower's foot into the nut, and tighten it **from underneath** with a 5/32 in hex key. Snug, not tight.
+5. Drop the LiDAR in, its **0 degree mark facing the desk's front**, cable out through one of the four notches.
    Loose? One layer of electrical tape round its base. Tight? File the pocket.
-5. Then `node tools/lidar_check.js` on the Pi, and set its position in `~/.maxdesk/desk.json`.
+6. Then `node tools/lidar_check.js` on the Pi, and set its position in `~/.maxdesk/desk.json`.
 
 Measured (owner, 2026-12-11), in `corner_cap.py`: `WINDOW_H` 29.8 mm (the middle of the C1's round part: it starts
 0.91 in up and is 0.524 in tall; the C1 is 1.61 in tall) and `MOTOR_TOP` 48 mm ("a little under 2 in"). Change and
 rebuild: `pip install cadquery`, `python3 corner_cap.py`.
+
+Printed before 2026-12-14 (for a screw from the top): the old `corner_cap_lidar` still works as it is. The old plain
+cap works too, but its round seat doesn't stop the nut turning: hold the nut with a wrench. The old tower can't hold
+the nut: reprint it.

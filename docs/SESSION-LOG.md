@@ -438,3 +438,13 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - Drive frame planned (48 x 30, legs 43 in apart on inner rails, belly pan at the back).
 - Control hardware chosen: Pi 5 + CAN adapter; CANivore, controller, Pi 4, roboRIO = test gear.
 - Inventory merged into the parts list ("Have vs need"); two LiDARs on opposite corners.
+
+## 2026-12-14
+
+- **Corner caps / LiDAR tower: nut pockets.** The parts were printed; fitting showed the module's corner fastener is a
+  10-32 socket head bolt from UNDERNEATH with a lock nut (0.369 in across flats) in a hex pocket in the module's top
+  plate, not a screw from the top. The nut now moves up: a 2.8 mm hex pocket in the plain cap's flat top (a raised pad
+  would need supports, the cap prints top-down), a 6.5 mm one in the tower's foot (foot 9 mm; the nut drops down the
+  12 mm bore). Tighten from below with a 5/32 in hex key. Bolt 3/8 in longer (plain), 1/2 in (LiDAR corners). Old
+  `corner_cap_lidar` prints still fit; old towers need reprinting. Nut height assumed 6.0 mm (not measured).
+- Pushed the 2026-12-11 evening work (map walls from the bench LiDAR, next-session notes), cut off last time.

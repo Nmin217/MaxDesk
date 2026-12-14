@@ -19,9 +19,12 @@ Top view, the module's outer corner at the bottom-left (the corner of the desk f
          \___________
      rounded corner, lip all round the outer edge for the trim
 
-  - The top plate sits flat on the module's top plate around the corner, held by the module's own corner screw
-    (the #10 in the recess at the corner). That screw needs to be 3/8 in LONGER (the cap lifts its head 9 mm).
-    A boss under the cap drops into the screw's recess and centres the cap.
+  - The top plate sits flat on the module's top plate around the corner, held by the module's own corner bolt: a
+    10-32 socket head bolt coming UP from underneath, its lock nut sitting in a hex pocket (the "recess") in the
+    module's top plate (owner, 2026-12-14). The nut moves up into a shallow hex pocket in the cap's flat top (it
+    sticks up a little; a raised pad would need supports, the cap printing top-down), or a deep one in the LiDAR
+    tower's foot; the bolt is turned from below with a 5/32 in hex key, the nut can't turn. Bolt 3/8 in LONGER
+    (1/2 in at the LiDAR corners). A boss under the cap drops into the module's now-empty nut pocket and centres it.
   - A skirt hangs down 0.5 mm outside the module's two outer faces, past both plates' corners, so a shin or a chair
     leg meets a round plastic wall. Touching both faces, it stops the cap turning about its one screw.
   - Outside the skirt the top carries on as a 3 mm lip for the edge trim, facing outward.
@@ -58,7 +61,13 @@ SKIRT_BELOW_PLATE2 = 7.0  # skirt reaches this far below the bottom plate
 LIP_T = 3.0               # the trim's groove fits a 3 mm (1/8 in) edge
 LIP_OUT = 11.0            # lip past the skirt: the trim's groove depth + 1 mm
 SCREW_D = 5.0             # #10 clearance
-HEAD_D, HEAD_SEAT = 11.0, 2.0   # counterbore for the screw head, 2 mm deep into the cap
+NUT_AF = 0.369 * 25.4     # the 10-32 lock nut across its flats (owner measured 0.369 in)
+NUT_H = 6.0               # its height: a 10-32 nylon lock nut is ~0.236 in (not measured)
+NUT_CLEAR = 0.3           # the hex pocket is this much bigger across the flats (it must not turn, but go in by hand)
+NUT_POCKET = 6.5          # hex pocket depth in the LiDAR tower's foot
+CAP_POCKET = 2.8          # in a plain cap's 4 mm top (the nut sticks up 3.2 mm above it)
+NUT_FLOOR = PLATE_T - CAP_POCKET   # plastic under the nut in a plain cap (z of the pocket's floor)
+HEAD_D = 11.0             # (old: a screw head's width; kept for the clearance check, the nut is about as wide)
 HOLE_COMP = 0.15          # holes print small: added to every hole diameter
 
 # ---- LiDAR tower (2026-12-11): a separate part that sits on the cap at the 2 LiDAR corners (front-left, back-right)
@@ -79,7 +88,7 @@ LIDAR_C = 11.0            # the LiDAR's centre, in from each outer face: its edg
                           # sees along both sides of the desk
 COL_LO, COL_HI = -(SKIRT_GAP + SKIRT_T), 20.0   # the column's footprint (each axis), from the skirt's outer face in
 BORE_D = 12.0             # a hole down through the tower over the corner screw: the screwdriver goes in from the top
-TOWER_FOOT_T = 5.0        # the tower's foot on the cap; the corner screw gets this much longer again
+TOWER_FOOT_T = 9.0        # the tower's foot on the cap: holds the nut's hex pocket (6.5) over 2.5 mm of floor
 KEY_DEPTH = 1.5           # the tower's foot sits this deep in a pocket of its own shape in the cap's top (LiDAR
 KEY_CLEAR = 0.25          # corners only: corner_cap_lidar.stl); the pocket is this much bigger all round
 
@@ -110,14 +119,21 @@ def build(lidar=False):
     part = plate.union(skirt).union(boss)
     part = part.cut(cq.Workplane("XY").workplane(offset=-RECESS_DEPTH).center(SCREW_IN, SCREW_IN)
                     .circle((SCREW_D + HOLE_COMP) / 2).extrude(RECESS_DEPTH + t))
-    part = part.cut(cq.Workplane("XY").workplane(offset=t - HEAD_SEAT).center(SCREW_IN, SCREW_IN)
-                    .circle((HEAD_D + HOLE_COMP) / 2).extrude(HEAD_SEAT))
+    if not lidar:   # the nut's pocket (at the LiDAR corners the tower's foot holds the nut)
+        part = part.cut(nut_pocket(t, CAP_POCKET))
     if lidar:   # the pocket the LiDAR tower's foot sits in
         w = COL_HI - COL_LO + 2 * KEY_CLEAR
         part = part.cut(cq.Workplane("XY").workplane(offset=t - KEY_DEPTH)
                         .center((COL_LO + COL_HI) / 2, (COL_LO + COL_HI) / 2).rect(w, w).extrude(KEY_DEPTH)
                         .edges("|Z").fillet(3 + KEY_CLEAR))
     return part
+
+
+def nut_pocket(top, depth=NUT_POCKET):
+    """A hex pocket for the bolt's lock nut, `depth` deep, its top at z = top, over the bolt."""
+    across_corners = (NUT_AF + NUT_CLEAR) * 2 / math.sqrt(3)
+    return (cq.Workplane("XY").workplane(offset=top - depth).center(SCREW_IN, SCREW_IN)
+            .polygon(6, across_corners).extrude(depth))
 
 
 def tower_levels():
@@ -156,6 +172,8 @@ def build_tower():
                     .circle(BORE_D / 2).extrude(TOWER_FOOT_T)).union(
         cq.Workplane("XY").workplane(offset=foot).center(SCREW_IN, SCREW_IN).circle(BORE_D / 2)
         .circle((SCREW_D + HOLE_COMP) / 2).extrude(TOWER_FOOT_T))
+    # the nut, dropped down the bore, lands in a hex pocket in the foot's top and can't turn
+    part = part.cut(nut_pocket(foot + TOWER_FOOT_T))
     return part
 
 
@@ -176,8 +194,14 @@ def check():
     at_corner = (CORNER_R - (CORNER_R - o_l) * math.sqrt(2)) - (r_skirt - (r_skirt - o_s) * math.sqrt(2))
     say(at_corner >= LIP_OUT - 1.5, f"lip sticks out {at_corner:.1f} mm past the skirt at the corner "
         f"({LIP_OUT:.0f} mm on the straight): room for the trim's groove")
-    lift = PLATE_T - HEAD_SEAT + RECESS_DEPTH
-    say(lift <= 9.6, f"corner screw head rises {lift:.1f} mm: use a screw 3/8 in (9.5 mm) longer")
+    lift = (NUT_FLOOR + NUT_H) - (-RECESS_DEPTH + NUT_H)
+    say(lift <= 9.6, f"the nut sits {lift:.1f} mm higher than in the module's own pocket: use a bolt 3/8 in (9.5 mm) longer")
+    say(NUT_FLOOR >= 1.0, f"{NUT_FLOOR:.1f} mm of plastic under the nut in a plain cap (it rests on the module's plate)")
+    say(CAP_POCKET >= 2.5, f"the nut sits {CAP_POCKET:.1f} mm into a plain cap's hex pocket (stops it turning)")
+    across = (NUT_AF + NUT_CLEAR) * 2 / math.sqrt(3)
+    say(SCREW_IN + SKIRT_GAP + SKIRT_T - across / 2 >= 2.0,
+        f"cap plastic between the nut pocket and the skirt's outside: {SCREW_IN + SKIRT_GAP + SKIRT_T - across / 2:.1f} mm")
+    say(BORE_D - across >= 0.5, f"the nut ({across:.1f} mm across its corners) drops down the tower's {BORE_D:.0f} mm bore")
     # LiDAR tower
     base, under, foot = tower_levels()
     axis = (WHEEL_IN, WHEEL_IN)
@@ -189,10 +213,9 @@ def check():
     say(base + WINDOW_H - (base + POCKET_DEPTH) >= 10, f"pocket walls stop {WINDOW_H - POCKET_DEPTH:.0f} mm below the "
         "scan: they don't block the view")
     say(PLATE_T - KEY_DEPTH >= 2.5, f"the cap keeps {PLATE_T - KEY_DEPTH:.1f} mm of plastic under the tower's foot")
-    say(PLATE_T - KEY_DEPTH - HEAD_SEAT >= 0, "the screw head's old seat in the cap is under the tower's foot (unused)")
-    total = (PLATE_T - HEAD_SEAT + RECESS_DEPTH) + TOWER_FOOT_T - KEY_DEPTH
-    say(True, f"at the LiDAR corners the corner screw is {total:.1f} mm longer than the module's own "
-        f"({total / 25.4:.2f} in: 1/2 in longer, or 5/8 in if it doesn't bottom out)")
+    say(TOWER_FOOT_T - NUT_POCKET >= 2.0, f"{TOWER_FOOT_T - NUT_POCKET:.1f} mm of plastic under the nut in the tower's foot")
+    total = (foot + TOWER_FOOT_T - NUT_POCKET) - (-RECESS_DEPTH)
+    say(total <= 13.5, f"at the LiDAR corners the nut sits {total:.1f} mm higher: use a bolt 1/2 in (12.7 mm) longer")
     return ok
 
 
