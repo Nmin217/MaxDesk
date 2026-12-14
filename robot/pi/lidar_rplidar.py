@@ -26,15 +26,18 @@ The C1 runs at 460800 baud; the A1 and most A2s at 115200.
 """
 
 import argparse
-import fcntl
 import json
 import math
 import os
 import select
 import struct
 import sys
-import termios
 import time
+try:   # Linux (the Pi); on Windows only the decoding below is used (tests/hardware/lidar-laptop)
+    import fcntl
+    import termios
+except ImportError:
+    fcntl = termios = None
 
 WRAP_MIN_NODES = 50   # see ScanAssembler.feed
 CMD_STOP = b'\xa5\x25'
@@ -44,7 +47,7 @@ NODE = 5
 BIN_DEG = 1.0
 MIN_M, MAX_M = 0.05, 12.0
 BAUDS = {115200: termios.B115200, 230400: termios.B230400, 460800: getattr(termios, 'B460800', 0o010004),
-         256000: getattr(termios, 'B256000', None)}
+         256000: getattr(termios, 'B256000', None)} if termios else {}
 
 
 def node_ok(b0, b1):

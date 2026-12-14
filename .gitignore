@@ -9,3 +9,4 @@ bridge/*.bak
 robot/simulator/*.bak
 workspace.zip
 __pycache__/
+tests/hardware/lidar-laptop/latest_scan.json*

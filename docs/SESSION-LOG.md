@@ -456,3 +456,16 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - Manual drive passes over map walls: by design, the safety supervisor stops only for what the LiDAR sees right now (a
   map can be out of date); the map steers summon routes. On the bench the held box rides with the pretend desk, so the
   wall it drew is behind it once the pretend desk moves.
+- **Distance check (tape measure, C1 on the Pi, `tools/lidar_view.py`):** tape ~18.75 in -> LiDAR 18.7 in; ~23 -> 23.1;
+  41.5 -> 41.0; 77 -> 77.2; 90 (sagging tape) -> 91.7. Scan-to-scan spread 1/8 in up to ~3.5 ft, ~1 in at 7.5 ft.
+  Passed: within ~1/2 in up close.
+- **LiDAR on the laptop:** `tests/hardware/lidar-laptop/lidar_laptop.py` (Windows, pyserial; prints what is straight
+  ahead each second and writes latest_scan.json). Windows 11 had no CP2102N driver: the owner installed Silicon Labs'
+  "CP210x Universal Windows Driver" (silabser.inf -> Install); it is COM7. `robot/pi/lidar_rplidar.py` now imports
+  termios/fcntl only where they exist, so the laptop can reuse its decoder (the Pi is unchanged).
+- **What can't it see (all at the LiDAR's height):** black trash bag 16.5 in -> 16.4, every dot. Black glossy tool chest
+  24 in -> 24.2, every dot; at an angle, seen solidly out to ~68 deg from straight-on (then a gap: the chest's end or
+  the gloss). Glass window 11.5 in -> 11-12, ~3 of 4 dots straight on, ~half to the sides, a few leak through.
+  Thin, edge-on: 1/4 in tablet at 7.5 in and 1/8 in polycarbonate at 7.5 in both seen every turn (2-6 dots).
+  **Not done:** thin things at ~30 in (the real test: smaller than the dot spacing), low things (below the beam),
+  glass at an angle, a mirror.

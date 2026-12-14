@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-12-11, evening)
+# MaxDesk: summary for the next session (latest: 2026-12-14)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,23 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## 2026-12-14: LiDAR accuracy and "what can't it see"; nut pockets
+
+- **Corner caps / tower:** the module's corner fastener is a 10-32 bolt from BELOW with a lock nut; caps and tower now
+  have hex nut pockets (FIT.md). Owner is buying bolts: 2 x 2-1/2 in (plain corners), 2 x 2-3/4 in (LiDAR corners).
+  Old towers must be reprinted. The tower reprint was printing today: check the nut and LiDAR fit.
+- **Bench LiDAR walls:** drawn after 1 s still, now **wiped 1 s after the LiDAR sees through the spot** (tested on the
+  Pi: works). Manual drive passes over map walls by design (the safety check stops only for what is seen now).
+- **C1 accuracy:** within ~1/2 in up to 3.5 ft, ~1/4 in at 6.5 ft (tape check). Sees black, glossy black (to ~68 deg
+  from straight-on), a glass window straight on, 1/4 and 1/8 in edges at 7.5 in.
+- **Still to test:** thin things at ~30 in, low things, glass at an angle, a mirror. Laptop reader:
+  `tests/hardware/lidar-laptop/lidar_laptop.py` (C1 on COM7, driver installed). Or on the Pi: `tools/lidar_view.py`.
+- **Next on the plan:** "bench follow-me" (the wheels turn toward a person walking round the LiDAR, drive while they
+  are > ~1.5 m away) was planned for today and not built.
+- **Check on the Pi first:** `lidar_rplidar.py` changed (optional termios import); the Pi was off when it was pushed, so
+  run `python3 -B -m unittest discover -s tests/pi_python` there after sending the bundle.
+- **Pi:** at 7969a11. Its LiDAR didn't come up at boot (USB error -71); unplug/replug fixed it.
 
 ## 2026-12-11 evening: one real C1 on the bench, LiDAR tower printed parts, follow mode
 
