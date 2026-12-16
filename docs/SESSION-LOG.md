@@ -488,4 +488,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   by the owner in Notepad. Originals kept as `user-data.orig` / `network-config.orig`. First boot started, then the
   owner turned it off before it showed up on the network (not yet reached). The owner mentioned "MaxSwerve": the Wi-Fi
   name or a wanted hostname, not clear yet.
+- **Nut slot made roomier after a fit test in cadquery.** With a 1/4 in tall nut and a print 0.10-0.15 mm small per
+  wall (normal for slots), the first slot left 0-0.05 mm: a jam. Now the tower's pocket and slot are 0.5 mm wider than
+  the nut across its flats (`TOWER_NUT_CLEAR`; the caps keep 0.3), 7.0 mm tall (was 6.5; 2.0 mm floor under the nut),
+  and the mouth flares 0.8 mm over 1.5 mm. Worst case (6.35 mm nut, print 0.15 small): 0.10 mm side / 0.50 mm top play;
+  a nut 0.6 mm off-centre or turned 4 degrees still starts in; in the pocket it can turn only 5.8 degrees. New
+  `nut_slot_test.stl` (the tower's bottom 14 mm, 5.8 cm3) to try the real nut first. Both in Downloads.
 

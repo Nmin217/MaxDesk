@@ -37,8 +37,10 @@ sideways through a slot in the foot's outer face (2026-12-16; picture: `nut_slot
    support out of the slot after.
 2. Cap on the module as above (steps 2-3), then set the tower's foot into the pocket on the cap's top.
 3. Slide the lock nut into the slot at the bottom of the tower's outer face, nylon ring up, a flat side along the
-   slot's floor, and push it all the way in: it stops over the bolt hole and can't turn. (A tight slot: run a file
-   along its walls, or print with `NUT_CLEAR` 0.5.)
+   slot's floor, and push it all the way in: it stops over the bolt hole and can't turn. The slot has 0.25 mm play
+   each side and room for a nut up to 1/4 in tall; its mouth flares so a crooked nut still finds its way in.
+   **Try it first on `nut_slot_test.stl`** (just the tower's foot, ~10 min to print, same settings): the nut should
+   slide in with a finger push. Too tight: raise `TOWER_NUT_CLEAR` (0.5 now). Turns in the pocket: lower it.
 4. Push a bolt **1/2 in longer than the module's own** up from underneath through the module, the cap and the
    tower's foot into the nut, and tighten it **from underneath** with a 5/32 in hex key. Snug, not tight.
 5. Drop the LiDAR in, its **0 degree mark facing the desk's front**, cable out through one of the four notches.

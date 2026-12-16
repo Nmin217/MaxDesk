@@ -9,7 +9,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-16: tower nut slot; Pi 5 card flashed
 
-- **LiDAR tower:** the nut now slides in through a side slot in the foot (`nut_slot.png`, FIT.md step 3). New
+- **LiDAR tower:** the nut now slides in through a side slot in the foot (`nut_slot.png`, FIT.md step 3). Print
+  `nut_slot_test.stl` (~10 min) first and try the nut: it should slide in with a finger push. New
   `lidar_tower.stl` in Downloads, not printed yet. The tower printed 12-14/15 works: thread the nut onto a long 10-32
   screw, lower it down the bore, turn till it drops into the hex.
 - **Pi 5:** cooler on; card flashed and set up (hostname `maxdesk5`, user `maxdesk`, laptop SSH key, no password, Wi-Fi

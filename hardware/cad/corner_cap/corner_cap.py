@@ -64,7 +64,10 @@ SCREW_D = 5.0             # #10 clearance
 NUT_AF = 0.369 * 25.4     # the 10-32 lock nut across its flats (owner measured 0.369 in)
 NUT_H = 6.0               # its height: a 10-32 nylon lock nut is ~0.236 in (not measured)
 NUT_CLEAR = 0.3           # the hex pocket is this much bigger across the flats (it must not turn, but go in by hand)
-NUT_POCKET = 6.5          # hex pocket depth in the LiDAR tower's foot
+NUT_POCKET = 7.0          # hex pocket depth (and the side slot's height) in the LiDAR tower's foot: room for a 1/4 in
+                          # tall nut and a slightly sagging slot roof (2026-12-16; was 6.5)
+TOWER_NUT_CLEAR = 0.5     # the tower's pocket and slot: wider than the cap's, the nut must SLIDE in (still can't turn)
+SLOT_FLARE = 0.8          # the slot's mouth is this much bigger on each side and the top, narrowing over 1.5 mm
 CAP_POCKET = 2.8          # in a plain cap's 4 mm top (the nut sticks up 3.2 mm above it)
 NUT_FLOOR = PLATE_T - CAP_POCKET   # plastic under the nut in a plain cap (z of the pocket's floor)
 HEAD_D = 11.0             # (old: a screw head's width; kept for the clearance check, the nut is about as wide)
@@ -129,9 +132,9 @@ def build(lidar=False):
     return part
 
 
-def nut_pocket(top, depth=NUT_POCKET):
+def nut_pocket(top, depth=NUT_POCKET, clear=NUT_CLEAR):
     """A hex pocket for the bolt's lock nut, `depth` deep, its top at z = top, over the bolt."""
-    across_corners = (NUT_AF + NUT_CLEAR) * 2 / math.sqrt(3)
+    across_corners = (NUT_AF + clear) * 2 / math.sqrt(3)
     return (cq.Workplane("XY").workplane(offset=top - depth).center(SCREW_IN, SCREW_IN)
             .polygon(6, across_corners).extrude(depth))
 
@@ -175,17 +178,25 @@ def build_tower():
     # the nut sits in a hex pocket in the foot's top and can't turn. It slides in sideways through a slot from the
     # column's outer face (2026-12-16: dropping it down the bore and lining it up blind was a pain). Two of its flats
     # ride along the slot's walls, so it arrives lined up; the bolt from below then holds it.
-    part = part.cut(nut_pocket(foot + TOWER_FOOT_T))
+    part = part.cut(nut_pocket(foot + TOWER_FOOT_T, clear=TOWER_NUT_CLEAR))
     part = part.cut(nut_slot(foot + TOWER_FOOT_T))
     return part
 
 
 def nut_slot(top, depth=NUT_POCKET):
     """From the hex pocket (top at z = top) straight out through the column's outer face (-x), as wide as the
-    pocket across its flats (cadquery's hexagon has corners on x, so its flats on y line up with the slot's walls)."""
+    pocket across its flats (cadquery's hexagon has corners on x, so its flats on y line up with the slot's walls).
+    Its mouth flares (SLOT_FLARE wider each side and taller, over 1.5 mm) so the nut finds its way in."""
+    w = NUT_AF + TOWER_NUT_CLEAR
     x0 = COL_LO - 1.0
-    return (cq.Workplane("XY").workplane(offset=top - depth).center((x0 + SCREW_IN) / 2, SCREW_IN)
-            .rect(SCREW_IN - x0, NUT_AF + NUT_CLEAR).extrude(depth))
+    slot = (cq.Workplane("XY").workplane(offset=top - depth).center((x0 + SCREW_IN) / 2, SCREW_IN)
+            .rect(SCREW_IN - x0, w).extrude(depth))
+    lead = 1.5
+    flare = (cq.Workplane("YZ").workplane(offset=x0)
+             .center(SCREW_IN, top - depth + (depth + SLOT_FLARE) / 2).rect(w + 2 * SLOT_FLARE, depth + SLOT_FLARE)
+             .workplane(offset=COL_LO - x0).center(0, 0).rect(w + 2 * SLOT_FLARE, depth + SLOT_FLARE)
+             .workplane(offset=lead).center(0, -SLOT_FLARE / 2).rect(w, depth).loft())
+    return slot.union(flare)
 
 
 def check():
@@ -216,10 +227,14 @@ def check():
     slot_floor = foot_ + TOWER_FOOT_T - NUT_POCKET
     say(slot_floor >= PLATE_T + 0.5, f"the tower's nut slot opens {slot_floor - PLATE_T:.1f} mm above the cap's top (not "
         "blocked by it)")
-    say(NUT_POCKET - NUT_H >= 0.3, f"the slot is {NUT_POCKET:.1f} mm tall for a {NUT_H:.1f} mm nut")
-    side = SCREW_IN - (NUT_AF + NUT_CLEAR) / 2 - COL_LO
-    say(side >= 4.0, f"tower plastic beside the slot: {side:.1f} mm (toward the other outer face), "
-        f"{COL_HI - SCREW_IN - (NUT_AF + NUT_CLEAR) / 2:.1f} mm (inner side)")
+    say(NUT_POCKET - 6.35 >= 0.6, f"the slot is {NUT_POCKET:.1f} mm tall: room for a 6.0-6.35 mm (1/4 in) tall nut")
+    w = NUT_AF + TOWER_NUT_CLEAR
+    side = SCREW_IN - w / 2 - SLOT_FLARE - COL_LO
+    say(side >= 4.0, f"tower plastic beside the slot: {side:.1f} mm at its mouth (toward the other outer face), "
+        f"{COL_HI - SCREW_IN - w / 2:.1f} mm (inner side)")
+    # the nut must not turn in the tower's pocket: a hexagon turned by a is (AF / cos 30) * cos(30 - a) wide
+    turn = 30 - math.degrees(math.acos(w * math.cos(math.radians(30)) / NUT_AF))
+    say(turn <= 8, f"in the tower's pocket the nut can turn only {turn:.1f} degrees before its corners catch")
     # LiDAR tower
     base, under, foot = tower_levels()
     axis = (WHEEL_IN, WHEEL_IN)
@@ -255,6 +270,13 @@ if __name__ == "__main__":
     t_print = tower
     cq.exporters.export(t_print, os.path.join(here, "lidar_tower.step"))
     cq.exporters.export(t_print, os.path.join(here, "lidar_tower.stl"), tolerance=0.05, angularTolerance=0.1)
+    # a test piece: just the tower's foot (the slot, the nut pocket, the bolt hole), ~10 min to print. Try the nut in it
+    # before printing a whole tower.
+    TEST_H = 14.0
+    test = tower.intersect(cq.Workplane("XY").workplane(offset=foot).center(10, 10).rect(80, 80).extrude(TEST_H))
+    test = test.translate((0, 0, -foot))
+    cq.exporters.export(test, os.path.join(here, "nut_slot_test.stl"), tolerance=0.05, angularTolerance=0.1)
+    print(f"wrote nut_slot_test.stl: the tower's bottom {TEST_H:.0f} mm, {test.val().Volume() / 1000:.1f} cm3")
     tb = tower.val().BoundingBox()
     print(f"wrote lidar_tower.step / .stl: {tb.xlen:.1f} x {tb.ylen:.1f} x {tb.zlen:.1f} mm, "
           f"{tower.val().Volume() / 1000:.1f} cm3 of plastic")
