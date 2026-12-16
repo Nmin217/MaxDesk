@@ -28,13 +28,17 @@ Its column stands at the corner beside the NEO (1.6 mm outside the motor's 3 mm 
 above the motor top (air gap: the motor gets hot), its scan 230 mm off the floor, where the desk software expects it.
 Picture: `lidar_tower.png`. At these two corners use **`corner_cap_lidar.stl`**: the same cap with a 1.5 mm deep
 pocket in its top, the shape of the tower's foot. The foot sits in it, so the tower can't turn. No pins or extra
-screws: the one corner bolt holds it all, its lock nut in a hex pocket at the bottom of the tower's bore.
+screws: the one corner bolt holds it all, its lock nut in a hex pocket in the tower's foot. The nut slides in
+sideways through a slot in the foot's outer face (2026-12-16; picture: `nut_slot.png`).
 
 1. Print the tower **upright** (foot on the bed) with **supports from the build plate only** (under the LiDAR seat).
    PETG, 4 walls, 30 % infill. Print `corner_cap_lidar.stl` like the plain cap (top face down, no supports).
+   Upright, the nut slot's roof is a short bridge (10 mm) and needs no support; on its side is fine too: clear any
+   support out of the slot after.
 2. Cap on the module as above (steps 2-3), then set the tower's foot into the pocket on the cap's top.
-3. Drop the lock nut down the hole in the LiDAR pocket's floor: it lands in a hex pocket at the bottom (nylon ring
-   up). Nudge it with a screwdriver until it drops flat into the hex.
+3. Slide the lock nut into the slot at the bottom of the tower's outer face, nylon ring up, a flat side along the
+   slot's floor, and push it all the way in: it stops over the bolt hole and can't turn. (A tight slot: run a file
+   along its walls, or print with `NUT_CLEAR` 0.5.)
 4. Push a bolt **1/2 in longer than the module's own** up from underneath through the module, the cap and the
    tower's foot into the nut, and tighten it **from underneath** with a 5/32 in hex key. Snug, not tight.
 5. Drop the LiDAR in, its **0 degree mark facing the desk's front**, cable out through one of the four notches.
@@ -47,4 +51,5 @@ rebuild: `pip install cadquery`, `python3 corner_cap.py`.
 
 Printed before 2026-12-14 (for a screw from the top): the old `corner_cap_lidar` still works as it is. The old plain
 cap works too, but its round seat doesn't stop the nut turning: hold the nut with a wrench. The old tower can't hold
-the nut: reprint it.
+the nut: reprint it. A tower printed 2026-12-14/15 (nut dropped down the bore, no slot) works, but fitting the nut is
+fiddly: thread it onto a long 10-32 screw, lower it down the bore, turn until it drops into the hex, unscrew.

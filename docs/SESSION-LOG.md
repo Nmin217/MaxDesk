@@ -469,3 +469,14 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   Thin, edge-on: 1/4 in tablet at 7.5 in and 1/8 in polycarbonate at 7.5 in both seen every turn (2-6 dots).
   **Not done:** thin things at ~30 in (the real test: smaller than the dot spacing), low things (below the beam),
   glass at an angle, a mirror.
+
+## 2026-12-16
+
+- **LiDAR tower: side slot for the nut.** Fitting the nut in the 2026-12-14 tower was a pain (dropped down a 12 mm bore,
+  lined up with the hex blind). The foot now has a slot from its outer face (-x) into the hex pocket, as wide as the
+  pocket across its flats and as tall (6.5 mm): the nut slides in lined up and stops over the bolt hole. Checked in
+  cadquery: a nut slides from outside to the pocket touching nothing, and turned 15 degrees in the pocket it hits the
+  walls. 8.2 / 5.6 mm of plastic each side of the slot; the bolt pulls the nut down onto the intact 2.5 mm floor.
+  New `lidar_tower.stl` (also in Downloads), `nut_slot.png`, FIT.md step 3. The caps are unchanged.
+- Pi 5 cooler and its 5 A USB-C cable arrived: next, fit the cooler, flash the card (hostname `maxdesk5`), power up.
+

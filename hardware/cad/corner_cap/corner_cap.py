@@ -172,9 +172,20 @@ def build_tower():
                     .circle(BORE_D / 2).extrude(TOWER_FOOT_T)).union(
         cq.Workplane("XY").workplane(offset=foot).center(SCREW_IN, SCREW_IN).circle(BORE_D / 2)
         .circle((SCREW_D + HOLE_COMP) / 2).extrude(TOWER_FOOT_T))
-    # the nut, dropped down the bore, lands in a hex pocket in the foot's top and can't turn
+    # the nut sits in a hex pocket in the foot's top and can't turn. It slides in sideways through a slot from the
+    # column's outer face (2026-12-16: dropping it down the bore and lining it up blind was a pain). Two of its flats
+    # ride along the slot's walls, so it arrives lined up; the bolt from below then holds it.
     part = part.cut(nut_pocket(foot + TOWER_FOOT_T))
+    part = part.cut(nut_slot(foot + TOWER_FOOT_T))
     return part
+
+
+def nut_slot(top, depth=NUT_POCKET):
+    """From the hex pocket (top at z = top) straight out through the column's outer face (-x), as wide as the
+    pocket across its flats (cadquery's hexagon has corners on x, so its flats on y line up with the slot's walls)."""
+    x0 = COL_LO - 1.0
+    return (cq.Workplane("XY").workplane(offset=top - depth).center((x0 + SCREW_IN) / 2, SCREW_IN)
+            .rect(SCREW_IN - x0, NUT_AF + NUT_CLEAR).extrude(depth))
 
 
 def check():
@@ -201,7 +212,14 @@ def check():
     across = (NUT_AF + NUT_CLEAR) * 2 / math.sqrt(3)
     say(SCREW_IN + SKIRT_GAP + SKIRT_T - across / 2 >= 2.0,
         f"cap plastic between the nut pocket and the skirt's outside: {SCREW_IN + SKIRT_GAP + SKIRT_T - across / 2:.1f} mm")
-    say(BORE_D - across >= 0.5, f"the nut ({across:.1f} mm across its corners) drops down the tower's {BORE_D:.0f} mm bore")
+    base_, under_, foot_ = tower_levels()
+    slot_floor = foot_ + TOWER_FOOT_T - NUT_POCKET
+    say(slot_floor >= PLATE_T + 0.5, f"the tower's nut slot opens {slot_floor - PLATE_T:.1f} mm above the cap's top (not "
+        "blocked by it)")
+    say(NUT_POCKET - NUT_H >= 0.3, f"the slot is {NUT_POCKET:.1f} mm tall for a {NUT_H:.1f} mm nut")
+    side = SCREW_IN - (NUT_AF + NUT_CLEAR) / 2 - COL_LO
+    say(side >= 4.0, f"tower plastic beside the slot: {side:.1f} mm (toward the other outer face), "
+        f"{COL_HI - SCREW_IN - (NUT_AF + NUT_CLEAR) / 2:.1f} mm (inner side)")
     # LiDAR tower
     base, under, foot = tower_levels()
     axis = (WHEEL_IN, WHEEL_IN)
