@@ -478,5 +478,14 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   cadquery: a nut slides from outside to the pocket touching nothing, and turned 15 degrees in the pocket it hits the
   walls. 8.2 / 5.6 mm of plastic each side of the slot; the bolt pulls the nut down onto the intact 2.5 mm floor.
   New `lidar_tower.stl` (also in Downloads), `nut_slot.png`, FIT.md step 3. The caps are unchanged.
-- Pi 5 cooler and its 5 A USB-C cable arrived: next, fit the cooler, flash the card (hostname `maxdesk5`), power up.
+- **Pi 5:** Active Cooler fitted. HATs over it need 16-17 mm standoffs + the extra-tall stacking header (the cooler is
+  ~13.7 mm tall; 12 mm standoffs hit the fan); the terminal HAT can wait until the bumper wires.
+- **Pi 5 card flashed** (64 GB, laptop's USB reader): Raspberry Pi OS Lite 64-bit trixie 2026-12-16, written with Raspberry
+  Pi Imager 2.0.8 (installed with winget). `rpi-imager --cli` run elevated works, but shows no output and looks stuck
+  (CPU idle) during its verify: wait for it. A raw write from Python was refused by Windows (access denied). The card's
+  cloud-init files are ours: `user-data` = hostname `maxdesk5`, user `maxdesk`, the laptop's SSH key only, no password
+  (`passwd` on the Pi later), passwordless sudo, Wi-Fi country US, ssh on; `network-config` = the owner's Wi-Fi, typed
+  by the owner in Notepad. Originals kept as `user-data.orig` / `network-config.orig`. First boot started, then the
+  owner turned it off before it showed up on the network (not yet reached). The owner mentioned "MaxSwerve": the Wi-Fi
+  name or a wanted hostname, not clear yet.
 

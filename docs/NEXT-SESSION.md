@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-12-14)
+# MaxDesk: summary for the next session (latest: 2026-12-16)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,18 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## 2026-12-16: tower nut slot; Pi 5 card flashed
+
+- **LiDAR tower:** the nut now slides in through a side slot in the foot (`nut_slot.png`, FIT.md step 3). New
+  `lidar_tower.stl` in Downloads, not printed yet. The tower printed 12-14/15 works: thread the nut onto a long 10-32
+  screw, lower it down the bore, turn till it drops into the hex.
+- **Pi 5:** cooler on; card flashed and set up (hostname `maxdesk5`, user `maxdesk`, laptop SSH key, no password, Wi-Fi
+  typed by the owner). **Next:** power it up (first boot 2-3 min), `ssh maxdesk@maxdesk5.local`; if it doesn't show up,
+  check the laptop is on the same Wi-Fi, look for it on the router, or plug an Ethernet cable. Ask what "MaxSwerve" is
+  (the Wi-Fi name, or the hostname they want). Then `docs/PI5-SETUP.md` step 2 (Node 22, the repo: the Pi 5 likely has
+  internet, unlike the Pi 4), the owner sets a password with `passwd`, and run the checks. HATs: 16-17 mm standoffs +
+  the tall header over the cooler.
 
 ## 2026-12-14: LiDAR accuracy and "what can't it see"; nut pockets
 
