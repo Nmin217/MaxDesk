@@ -3,6 +3,13 @@
 One entry per day worked. Every chat reads the newest entry at the start and adds to today's entry as it works
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
+## 2026-12-17
+- **Pi stack over the Active Cooler, fixed in the plan** (`docs/ASSEMBLY-GUIDE.md` stage 1 step 3): the guide had the
+  terminal HAT straight on the Pi on the HATs' own standoffs, which would sit on the ~13.7 mm cooler. Now: tall
+  header as a riser + 16-17 mm M2.5 standoffs, terminal HAT (wired first), tall header + standoffs, CAN HAT, roof.
+  Parts list: M2.5 standoff assortment (16-17 mm) + M2.5 x 10 screws to add; 2 tall headers needed (owner has 8).
+- Left open: owner buys the standoffs; measure the terminal HAT -> CAN HAT gap and the CAN HAT's tallest part (roof).
+
 ## 2026-12-11
 - **Parts arrived (owner):** 1 RPLIDAR C1, the Pi power module (9-24 V in on a 3.81 mm 2-pin screw plug, so the
   DC barrel plugs aren't needed for it), tall stacking headers (Frienda, 8), DC plugs (5), the GPIO screw-terminal

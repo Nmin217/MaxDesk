@@ -29,16 +29,25 @@ The FRC team or a makerspace probably has the Powerpole crimper and the saw.
 
 ## 1. The Pi on the bench (no frame yet)
 
-**Parts:** Pi 5, active cooler, microSD, CAN HAT (or CANable USB adapter), stacking header, GPIO terminal HAT,
-Pi power module, DC plug, 5 A USB-C cable, a few inches of 18 AWG.
+**Parts:** Pi 5, active cooler, microSD, CAN HAT (or CANable USB adapter), 2 extra-tall stacking headers (one as a
+riser over the cooler), M2.5 brass standoffs 16-17 mm (8) + M2.5 screws, GPIO terminal HAT, Pi power module, 5 A USB-C
+cable, a few inches of 18 AWG.
 
 1. **Cooler.** Peel the backing off its thermal pads and push its two spring pins into the holes beside the chip until
    they click. Plug its small cable into the 4-pin "FAN" socket next to the USB ports.
 2. **Card.** Flash it on your computer: `docs/PI5-SETUP.md` step 1 (hostname `maxdesk`, user `maxdesk`, SSH on).
-3. **Stack the boards** (only with the CAN HAT). Bottom to top: Pi → **GPIO terminal HAT** (pass-through type) →
-   **extra-tall stacking header** → **CAN HAT**. Line the pins up straight before pressing; a bent pin can short.
-   Use the HATs' standoffs. The terminal HAT sits under the CAN HAT so the bumper wires still reach the Pi's pins.
-   *(With a CANable USB adapter instead: just the terminal HAT on the Pi, no header; the CANable plugs into a USB port.)*
+3. **Stack the boards** (only with the CAN HAT). The Active Cooler is ~13.7 mm tall, so a HAT on its normal ~11 mm
+   standoffs would sit on the fan: every layer is raised. Bottom to top:
+   - Pi 5 + cooler, on the printed mount (`hardware/cad/pi5_mount/`).
+   - An **extra-tall stacking header as a riser**: its socket pushed down onto the Pi's pins, long pins pointing up.
+     **16-17 mm M2.5 standoffs** in the Pi's corners (the HATs' own standoffs are too short).
+   - **GPIO terminal HAT** (pass-through type). Check from the side before screwing down: at least 2 mm of air above
+     the fan. **Wire it now** (bumper, E-stop, cord switch): once the CAN HAT is on, its screws can't be reached.
+   - Another **extra-tall stacking header** + standoffs as tall as the gap needs (measure: the CAN HAT must clear the
+     terminal HAT's screw terminals).
+   - **CAN HAT** on top; CAN wires into H/L and its terminator on BEFORE the roof (`stack_roof.py`) goes on.
+   Line the pins up straight before pressing; a bent pin can short.
+   *(With a CANable USB adapter instead: riser + standoffs + terminal HAT only; the CANable plugs into a USB port.)*
 4. **Power, on the bench.** Use any 12 V supply first (a 12 V wall adapter with a barrel plug fits the module
    directly), or the battery through a PDH low-current channel:
    - Screw the 18 AWG red into the DC plug's **+** terminal, black into **−**.
