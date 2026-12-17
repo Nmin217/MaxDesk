@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-12-16)
+# MaxDesk: summary for the next session (latest: 2026-12-17)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,15 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## 2026-12-17: Pi 5 runs the app
+
+- **Pi 5:** `ssh maxdesk@maxdesk5.local`, Wi-Fi "Building 21", 10.3.29.182, internet. Node 22, repo in ~/MaxDesk,
+  `~/newcode.py` for pairing codes. Dry run: `cd ~/MaxDesk; setsid nohup node tools/pi_dry_run.js --no-demo >
+  ~/phone_test.log 2>&1 < /dev/null &`; mirror from the laptop with `--pi http://10.3.29.182:8787`. No password yet
+  (owner: `passwd`). Next: real wheels via the mirror (bench program "Phone app" + Enable), the LiDAR on the Pi 5
+  (`--real-lidar /dev/ttyUSB0 --real-lidar-range 0.4`), run `bash scripts/verify.sh` there (Linux: all should pass),
+  then the CAN HAT when it comes.
 
 ## 2026-12-16: tower nut slot; Pi 5 card flashed
 

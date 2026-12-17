@@ -502,3 +502,12 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   a nut 0.6 mm off-centre or turned 4 degrees still starts in; in the pocket it can turn only 5.8 degrees. New
   `nut_slot_test.stl` (the tower's bottom 14 mm, 5.8 cm3) to try the real nut first. Both in Downloads.
 
+## 2026-12-17
+
+- **Pi 5 up and running the app.** First boot: its Wi-Fi was set to "MaxSwerve" (not in range); the owner joined it to
+  "Building 21" (typed the password in a terminal: `sudo nmcli --ask dev wifi connect 'Building 21'`). Address
+  10.3.29.182, has internet (the Pi 4 has none). Clock: `timedatectl set-ntp true` (apt refused signatures "not live
+  until" before it synced). Installed git, can-utils, python3-gpiozero/lgpio, Node 22.24 (NodeSource), cloned the repo.
+  `node tools/pi_dry_run.js --no-demo` runs (step avg ~1 ms, CPU ~10-20 % of a core). `~/newcode.py` added (pairing
+  codes from the bridge's own key). The mirror ran against it (roboRIO ok); real wheels not tried yet.
+
