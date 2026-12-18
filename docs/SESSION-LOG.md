@@ -549,3 +549,4 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   nut is 11.4 mm across its corners). Added `NUT_ROOF` = 3 mm ring over the pocket with only the 5.15 mm bolt hole
   (2.1 mm over each flat); checked solid/empty points on the new shape; slot and pocket unchanged. Reprint the tower
   and the test piece.
+- Owner: the plain corner caps fit (front-right, back-left); only the LiDAR corners wait for the roofed tower test.
