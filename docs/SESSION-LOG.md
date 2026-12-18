@@ -554,3 +554,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   so every cap/tower corner takes **#10-32 x 2-1/2 in SHCS**. Refinery row: 44 -> 48. FIT.md says so.
 - **Nut roof works** (owner, roofed nut_slot_test): the nut slides in and stays put while the bolt threads in. Print
   the 2 towers + 2 corner_cap_lidar.
+- **Pi 5 on its real power module** (battery -> PDH -> barrel plug -> 12 V to 5 V 5 A PD module): it negotiates **5 A**
+  (`/proc/device-tree/chosen/power/max_current` = 5000 mA, `usb_max_current_enable=1`), 5.05-5.14 V, throttled 0x0.
+  Fan at **full speed** (pwm 255) 10 s: 7,900-8,400 rpm, supply 5.05-5.11 V, **no restart** (the laptop port browned
+  out here). LiDAR on the Pi 5 (`tools/lidar_one.py --port /dev/ttyUSB0`): 10 turns/s, ~510 points/turn.
+  **Bootloader updated** 2026-09-25 -> 2026-12-02 (`rpi-eeprom-update -a`), rebooted, app back on its own.
+

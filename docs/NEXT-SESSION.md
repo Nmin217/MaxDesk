@@ -12,7 +12,7 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **Pi 5 set up (2026-12-18):** system updated; `desk.js --sim` "Running."; `scripts/verify.sh` 48 pass / 1 expected
   FAIL (Java); **bench auto-start installed** (`install.sh --dry-run`): reboot test, the app was back in ~30 s. Extra
   dry-run arguments (the bench LiDAR) go in `~/.maxdesk/dryrun.args`. Still the owner's: a password (`passwd`).
-  On the 12 V -> 5 V 5 A power module: `sudo rpi-eeprom-update -a` then reboot (bootloader 2026-09-25 -> 2026-12-02). Logs now
+  Done 2026-12-18 on the power module: 5 A negotiated, fan full speed OK, LiDAR OK on the Pi 5, bootloader 2026-12-02. Logs now
   survive restarts (`journalctl -b -1`). Time zone New York.
   Waiting on hardware: CAN HAT (PI5-SETUP step 3), LiDAR port names (step 5), desk.json (step 6), real auto-start.
 
