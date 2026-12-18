@@ -21,6 +21,13 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 5. **USB hub:** the C1 runs fine straight off the Pi (one LiDAR). Plug the hub in when the other 3 LiDARs come
    (30 Dec / 5 Jan); give each its fixed by-id name (PI5-SETUP step 5).
 
+**Day summary 18 Dec (final):** Pi 5 finished and tested on its real power (stress test, real LiDAR, LiDAR view, all 6
+safety inputs); SPARK MAX holder for 2 SPARKs designed; frame redesigned and confirmed by the owner at 43-3/8 x 30 in
+(legs straight onto the side rails); assembly guide, BOM (Google Sheet + xlsx), dimensioned drawings
+(`hardware/cad/frame_layout/`), a 3D desk model (https://claude.ai/artifact/V1vtV6QN82uamyzxraNEwi) and the 3D build
+view (https://claude.ai/artifact/3VZa6rN27kqfwtLT4K1jvQ) all match. CAN HAT and USB hub arrived: tomorrow is CAN day.
+Owner to measure when convenient: leg column centre from the top's back edge, column depth, its 4 M8 hole spacing.
+
 **Done 18 Dec:**
 - **Stress test:** 4 cores + 1 GB on the converter, lowest 4.94 V, 49 C, fan ~3000 rpm, no throttle, desk software
   never late. (First try reset: the HAT was being fitted live.) Power-module offer back to 5 A after a full replug.
@@ -37,7 +44,7 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **Leg measurements in (18 Dec):** columns 1-7/8 in wide, **42-3/8 in centre to centre** (44-1/4 out / 40-1/2 in);
   feet 2-3/4 in wide, 42-1/4 c-c. Suggested: frame **43-3/8 x 30 in** so the side rails sit right under the columns
   (legs bolt straight into them, no leg rails): back rail **35-7/16 in**, side rails **22 in**. **Chosen (owner, 18 Dec):**
-  ASSEMBLY-GUIDE section 3 and the BOM are updated; the 3D build view still shows the old frame.
+  ASSEMBLY-GUIDE section 3, the BOM and the 3D build view (artifact 3VZa6rN27kqfwtLT4K1jvQ, public) are updated.
   **Owner checked the desk model (hardware/cad/desk_model) and confirmed: the frame is final, cut away.** Still to measure: the column's 4 M8 hole spacing and its
   front-to-back position.
 

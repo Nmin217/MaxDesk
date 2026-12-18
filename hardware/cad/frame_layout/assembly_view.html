@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MaxDesk frame assembly</title>
+<meta name="claude:search" content="A step-by-step 3D assembly guide for a small aluminium robot frame that carries a standing desk on four swerve-drive wheel modules. Press play to watch each part fly in, drag to turn the model, and read the cut lengths and sizes labelled on the parts. Like an animated workshop instruction sheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#151515,#ececea);--muted:light-dark(#5d5d5a,#a9a9a4);--plane:light-dark(#ececea,#262624);--line:light-dark(#d4d4d0,#3a3a37);--acc:#ff6a1a;--dim:light-dark(#1d5fd0,#8ab8ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px);max-width:1340px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px;font-weight:700}
+.sub{color:var(--muted);margin:0 0 18px;max-width:70ch}
+.grid{display:grid;gap:20px;align-items:start}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}.grid>div:first-child{position:sticky;top:12px}}
+.stage{position:relative;background:var(--plane);border-radius:10px;overflow:hidden;height:min(64vh,620px);min-height:360px;touch-action:none}
+.stage canvas{display:block;width:100%;height:100%}
+.cap{position:absolute;left:14px;right:14px;bottom:12px;pointer-events:none}
+.cap b{display:block;font-size:20px;line-height:1.2}
+.cap span{color:var(--muted);font-size:14px}
+.hint{position:absolute;top:10px;right:12px;font-size:13px;color:var(--muted);pointer-events:none}
+.dim{position:absolute;transform:translate(-50%,-50%);font-size:13px;font-weight:700;color:var(--dim);background:var(--bg);padding:1px 6px;border-radius:4px;white-space:nowrap;pointer-events:none;border:1px solid var(--dim)}
+.dim.new{color:#fff;background:var(--acc);border-color:var(--acc)}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+button,select{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover,select:hover{border-color:var(--ink)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#play{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700;min-width:110px}
+#sizes[aria-pressed=true]{border-color:var(--dim);color:var(--dim);font-weight:700}
+.ctrl label{font-size:14px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.bar{flex:1 1 100%;height:4px;background:var(--line);border-radius:2px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+ol{list-style:none;margin:0;padding:0;counter-reset:s}
+li{counter-increment:s;display:grid;grid-template-columns:34px minmax(0,1fr);gap:4px 10px;padding:10px 8px;border-radius:8px;cursor:pointer;border-bottom:1px solid var(--line)}
+li::before{content:counter(s);grid-row:span 2;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;border:1px solid var(--line)}
+li b{font-weight:600;line-height:1.3}
+li span{font-size:14px;color:var(--muted);line-height:1.4}
+li.done::before{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+li.on{background:var(--plane)}
+li.on::before{background:var(--acc);border-color:var(--acc);color:#fff}
+h2{font-size:20px;margin:22px 0 8px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+td,th{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--muted)}
+td:nth-child(2){font-weight:700;color:var(--dim);white-space:nowrap}
+.note{font-size:13px;color:var(--muted);margin-top:12px}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>Building the desk frame</h1>
+  <p class="sub">The frame is 43-3/8 × 30 in under the 48 × 30 in desk top. Press Play to watch it come together; the part being added is orange, and its sizes are labelled. Drag to turn the model, scroll or pinch to zoom, or tap a step.</p>
+  <div class="grid">
+    <div>
+      <div class="stage" id="stage">
+        <div class="hint">Drag to rotate</div>
+        <div class="cap"><b id="capT">Loading the 3D model…</b><span id="capD"></span></div>
+      </div>
+      <div class="ctrl">
+        <div class="bar"><i id="prog"></i></div>
+        <button id="prev" aria-label="Previous step">◀ Back</button>
+        <button id="play">▶ Play</button>
+        <button id="next" aria-label="Next step">Next ▶</button>
+        <label>Speed <select id="speed"><option value="1">Normal</option><option value="0.5" selected>Slow</option><option value="0.25">Slow motion</option></select></label>
+        <button id="sizes" aria-pressed="true">Sizes on</button>
+        <button id="reset">Start over</button>
+      </div>
+    </div>
+    <div>
+      <ol id="steps"></ol>
+      <h2>Cut list (47 in tubes)</h2>
+      <table>
+        <thead><tr><th>Piece</th><th>Length</th><th>How many</th></tr></thead>
+        <tbody>
+          <tr><td>Back rail, between the back modules</td><td>35-7/16 in</td><td>1</td></tr>
+          <tr><td>Side rails, back module to front module</td><td>22 in</td><td>2</td></tr>
+          <tr><td>Cross brace, side rail to side rail</td><td>41-3/8 in</td><td>1</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Inches. Each swerve module is 3.96 in square and the tube stops against it, so a rail is the frame size minus 7-15/16 in. Desk legs: 42-3/8 in centre to centre, measured on their thickest (bottom) section. Where the legs sit front to back is drawn 12 in from the back edge: not measured yet. Front is towards you at the start. Full wording: docs/ASSEMBLY-GUIDE.md.</p>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const STEPS=[
+ ["Rails onto the swerve modules","The modules are the corners. Bolt the 35-7/16 in back rail between the two back modules and a 22 in side rail from each back module to its front module, the same way the tube goes on your bench frame. Measure both diagonals: equal means square."],
+ ["Cross brace","The 41-3/8 in cross brace fits between the side rails, level with them, 10 in from the back edge. A tube plug goes in each end; bolt through the side rail into the plug (2 × #10-32 × 1-1/2 in per end)."],
+ ["Gussets","Flat gussets on top and underneath where the cross brace meets each side rail, #10-32 × 2-1/2 in bolts through, nylock nuts. Snug, then a quarter turn."],
+ ["Belly pan","The ~35 × 11 in aluminium sheet under the back rail and the cross brace, between the back modules (the wheels are under the modules). Riveted or bolted, grommets in every wire hole."],
+ ["Electronics","Battery between printed corner blocks with its strap; PDH, Pi and USB hub on printed trays. Each module's 2 SPARK MAXes in one printed holder on the side rail next to it (2 × #10-32 × 2-1/2 in down through the rail, 2 zip ties)."],
+ ["Low LiDARs","Printed towers on the corner caps of the front-left and back-right modules, so the scan sits about 9 in off the floor, just above the NEO motor."],
+ ["Desk legs and top","Feet off. Each leg column stands on its side rail (they are 42-3/8 in apart, centre to centre) on a leg plate, M8 bolts into the leg. The 48 × 30 in top overhangs the frame 2-5/16 in at each end. Two upper LiDARs hang under the top at front-right and back-left."],
+ ["Bumpers and corner caps","Bumper strips along the side and back rails, and printed caps with rubber trim over each module corner."]
+];
+const stage=document.getElementById('stage'),capT=document.getElementById('capT'),capD=document.getElementById('capD');
+const ol=document.getElementById('steps');
+ol.innerHTML=STEPS.map((s,i)=>`<li data-i="${i}"><b></b><span></span></li>`).join('');
+[...ol.children].forEach((li,i)=>{li.querySelector('b').textContent=STEPS[i][0];li.querySelector('span').textContent=STEPS[i][1]});
+if(!window.THREE){capT.textContent='The 3D model could not load.';capD.textContent='Check your connection and reload.';}
+else{
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(35,1,1,1000);
+cam.position.set(34,58,92);
+const ren=new THREE.WebGLRenderer({antialias:true,alpha:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));
+ren.shadowMap.enabled=true;
+stage.prepend(ren.domElement);
+const ctl=new THREE.OrbitControls(cam,ren.domElement);
+ctl.target.set(0,8,-1);ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI*0.49;ctl.minDistance=25;ctl.maxDistance=220;
+scene.add(new THREE.HemisphereLight(0xffffff,0x888880,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,0.75);sun.position.set(40,80,30);sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-50,right:50,top:50,bottom:-50});scene.add(sun);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.ShadowMaterial({opacity:0.12}));
+floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(120,20,0x999990,0xbbbbb5);grid.material.transparent=true;grid.material.opacity=0.35;scene.add(grid);
+const ACC=new THREE.Color('#ff6a1a');
+const C={alu:'#b8bec6',dark:'#3b4048',black:'#202020',wood:'#c9a27a',pi:'#2f8f4e',pdh:'#2c2c2c',lid:'#1f1f1f',petg:'#4a5a6a',rub:'#111111',plate:'#9aa1a9',wheel:'#2a2a2a',hold:'#e07b2a'};
+const parts=[];
+function add(step,geo,col,x,y,z,o={}){
+  const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:col,metalness:o.metal??0.3,roughness:0.6,transparent:true,opacity:1}));
+  m.castShadow=true;m.receiveShadow=true;
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:0.25}));
+  m.add(e);if(o.rot)m.rotation.set(...o.rot);
+  m.userData={step,to:new THREE.Vector3(x,y,z),from:new THREE.Vector3(x+(o.dx??0),y+(o.dy??28),z+(o.dz??0)),base:new THREE.Color(col),op:o.op??1,delay:o.delay??0,edge:e};
+  scene.add(m);parts.push(m);return m;
+}
+const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+const cyl=(r,h)=>new THREE.CylinderGeometry(r,r,h,28);
+
+// ---- sizes in inches. x = left/right (0 = middle), z = front(+)/back(-) (back edge -15), y = up ----
+const W=43.375,D=30,MOD=3.96,RY=3.75;            // rails 2 tall x 1 wide, between the module plates (2.75-4.75 in)
+const BACK=W-2*MOD,SIDE=D-2*MOD,BRACE=W-2,BZ=-15+10.5,SX=W/2-0.5;
+const MX=W/2-MOD/2,MZ=D/2-MOD/2,WX=W/2-1.75,WZ=D/2-1.75;
+const LEG_CC=42.375,COLW=1.875,COLD=2.5,COLZ=-15+12,TOPY=RY+1+27;
+// 1 modules + rails
+[[-1,1],[1,1],[-1,-1],[1,-1]].forEach(([sx,sz],i)=>{
+  const d=i*0.08,x=sx*MX,z=sz*MZ;
+  add(0,box(MOD,2.4,MOD),C.dark,x,RY,z,{delay:d});
+  add(0,cyl(1.5,1.1),C.wheel,sx*WX,1.5,sz*WZ,{rot:[0,0,Math.PI/2],delay:d,metal:0});
+  add(0,cyl(1.2,2.0),C.dark,x,RY+2.2,z,{delay:d+0.05});
+});
+add(0,box(BACK,2,1),C.alu,0,RY,-14.5,{dz:-12,delay:0.35});
+[-1,1].forEach((s,i)=>add(0,box(1,2,SIDE),C.alu,s*SX,RY,0,{dx:s*12,delay:0.45+i*0.1}));
+// 2 cross brace + plugs
+add(1,box(BRACE,2,1),C.alu,0,RY,BZ);
+[-1,1].forEach((x,i)=>add(1,box(1.2,1.8,0.85),C.dark,x*(BRACE/2-0.4),RY,BZ,{dx:x*6,dy:0,delay:0.3+i*0.1}));
+// 3 gussets at the brace ends, top and bottom
+[-1,1].forEach((x,i)=>{add(2,box(3,0.12,3),C.plate,x*(SX-1.6),RY+1.06,BZ,{delay:i*0.15});add(2,box(3,0.12,3),C.plate,x*(SX-1.6),RY-1.06,BZ,{dy:-14,delay:0.3+i*0.15})});
+// 4 belly pan
+add(3,box(35,0.125,11),C.plate,0,RY-1.07,-15+5.5,{dy:-16});
+// 5 electronics
+add(4,box(7,6.5,3),C.black,0,RY-1+3.25,-9.5,{metal:0.1});
+[[-3.9,-10.9],[3.9,-10.9],[-3.9,-8.1],[3.9,-8.1]].forEach(([x,z],i)=>add(4,box(0.8,1.5,0.8),C.petg,x*0.98,RY-0.25,z,{delay:0.1+i*0.04,metal:0}));
+add(4,box(5.5,1.8,4.2),C.pdh,-10,RY-0.1,-9.5,{delay:0.25});
+add(4,box(3.6,1.4,2.6),C.pi,10,RY-0.3,-11.3,{delay:0.35,metal:0.1});
+add(4,box(3.6,0.9,2),C.dark,10,RY-0.55,-7,{delay:0.42});
+const HZ=D/2-MOD-0.3-1.22;
+[[-1,HZ],[1,HZ],[-1,-HZ],[1,-HZ]].forEach(([s,z],i)=>{
+  add(4,box(3.2,0.63,2.44),C.hold,s*SX,RY+1.32,z,{delay:0.5+i*0.08,metal:0});
+  [-0.72,0.72].forEach(o=>add(4,box(1.38,1.0,2.76),C.black,s*SX+o,RY+2.1,z,{delay:0.6+i*0.08}));
+});
+// 6 low LiDARs on towers (front-left, back-right)
+[[-MX,MZ],[MX,-MZ]].forEach(([x,z],i)=>{add(5,box(1.6,3.4,1.6),C.petg,x,RY+3.6,z,{delay:i*0.25,metal:0});add(5,cyl(1.9,1.4),C.lid,x,RY+6,z,{delay:i*0.25+0.12})});
+// 7 desk legs (feet off), leg plates, top, upper LiDARs
+[-1,1].forEach((s,i)=>{
+  add(6,box(3,0.25,4),C.plate,s*LEG_CC/2,RY+1.13,COLZ,{delay:i*0.1});
+  add(6,box(COLW,TOPY-0.6-(RY+1.25),COLD),C.black,s*LEG_CC/2,(TOPY-0.6+RY+1.25)/2,COLZ,{delay:i*0.1+0.05});
+});
+add(6,box(LEG_CC+COLW,2.5,3),C.black,0,TOPY-0.5-1.25,COLZ,{delay:0.3});
+add(6,box(48,1,30),C.wood,0,TOPY,0,{dy:30,delay:0.4,metal:0,op:0.55});
+[[19,11],[-19,-11]].forEach(([x,z],i)=>add(6,cyl(1.9,1.6),C.lid,x,TOPY-1.4,z,{dy:30,delay:0.6+i*0.1}));
+// 8 bumpers + caps
+[-1,1].forEach((s,i)=>add(7,box(0.5,1.6,SIDE-1),C.rub,s*(W/2+0.25),RY,0,{dx:s*10,dy:0,delay:i*0.1,metal:0}));
+add(7,box(BACK-1,1.6,0.5),C.rub,0,RY,-15.25,{dz:-10,dy:0,delay:0.2,metal:0});
+[[-1,1],[1,1],[-1,-1],[1,-1]].forEach(([sx,sz],i)=>add(7,box(4.4,2.6,4.4),C.petg,sx*MX,RY+0.3,sz*MZ,{delay:0.35+i*0.1,metal:0,op:0.6}));
+
+// ---- size labels: shown from their step on, orange while their step is being added ----
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const DIMS=[
+ [0,V(0,RY+1.8,-14.5),'back rail 35-7/16 in'],
+ [0,V(-SX,RY+1.8,0),'side rail 22 in'],
+ [0,V(SX,RY+1.8,-5),'side rail 22 in'],
+ [0,V(0,0.4,D/2+3),'frame 43-3/8 in wide'],
+ [0,V(W/2+4,0.4,-8),'frame 30 in deep'],
+ [0,V(MX,RY+3.8,MZ),'module 3.96 in square'],
+ [0,V(0,0.3,WZ),'wheels 39-7/8 in apart'],
+ [1,V(0,RY+1.8,BZ),'cross brace 41-3/8 in'],
+ [1,V(-SX+4,RY+0.2,-15+5),'10 in from the back'],
+ [3,V(0,RY-1.6,-15+5.5),'belly pan ~35 × 11 in'],
+ [4,V(SX,RY+3.4,HZ),'SPARK holder (2 SPARKs)'],
+ [5,V(-MX,RY+7.6,MZ),'LiDAR ~9 in off the floor'],
+ [6,V(0,TOPY-3,COLZ+2),'legs 42-3/8 in centre to centre'],
+ [6,V(0,TOPY+1.3,0),'top 48 × 30 in'],
+ [6,V(-24-1,TOPY+1.3,8),'overhang 2-5/16 in'],
+ [6,V(LEG_CC/2+3,RY+9,COLZ),'leg 12 in from back (not measured)']
+];
+const dimEls=DIMS.map(([s,p,t])=>{const el=document.createElement('div');el.className='dim';el.textContent=t;stage.appendChild(el);return {s,p,el}});
+let showSizes=true;
+const sizesB=document.getElementById('sizes');
+sizesB.onclick=()=>{showSizes=!showSizes;sizesB.setAttribute('aria-pressed',showSizes);sizesB.textContent=showSizes?'Sizes on':'Sizes off'};
+
+const lis=[...ol.children],prog=document.getElementById('prog'),playB=document.getElementById('play');
+let step=-1,t=1,playing=false,speed=0.5,pause=0;
+const DUR=2.6;
+const ease=x=>x<0?0:x>1?1:1-Math.pow(1-x,3);
+function setStep(n,animate){
+  step=Math.max(-1,Math.min(STEPS.length-1,n));t=animate?0:1;
+  lis.forEach((li,i)=>{li.classList.toggle('done',i<step);li.classList.toggle('on',i===step)});
+  if(step<0){capT.textContent='Ready';capD.textContent='Press Play to watch the frame come together.'}
+  else{capT.textContent=`${step+1}. ${STEPS[step][0]}`;capD.textContent=STEPS[step][1]}
+  prog.style.width=`${(step+1)/STEPS.length*100}%`;
+}
+function setPlaying(p){playing=p;playB.textContent=p?'❚❚ Pause':'▶ Play'}
+playB.onclick=()=>{if(!playing&&step>=STEPS.length-1&&t>=1)setStep(-1,false);setPlaying(!playing);if(playing&&t>=1){pause=0;if(step<0)setStep(0,true)}};
+document.getElementById('next').onclick=()=>{setPlaying(false);setStep(step+1,true)};
+document.getElementById('prev').onclick=()=>{setPlaying(false);setStep(step-1,false)};
+document.getElementById('reset').onclick=()=>{setPlaying(false);setStep(-1,false)};
+document.getElementById('speed').onchange=e=>speed=+e.target.value;
+lis.forEach((li,i)=>li.onclick=()=>{setPlaying(false);setStep(i,true)});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function update(){
+  parts.forEach(m=>{
+    const u=m.userData;let a;
+    if(u.step<step)a=1;else if(u.step>step)a=0;else a=ease(t*1.8-u.delay);
+    m.visible=a>0;
+    m.position.lerpVectors(u.from,u.to,a);
+    m.material.color.copy(u.base);if(u.step===step)m.material.color.lerp(ACC,0.85);
+    m.material.opacity=u.op*Math.min(1,a*2);
+    m.material.depthWrite=u.op===1;
+    u.edge.material.opacity=0.25*Math.min(1,a*2);
+  });
+}
+const pv=new THREE.Vector3();
+function labels(){
+  const w=stage.clientWidth,h=stage.clientHeight;
+  for(const d of dimEls){
+    const on=showSizes&&d.s===step&&t>=0.6;
+    if(!on){d.el.style.display='none';continue}
+    pv.copy(d.p).project(cam);
+    if(pv.z>1){d.el.style.display='none';continue}
+    d.el.style.display='';
+    d.el.style.left=((pv.x+1)/2*w)+'px';d.el.style.top=((1-pv.y)/2*h)+'px';
+  }
+}
+function size(){const w=stage.clientWidth,h=stage.clientHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+const ro=new ResizeObserver(size);ro.observe(stage);
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-last)/1000);last=now;
+  if(t<1)t=Math.min(1,t+(reduce?1:dt*speed/DUR));
+  else if(playing){pause+=dt;if(pause>1.2/speed){pause=0;if(step<STEPS.length-1)setStep(step+1,true);else setPlaying(false)}}
+  update();ctl.update();ren.render(scene,cam);labels();requestAnimationFrame(loop);
+}
+setStep(-1,false);size();requestAnimationFrame(loop);
+}
+}
+</script>
+</body>
+</html>

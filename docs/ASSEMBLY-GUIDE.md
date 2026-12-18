@@ -106,7 +106,8 @@ Measure from a factory end so the pre-drilled holes line up the same on every pi
 (the frame's outside edge about 3-15/16 in past the tube end). If it goes further in, add the difference x 2.
 
 ### Layout
-(The 3D build view https://claude.ai/artifact/3VZa6rN27kqfwtLT4K1jvQ still shows the old 48 in frame with leg rails.)
+See it built in 3D, step by step with the sizes labelled: https://claude.ai/artifact/3VZa6rN27kqfwtLT4K1jvQ
+(source: `hardware/cad/frame_layout/assembly_view.html`). The desk itself, with every size: https://claude.ai/artifact/V1vtV6QN82uamyzxraNEwi
 
 - A U of rails: back rail between the back modules, a side rail down each side to the front module. **No front
   rail**, so your feet go under the desk.

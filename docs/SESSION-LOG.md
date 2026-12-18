@@ -613,3 +613,6 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   back edge, column depth, its 4 M8 hole spacing (for the leg plates).
   (Owner: the columns telescope, the higher sections thinner; the sizes were taken on the thickest, outer bottom
   section, the one the feet bolt to and that will bolt to the frame: the right one.)
+- **3D build view updated** (public artifact 3VZa6rN27kqfwtLT4K1jvQ, owner asked): 43-3/8 x 30 frame, 8 steps, the
+  current step's sizes labelled, cut list beside it; source saved as hardware/cad/frame_layout/assembly_view.html.
+  Day wrapped up: summary at the top of the 18 Dec section in NEXT-SESSION.
