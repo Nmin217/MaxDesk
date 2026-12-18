@@ -611,3 +611,5 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **Owner confirmed the desk model's sizes (18 Dec):** frame 43-3/8 x 30 in is final. Cut: back rail 35-7/16, side rails
   22 x2, cross brace 41-3/8. Still to measure before the legs go on (not needed to cut): column centre from the top's
   back edge, column depth, its 4 M8 hole spacing (for the leg plates).
+  (Owner: the columns telescope, the higher sections thinner; the sizes were taken on the thickest, outer bottom
+  section, the one the feet bolt to and that will bolt to the frame: the right one.)
