@@ -83,51 +83,61 @@ parallel). 120 Ω = one terminator off; 0 = a short; nothing = a break. Then pow
 
 ## 3. The frame
 
-**Parts:** 7 tubes, gussets, tie plates, 2 tube plugs + 4 × 1-1/2 in bolts, #10-32 × 2-1/2 in bolts, nylock nuts, desk leg bolts, belly pan sheet,
-rivets (or bolts), grommets.
+**Sizes (changed 2026-12-18):** the frame is **43-3/8 x 30 in**, the desk top stays 48 x 30 in. The side rails run
+right under the desk's two leg columns (42-3/8 in apart, centre to centre, measured), so the legs bolt straight
+onto the frame: no leg rails, no tie plates. The top overhangs the frame about 2-5/16 in at each end, hiding the
+frame and the corner caps. Wheels: 39-7/8 in apart side to side, 26-1/2 in front to back.
 
-### Cut list (from 6 of the 7 tubes; the 7th is a spare)
-| Piece | Length | How many |
-|---|---|---|
-| Back rail | 44 in | 1 |
-| Side rails | 26 in | 2 |
-| Leg rails | 29 in | 2 |
-| Cross brace (between the leg rails, tube plugs in the ends) | 42 in | 1 |
+Each swerve module is a corner: its body is **3.96 in** square (REV drawing REV-21-3005-DR), the 2 x 1 tube clamps
+between its plates and stops against the body. So a rail between two modules is the frame size **minus 7-15/16 in**.
+
+**Parts:** 3 tubes (+1 spare), 2 tube plugs + 4 x #10-32 x 1-1/2 in bolts, 4 gussets, #10-32 x 2-1/2 in bolts,
+nylock nuts, the desk legs' M8 bolts, belly pan sheet, rivets (or bolts), grommets.
+
+### Cut list (47 in tubes)
+| Piece | Length | How many | From |
+|---|---|---|---|
+| Back rail (between the two back modules) | **35-7/16 in** | 1 | tube 1 |
+| Side rails (back module to front module) | **22 in** | 2 | tube 2 (both) |
+| Cross brace (between the side rails, tube plugs in the ends) | **41-3/8 in** | 1 | tube 3 |
 
 Measure from a factory end so the pre-drilled holes line up the same on every piece. Cut, then file the burrs off.
+**Before cutting the back rail:** on the bench frame, check that a tube end really stops against the module body
+(the frame's outside edge about 3-15/16 in past the tube end). If it goes further in, add the difference x 2.
 
 ### Layout
-See it built in 3D, step by step in slow motion: https://claude.ai/artifact/3VZa6rN27kqfwtLT4K1jvQ
-(Play, pick a speed, or tap a step; drag to turn the model. The part being added is orange.)
+(The 3D build view https://claude.ai/artifact/3VZa6rN27kqfwtLT4K1jvQ still shows the old 48 in frame with leg rails.)
 
-- Leg rails run front to back, about 1 in inside each side rail, **43 in apart centre to centre** (your desk legs).
-- **No front rail.** Each side rail is tied to its leg rail with tie plates, so the pair works as one stiff beam that
-  carries the front module.
+- A U of rails: back rail between the back modules, a side rail down each side to the front module. **No front
+  rail**, so your feet go under the desk.
+- The **cross brace** runs side rail to side rail about 11 in in front of the back rail: it squares the U and is the
+  front edge of the belly pan.
+- The **desk legs** stand on the side rails. The desk's own crossbeam ties the two legs together up top, so the
+  legs, the side rails and the cross brace make one stiff box.
 
 ### Assembly
-The swerve modules are the four corners: the rails bolt onto them, the same way the tube attaches on your bench
-frame. Before cutting, measure on the bench frame where a rail stops against a module, and check that 44 in / 26 in
-puts the modules where you want them (the plan assumes each module fills a 2 in corner allowance of the 48 x 30 frame).
-
-1. **Rails onto the modules.** Bolt the 44 in back rail between the two back modules and a 26 in side rail from each
-   back module to its front module. That gives a U with a module at each corner and the front open. Square it
-   (measure both diagonals: they must match).
-2. **Leg rails (the desk bars).** The two 29 in leg rails, 43 in apart, just inside the side rails, from the back rail
-   to the front edge.
-3. **Tie plates.** Join each side rail to its leg rail with **4 tie plates** (2 top, 2 bottom) spread along the length.
-   With no front rail, this beam is what holds the front module steady.
-4. **Middle support (cross brace).** The 42 in cross brace fits **between** the leg rails, level with them (not on top).
-   Push a **2 x 1 in tube plug** into each end, then bolt through the leg rail into the plug (2 × #10-32 × 1-1/2 in per
-   end). It sits at the front edge of the belly pan.
-5. **Gussets** where each leg rail meets the back rail and where the cross brace meets the leg rails: one on top, one
-   underneath, a #10-32 × 2-1/2 in bolt through each hole, **nylock nut** on the other side.
-6. **Tightening:** snug the nylocks until the tube just starts to resist, then a quarter turn. Don't crank: the tube
-   wall is thin and squashes. (That's what crush sleeves prevent; see the review for skipping them.)
-7. **Desk legs:** stand the desk top's legs on the leg rails, mark through the leg feet, drill 3/16 in (or the size of
-   your leg bolt), bolt through. **Check your leg bolts' thread first** (take one out of the old T-foot).
-8. **Belly pan:** cut the sheet to about 46 × 11 in, lay it under the back rail and leg rails behind the cross brace,
-   drill through pan and tube, and fix with rivets or with long bolts + nylocks. Drill wire holes with the step bit
-   where wires come up, deburr, and press a **rubber grommet** into each.
+1. **Rails onto the modules.** Bolt the 35-7/16 in back rail between the two back modules and a 22 in side rail from
+   each back module to its front module, the same way the tube attaches on your bench frame. That gives a U with a
+   module at each corner. Square it (measure both diagonals: they must match).
+2. **Cross brace.** Push a **2 x 1 in tube plug** into each end of the 41-3/8 in brace, set it between the side rails
+   about 11 in in front of the back rail, level with them, and bolt through each side rail into the plug
+   (2 x #10-32 x 1-1/2 in per end).
+3. **Gussets** where the cross brace meets each side rail: one on top, one underneath, a #10-32 x 2-1/2 in bolt
+   through each hole, **nylock nut** on the other side.
+4. **Tightening:** snug the nylocks until the tube just starts to resist, then a quarter turn. Don't crank: the tube
+   wall is thin and squashes.
+5. **Desk legs.** Unbolt the T-feet (4 x M8 x 30 mm screws per leg, 5 mm hex). Stand each leg column on its side rail,
+   centred on it, where the desk top's front and back edges line up with the frame's. The column is 1-7/8 in wide
+   and the rail only 1 in: **how it bolts depends on the column's 4 M8 holes** (measure their spacing first):
+   - holes within the rail's width: M8 bolts up through the whole rail into the column (about M8 x 70 mm), a washer
+     under each head;
+   - holes wider than the rail (most likely): a **leg plate** (1/4 in aluminium, about 3 x 4 in) on top of the rail,
+     bolted down through the rail with 2 x #10-32 x 2-1/2 in + nylocks, and the column bolted to the plate's
+     overhanging holes with 4 x M8 from underneath. (To be finalised once the holes are measured.)
+6. **Belly pan:** cut the sheet to about **35 x 11 in**, lay it under the back rail and the cross brace, between the
+   two back modules (not under them: the wheels are there). Drill through pan and tube, and fix with rivets or with
+   long bolts + nylocks. Drill wire holes with the step bit where wires come up, deburr, and press a **rubber
+   grommet** into each.
 
 **Check:** the frame sits flat on the floor (no rocking), the diagonals match, nothing moves when you push a corner.
 
@@ -136,13 +146,13 @@ puts the modules where you want them (the plan assumes each module fills a 2 in 
 ## 4. Power and electronics into the frame
 
 **Parts:** printed trays, PDH, battery + strap + printed corner blocks, 12 AWG, Powerpoles + roll pins, 18 AWG,
-10 A mini fuses, SPARK shelves, spiral wrap, zip ties.
+10 A mini fuses, SPARK holders, spiral wrap, zip ties.
 
 1. **Trays:** screw/rivet the printed trays to the belly pan; the PDH, Pi stack and Pi power module go on trays, never
    straight on the aluminium.
 2. **Battery:** four printed corner blocks around it, the strap over the top.
-3. **SPARK shelves:** each pair of SPARKs on its printed shelf beside its module, bolted through the tube with the
-   2-1/2 in bolts. Leave an air gap above and below each SPARK.
+3. **SPARK holders:** each module's 2 SPARKs in one printed holder (`hardware/cad/spark_max_mount/`) on top of the
+   rail beside that module, 2 x #10-32 x 2-1/2 in bolts + nylocks down through the tube, 2 x 12 in zip ties over both.
 4. **12 AWG leads (PDH → each SPARK):** cut red/black to length with some slack.
    - Crimp a Powerpole contact on each end: strip 5/16 in, contact in the crimper, wire in, squeeze.
    - Push the contact into the housing until it clicks (red housing on red wire). Tug test.

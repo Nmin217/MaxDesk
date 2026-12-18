@@ -579,7 +579,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   Fit HATs only with the Pi off.
 - **SPARK MAX rail holder** (`hardware/cad/spark_max_mount/`, new): tray on the rail's 1 in top face, 62 x 42 x 16 mm,
   side walls 10 mm, ends and top open (ports, wires, LED), 2 zip-tie tunnels, 2 counterbored #10 holes 1 in apart
-  (every other MAXTube hole), #10-32 x 1-1/2 in + nylock through the tube. All checks pass. Print 8 (not yet test-fit;
+  (every other MAXTube hole), #10-32 x 2-1/2 in + nylock through the tube. All checks pass. Print 8 (not yet test-fit;
   not on the BOM yet). STL also in Downloads as MaxDesk_spark_max_mount.stl.
 - **LiDAR view test (18 Dec):** `tools/lidar_view.py` on the Pi 5 (desk app paused), owner checked it on the phone: works
   (~265 pts/frame, 10 turns/s). Desk app restarted on the real LiDAR. Its start message shows a stale example IP.
@@ -599,3 +599,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   22 in, wheel track 39-7/8 in; the top overhangs 2-5/16 in each side. Option B: keep 48 in + separate leg rails.
   Still needed: the 4 M8 hole spacing on the column bottom (do they land on a 1 in wide rail?), and where the
   column sits front-to-back. Don't cut the back rail until A/B is decided.
+- **Frame changed to 43-3/8 x 30 in (owner: "do what is best"):** ASSEMBLY-GUIDE section 3 rewritten: side rails run
+  under the desk's leg columns, no leg rails / tie plates; cut list back rail 35-7/16, side rails 22 x2, cross brace
+  41-3/8 (3 tubes + 1 spare); belly pan ~35 x 11 in between the back modules; legs: feet off, M8 into the column via a
+  leg plate (finalise once the column's 4 M8 holes are measured). BOM (sheet + xlsx): tubes 7->4, gussets 8->4,
+  tie plates 0, desk-leg bolts -> M8 outside, sheet 12x36. **Fix:** the SPARK holder's bolts go through the 2 in
+  height, so #10-32 x 2-1/2 in (model check corrected; 2-1/2 count 48->28, 1-1/2 count 4). 3D build view not updated.

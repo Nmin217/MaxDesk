@@ -27,7 +27,7 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **Real LiDAR** in the bench app (`~/.maxdesk/dryrun.args`, by-id path); `tools/lidar_view.py` checked on the phone.
 - **Safety inputs:** all 6 (IO5 front, IO6 back, IO12 left, IO26 right, IO27 e-stop, IO4 cord) read OK when closed
   to GND on the terminal HAT. HAT LEDs: red = power, blue/purple = pins sitting high (normal).
-- **SPARK MAX holder** for 2 SPARKs (`hardware/cad/spark_max_mount/`): 62 x 81 x 16 mm, 2 x #10-32 x 1-1/2 in bolts
+- **SPARK MAX holder** for 2 SPARKs (`hardware/cad/spark_max_mount/`): 62 x 81 x 16 mm, 2 x #10-32 x 2-1/2 in bolts
   through the rail, 2 x 12 in ties. Print 1 to test the fit, then 4.
 - **Frame cut list is wrong** (REV drawing: module body 3.96 in): back rail **40 in**, side rails **22 in** (not
   44 / 26) - those two can be cut. Desk = Humanscale Float? feet come off (4 x M8 per leg), legs to bolt straight

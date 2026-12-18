@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 r"""Holder for TWO SPARK MAXes (REV-11-2158) side by side on top of a 2 x 1 in frame rail (the rail's 1 in face).
 
-A tray the two SPARK MAXes lie in, a low wall between them, two zip ties over both, two #10-32 bolts down through
-the rail. Print 4: one per swerve module (its drive + steer controllers), on the rail next to that module: their
+A tray the two SPARK MAXes lie in, a low wall between them, two zip ties over both, two #10-32 x 2-1/2 in bolts down
+through the rail. Print 4: one per swerve module (its drive + steer controllers), on the rail next to that module: their
 wires are ~15 cm. SLOTS = 1 makes the single version.
 
 Sizes: REV's specs, 70 x 35 x 25.5 mm body (docs.revrobotics.com/brushless/spark-max/specs). REV gives no
@@ -24,8 +24,8 @@ Top view (both SPARK MAXes lengthwise along the rail, the rail running left-righ
                    |=====================|
           the walls hold them sideways; the ties go over both and hold them down and stop them sliding
 
-Bolts: #10-32 x 1-1/2 in button or socket head, up to 9.9 mm head, down through the tray and the whole tube,
-nylock nut underneath (the same bolt the cross brace uses). Ties: up to 4.8 mm (3/16 in) wide, 300 mm (12 in) long.
+Bolts: #10-32 x 2-1/2 in button or socket head, up to 9.9 mm head, down through the tray and the whole 2 in tall
+tube, nylock nut underneath (the same bolt the gussets use). Ties: up to 4.8 mm (3/16 in) wide, 300 mm (12 in) long.
 Print: PETG, floor flat on the bed (it is exported that way), no supports (the tie tunnels bridge 5 mm).
 3 walls, 30 % infill.
 """
@@ -37,6 +37,7 @@ import cadquery as cq
 # ---- SPARK MAX (REV) and the rail ----------------------------------------------------------------------------
 SM_L, SM_W, SM_H = 70.0, 35.0, 25.5
 RAIL_W = 25.4                 # the rail's 1 in face the tray sits on
+RAIL_H = 50.8                 # the rail stands 2 in tall: the bolts go down through all of it
 HOLE_PITCH = 25.4             # every other #10 hole on the 1/2 in pitch
 
 # ---- Choices (mm) ------------------------------------------------------------------------------------------------
@@ -104,8 +105,8 @@ def check():
     over = (OUT_W - RAIL_W) / 2
     say(OUT_W >= RAIL_W and over <= 30, f"tray {OUT_W:.1f} mm wide on the {RAIL_W} mm rail face (overhangs {over:.1f}"
         " mm each side, carried by the 6 mm floor)")
-    stack = UNDER_HEAD + RAIL_W + 3 + 6.0   # plastic + tube + washer + nylock
-    say(stack <= 38.1, f"#10-32 x 1-1/2 in is long enough: needs {stack:.1f} of 38.1 mm")
+    stack = UNDER_HEAD + RAIL_H + 1.5 + 6.0   # plastic + the 2 in tall tube + washer + nylock
+    say(stack <= 63.5, f"#10-32 x 2-1/2 in is long enough: needs {stack:.1f} of 63.5 mm")
     part = build()
     say(part.val().isValid(), f"solid is valid, {part.val().Volume() / 1000:.1f} cm3")
     return ok
