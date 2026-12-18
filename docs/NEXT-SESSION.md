@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-12-17)
+# MaxDesk: summary for the next session (latest: 2026-12-18)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,34 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## 2026-12-18: Pi 5 fully tested; tomorrow = CAN HAT + USB hub (both arrived 18 Dec)
+
+**Tomorrow's plan (CAN HAT day):**
+1. **Pi OFF** (unplug it). Fit the CAN HAT on top of the terminal HAT (17 mm M2.5 standoffs, extra-tall header as
+   riser). Never fit or reseat a HAT with the Pi powered: on 18 Dec doing that reset it twice.
+2. Check the HAT's sheet/jumpers: interrupt GPIO and crystal (Waveshare 2-CH CAN FD HAT: likely 40 MHz, INT 25 for
+   CAN_0). Neither may be a safety pin (4, 5, 6, 12, 26, 27): `hat_check.py` checks this.
+3. `python3 tools/can/hat_check.py --setup` (owner types any sudo password in a terminal), reboot, then
+   `python3 tools/can/hat_check.py`: can0 up at 1 Mbit/s, which SPARK MAXes (IDs 1-8) and the PDH answer. Turn on
+   the HAT's 120 ohm terminator. Wire CAN H/L (yellow/green) from the HAT's CAN_0 to the chain.
+4. Then the zero-motion enable test it offers (`tools/can/fw25_enable_test.py`), then real wheels on the bench.
+5. **USB hub:** the C1 runs fine straight off the Pi (one LiDAR). Plug the hub in when the other 3 LiDARs come
+   (30 Dec / 5 Jan); give each its fixed by-id name (PI5-SETUP step 5).
+
+**Done 18 Dec:**
+- **Stress test:** 4 cores + 1 GB on the converter, lowest 4.94 V, 49 C, fan ~3000 rpm, no throttle, desk software
+  never late. (First try reset: the HAT was being fitted live.) Power-module offer back to 5 A after a full replug.
+- **Real LiDAR** in the bench app (`~/.maxdesk/dryrun.args`, by-id path); `tools/lidar_view.py` checked on the phone.
+- **Safety inputs:** all 6 (IO5 front, IO6 back, IO12 left, IO26 right, IO27 e-stop, IO4 cord) read OK when closed
+  to GND on the terminal HAT. HAT LEDs: red = power, blue/purple = pins sitting high (normal).
+- **SPARK MAX holder** for 2 SPARKs (`hardware/cad/spark_max_mount/`): 62 x 81 x 16 mm, 2 x #10-32 x 1-1/2 in bolts
+  through the rail, 2 x 12 in ties. Print 1 to test the fit, then 4.
+- **Frame cut list is wrong** (REV drawing: module body 3.96 in): back rail **40 in**, side rails **22 in** (not
+  44 / 26) - those two can be cut. Desk = Humanscale Float? feet come off (4 x M8 per leg), legs to bolt straight
+  through the leg rails. **Waiting on the owner's measurements** (leg column size, its 4 M8 hole spacing, leg
+  spacing centre to centre, thread depth) for the leg rails, cross brace, ASSEMBLY-GUIDE rewrite and BOM (M8 bolts,
+  fewer tubes: 5 not 7).
 
 ## 2026-12-17: Pi 5 runs the app
 
