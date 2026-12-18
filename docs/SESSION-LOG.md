@@ -588,3 +588,5 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   tripped when let go. Two brief double-OKs were the wire end brushing IO5 next door. While poking terminals the HAT
   lifted (all its LEDs off, Pi still running) - reseated with power off; tighten its standoffs. Note: safety_inputs.py
   exits when its stdin closes (feed it `sleep N |` to run it by hand).
+- **SPARK MAX holder now holds 2** (owner): side by side, 62 x 81 x 16 mm, low wall between (notched over the bolt
+  heads), same 2 bolts on the rail centreline, 2 x 300 mm ties over both. Print 4, one per module. Renders added.

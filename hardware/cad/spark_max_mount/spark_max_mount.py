@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-r"""Holder for one SPARK MAX (REV-11-2158) on top of a 2 x 1 in frame rail (the rail's 1 in face).
+r"""Holder for TWO SPARK MAXes (REV-11-2158) side by side on top of a 2 x 1 in frame rail (the rail's 1 in face).
 
-A tray the SPARK MAX lies in, two zip ties over it, two #10-32 bolts down through the rail. Print 8 (one per
-SPARK MAX: each module's drive + steer controller), near the module whose NEOs it drives: its wires are ~15 cm.
+A tray the two SPARK MAXes lie in, a low wall between them, two zip ties over both, two #10-32 bolts down through
+the rail. Print 4: one per swerve module (its drive + steer controllers), on the rail next to that module: their
+wires are ~15 cm. SLOTS = 1 makes the single version.
 
 Sizes: REV's specs, 70 x 35 x 25.5 mm body (docs.revrobotics.com/brushless/spark-max/specs). REV gives no
 mounting holes for it; the case has zip-tie notches. Ports and wires are on the two END faces (power in + CAN/USB
@@ -14,15 +15,17 @@ Run:
     python3 spark_max_mount.py            # writes spark_max_mount.step / .stl
     python3 spark_max_mount.py --check    # the checks only
 
-Top view (SPARK MAX lengthwise along the rail):
+Top view (both SPARK MAXes lengthwise along the rail, the rail running left-right under the middle):
 
       wires/ports  |=====================|  wires/ports
-                   ||  tie  o     o  tie ||     o = bolt (counterbored, the head below the floor)
+                   ||  SPARK MAX 1       ||
+                   |== tie = o === o = tie|    o = bolt (counterbored, the head below the floor), on the rail's
+                   ||  SPARK MAX 2       ||        centreline; the middle wall is notched over the bolt heads
                    |=====================|
-          the side walls hold it sideways; the ties hold it down and stop it sliding
+          the walls hold them sideways; the ties go over both and hold them down and stop them sliding
 
 Bolts: #10-32 x 1-1/2 in button or socket head, up to 9.9 mm head, down through the tray and the whole tube,
-nylock nut underneath (the same bolt the cross brace uses). Ties: up to 4.8 mm (3/16 in) wide, ~200 mm long.
+nylock nut underneath (the same bolt the cross brace uses). Ties: up to 4.8 mm (3/16 in) wide, 300 mm (12 in) long.
 Print: PETG, floor flat on the bed (it is exported that way), no supports (the tie tunnels bridge 5 mm).
 3 walls, 30 % infill.
 """
@@ -48,17 +51,25 @@ UNDER_HEAD = 2.5              # floor left under the bolt head
 TIE_W, TIE_H = 5.4, 2.2       # tunnel for a 4.8 mm tie
 TIE_DEPTH = 1.0               # tunnel's top this far below the floor's top
 TIE_X = 24.0                  # tie tunnels this far either side of the middle
+SLOTS = 2                     # SPARK MAXes side by side
+DIVIDER = 3.0                 # the wall between them
 
-IN_W = SM_W + 2 * FIT
-OUT_W = IN_W + 2 * WALL
+IN_W = SM_W + 2 * FIT         # one slot
+OUT_W = SLOTS * IN_W + (SLOTS - 1) * DIVIDER + 2 * WALL
 HEIGHT = FLOOR + WALL_H
+
+
+def slot_centres():
+    pitch = IN_W + DIVIDER
+    return [(i - (SLOTS - 1) / 2) * pitch for i in range(SLOTS)]
 
 
 def build():
     tray = cq.Workplane("XY").box(TRAY_L, OUT_W, HEIGHT, centered=(True, True, False)).edges("|Z").fillet(1.5)
-    # the pocket the SPARK MAX lies in, open at both ends and on top
-    tray = tray.cut(cq.Workplane("XY").workplane(offset=FLOOR)
-                    .box(TRAY_L + 2, IN_W, WALL_H + 1, centered=(True, True, False)))
+    # a pocket per SPARK MAX, open at both ends and on top
+    for y in slot_centres():
+        tray = tray.cut(cq.Workplane("XY").workplane(offset=FLOOR).center(0, y)
+                        .box(TRAY_L + 2, IN_W, WALL_H + 1, centered=(True, True, False)))
     # bolt holes, counterbored from the top so the heads sit below the floor the SPARK MAX lies on
     for x in (-HOLE_PITCH / 2, HOLE_PITCH / 2):
         tray = tray.cut(cq.Workplane("XY").center(x, 0).circle(BOLT_D / 2).extrude(HEIGHT))
@@ -80,7 +91,9 @@ def check():
         ok &= cond
         print(("ok    " if cond else "FAIL  ") + msg)
 
-    say(IN_W - SM_W >= 1.0, f"SPARK MAX fits sideways: pocket {IN_W:.1f} mm for a {SM_W} mm case")
+    say(IN_W - SM_W >= 1.0, f"{SLOTS} SPARK MAX slots, each {IN_W:.1f} mm for a {SM_W} mm case")
+    if SLOTS == 2:
+        say(DIVIDER / 2 + FIT < HEAD_D / 2, "the middle wall is notched over the bolt heads (so they go in from the top)")
     say(TRAY_L < SM_L - 6, f"both SPARK MAX ends stick out {(SM_L - TRAY_L) / 2:.1f} mm: ports and wires stay free")
     say(WALL_H < SM_H - 10, f"side walls {WALL_H} mm tall on a {SM_H} mm case: the top (LED, data port) is clear")
     gap = TIE_X - TIE_W / 2 - (HOLE_PITCH / 2 + HEAD_D / 2)
@@ -88,8 +101,9 @@ def check():
     say(TIE_X + TIE_W / 2 <= TRAY_L / 2 - 2, "tie tunnels are inside the tray's length")
     head_floor = FLOOR - UNDER_HEAD
     say(head_floor >= 3.4, f"counterbore {head_floor:.1f} mm deep: a 3.3 mm button head sits below the floor")
-    say(OUT_W >= RAIL_W, f"tray {OUT_W:.1f} mm wide on the {RAIL_W} mm rail face (overhangs {(OUT_W - RAIL_W) / 2:.1f}"
-        " mm each side)")
+    over = (OUT_W - RAIL_W) / 2
+    say(OUT_W >= RAIL_W and over <= 30, f"tray {OUT_W:.1f} mm wide on the {RAIL_W} mm rail face (overhangs {over:.1f}"
+        " mm each side, carried by the 6 mm floor)")
     stack = UNDER_HEAD + RAIL_W + 3 + 6.0   # plastic + tube + washer + nylock
     say(stack <= 38.1, f"#10-32 x 1-1/2 in is long enough: needs {stack:.1f} of 38.1 mm")
     part = build()
