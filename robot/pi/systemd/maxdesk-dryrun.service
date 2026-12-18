@@ -1,0 +1,22 @@
+# MaxDesk BENCH auto-start (2026-12-18): until the CAN HAT is fitted, the Pi boots into the dry run (pretend motors and
+# room, the real desk software, the phone app on port 8787). The laptop mirror makes the real wheels follow it.
+# Extra arguments (e.g. the bench LiDAR: --real-lidar /dev/ttyUSB0 --real-lidar-range 0.4) go on one line in
+# /home/maxdesk/.maxdesk/dryrun.args.
+# Install: sudo bash robot/pi/systemd/install.sh --dry-run     Logs: journalctl -u maxdesk-dryrun -f
+# When the CAN HAT is in: sudo systemctl disable --now maxdesk-dryrun, then sudo bash robot/pi/systemd/install.sh
+[Unit]
+Description=MaxDesk dry run (bench: pretend motors, phone app)
+After=network-online.target
+Wants=network-online.target
+Conflicts=maxdesk.service
+
+[Service]
+User=maxdesk
+WorkingDirectory=/home/maxdesk/MaxDesk
+ExecStart=/bin/sh -c 'exec /usr/bin/node tools/pi_dry_run.js --no-demo $(cat /home/maxdesk/.maxdesk/dryrun.args 2>/dev/null)'
+Restart=on-failure
+RestartSec=3
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

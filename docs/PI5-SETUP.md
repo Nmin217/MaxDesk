@@ -111,3 +111,8 @@ plugged into (`robot/pi/README.md`, "LiDARs"), then check them with `node tools/
 1. Frame on blocks: `node tools/pi_bench.js --firmware 25` with the controller: Readout, Self test, Joystick.
 2. `node robot/pi/desk.js` and drive it from the phone at low speed.
 3. When happy: `sudo bash robot/pi/systemd/install.sh` (starts at every power-on; logs `journalctl -u maxdesk -f`).
+
+**Before the CAN HAT (bench):** `sudo bash robot/pi/systemd/install.sh --dry-run` makes the Pi boot into the dry run
+instead (pretend motors, the phone app on port 8787; the laptop mirror drives the real wheels). Extra arguments, e.g.
+the bench LiDAR, go on one line in `~/.maxdesk/dryrun.args`: `--real-lidar /dev/ttyUSB0 --real-lidar-range 0.4`.
+Installing the real one later turns the dry run's auto-start off (and the other way round).
