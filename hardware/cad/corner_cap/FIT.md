@@ -10,7 +10,8 @@ Checked against it: nothing overlaps, the steering wheel stays at least 9.6 mm a
    the bolt out.
 3. Set the cap on: its little boss drops into the module's now-empty nut pocket and the skirt sits against both
    outer faces.
-4. Push a bolt **3/8 in longer** up from underneath through the module and the cap. Drop the lock nut into the
+4. Push a bolt **3/8 in longer** (the module's is a #10-32 x 2 in socket head, per REV's assembly guide: use
+   **#10-32 x 2-1/2 in**) up from underneath through the module and the cap. Drop the lock nut into the
    shallow hex pocket on the cap's top (it sticks up a little), then turn the bolt **from underneath** with a
    5/32 in hex key: the pocket stops the nut turning. Snug, not tight.
 5. Steer the wheel all the way round by hand and roll it: nothing may touch. Then print the other three
@@ -44,7 +45,7 @@ sideways through a slot in the foot's outer face (2026-12-16; picture: `nut_slot
    The pocket has a 3 mm **roof** with just a bolt hole (2026-12-18): before it, the nut fit up the big hole above
    it, and the bolt from below pushed the nut up instead of threading in. Test it: nut in, bolt up from below, it
    should bite and pull the nut down onto its floor.
-4. Push a bolt **1/2 in longer than the module's own** up from underneath through the module, the cap and the
+4. Push a bolt **1/2 in longer than the module's own** (**#10-32 x 2-1/2 in** socket head) up from underneath through the module, the cap and the
    tower's foot into the nut, and tighten it **from underneath** with a 5/32 in hex key. Snug, not tight.
 5. Drop the LiDAR in, its **0 degree mark facing the desk's front**, cable out through one of the four notches.
    Loose? One layer of electrical tape round its base. Tight? File the pocket.

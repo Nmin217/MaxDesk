@@ -550,3 +550,5 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   (2.1 mm over each flat); checked solid/empty points on the new shape; slot and pocket unchanged. Reprint the tower
   and the test piece.
 - Owner: the plain corner caps fit (front-right, back-left); only the LiDAR corners wait for the roofed tower test.
+- Corner bolts: REV's 3 in MAXSwerve guide: the plates are held by #10-32 x 2 in SHCS into nylock nuts (owner agrees),
+  so every cap/tower corner takes **#10-32 x 2-1/2 in SHCS**. Refinery row: 44 -> 48. FIT.md says so.
