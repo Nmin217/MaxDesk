@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Standing desk model</title>
+<meta name="claude:search" content="A 3D model of a 48 x 30 inch sit-stand desk with its two leg columns, feet and crossbeam, labelled with dimension lines in inches. Drag to turn it, change the height, take the feet off, and check each size against a list that says which were measured and which are guesses. Like a dimensioned CAD view of office furniture.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111,#eee);--mute:light-dark(#555,#aaa);--plane:light-dark(#d8d8d4,#2a2a28);--hi:#ffe600;--meas:light-dark(#1d5fd0,#7fb0ff);--guess:light-dark(#b34700,#ffad66)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+header{padding:18px 20px 8px;max-width:1240px;margin:auto}
+h1{font-weight:500;font-size:clamp(26px,4vw,40px);line-height:1.05;margin:0 0 6px}
+header p{margin:0;color:var(--mute);max-width:70ch}
+main{max-width:1240px;margin:auto;padding:8px 20px 28px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+#stage{position:relative;height:min(68vh,640px);min-height:380px;background:var(--plane);border-radius:4px;overflow:hidden;touch-action:none}
+#stage canvas{display:block;width:100%;height:100%}
+.lab{position:absolute;transform:translate(-50%,-50%);font-size:13px;font-weight:600;padding:1px 6px;border-radius:3px;background:var(--bg);white-space:nowrap;pointer-events:none}
+.lab.m{color:var(--meas)}.lab.d{color:var(--ink)}.lab.g{color:var(--guess);outline:2px solid var(--hi)}
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:12px}
+label{font-size:15px}
+input[type=range]{width:180px;vertical-align:middle}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:4px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+aside h2{font-size:18px;font-weight:600;margin:0 0 8px}
+ol{list-style:none;margin:0;padding:0}
+li{padding:9px 0;border-bottom:1px solid var(--plane);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}
+li b{font-weight:600}
+li span{grid-column:1/-1;font-size:13px;color:var(--mute)}
+.tag{font-size:13px;font-weight:600}.tag.m{color:var(--meas)}.tag.d{color:var(--ink)}.tag.g{color:var(--guess)}
+.key{font-size:13px;color:var(--mute);margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+<h1>Your standing desk, to check before the frame is cut</h1>
+<p>Drag to turn it, scroll or pinch to zoom. Blue sizes you measured, black ones are worked out from them, orange ones (with a yellow box) are guesses: measure those.</p>
+</header>
+<main>
+<section>
+<div id="stage"><canvas id="c"></canvas></div>
+<div class="controls">
+<label for="h">Desk height <b id="hv">29 in</b></label>
+<input id="h" type="range" min="27" max="47" step="0.5" value="29">
+<button id="feet" aria-pressed="true">Feet on</button>
+<button id="view">Front view</button>
+</div>
+</section>
+<aside>
+<h2>Every size in the model</h2>
+<ol id="list"></ol>
+<p class="key">Inches. Left-right sizes are from your measurements; front-to-back sizes of the legs aren't measured yet.</p>
+</aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+// ---- sizes (inches). x = left-right (0 = middle), y = up, z = front-back (-15 back edge, +15 front edge) ----
+const TOP_W = 48, TOP_D = 30, TOP_T = 1;          // top thickness: a guess (Humanscale asks for at least 3/4 in)
+const COL_OUT = 44.25, COL_IN = 40.5;              // measured
+const COL_W = (COL_OUT - COL_IN) / 2, COL_CC = (COL_OUT + COL_IN) / 2;
+const COL_D = 2.5;                                 // column front-to-back: guess
+const COL_Z = -15 + 12;                            // column centre 12 in from the back edge: guess
+const FOOT_OUT = 45, FOOT_IN = 39.5;               // measured
+const FOOT_W = (FOOT_OUT - FOOT_IN) / 2, FOOT_CC = (FOOT_OUT + FOOT_IN) / 2;
+const FOOT_L = 22, FOOT_H = 1.25;                  // guesses (Humanscale lists the small base ~21.9 in deep)
+const BEAM_H = 2.5, BEAM_D = 3;                    // crossbeam under the top: guess
+
+const frac = v => { const n = Math.round(v * 16), w = Math.floor(n / 16), r = n % 16; if (!r) return w + ' in';
+  const g = (a, b) => b ? g(b, a % b) : a, k = g(r, 16); return (w ? w + '-' : '') + r / k + '/' + 16 / k + ' in'; };
+
+const rows = [
+  ['Desk top width', 48, 'm', 'you: 4 ft'],
+  ['Desk top depth', 30, 'm', 'you'],
+  ['Leg columns, outside to outside', COL_OUT, 'm', 'you'],
+  ['Leg columns, inside to inside', COL_IN, 'm', 'you'],
+  ['Each column, left-right', COL_W, 'd', '(44-1/4 - 40-1/2) / 2. You said about 2 in'],
+  ['Columns, centre to centre', COL_CC, 'd', 'the frame\'s side rails go right under these'],
+  ['Feet, outside to outside', FOOT_OUT, 'm', 'you'],
+  ['Feet, inside to inside', FOOT_IN, 'm', 'you'],
+  ['Each foot, left-right', FOOT_W, 'd', 'you said 2-3/4 in thick: matches'],
+  ['Column front-to-back', COL_D, 'g', 'not measured'],
+  ['Column centre from the back edge of the top', 12, 'g', 'not measured: this decides where the legs sit on the frame'],
+  ['Foot length, front to back', FOOT_L, 'g', 'from a shop listing of the small base (21.9 in)'],
+  ['Desk top thickness', TOP_T, 'g', 'not measured'],
+  ['Height range', '27 - 47 in', 'g', 'from a shop listing of the Float'],
+];
+document.getElementById('list').innerHTML = rows.map(([n, v, t, s]) =>
+  `<li><b>${n}</b><em class="tag ${t}">${typeof v === 'number' ? frac(v) : v}</em><span>${{m:'Measured',d:'Worked out',g:'Guess'}[t]}: ${s}</span></li>`).join('');
+
+// ---- scene ----
+const stage = document.getElementById('stage'), canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(35, 1, 0.5, 1000);
+const ctl = new THREE.OrbitControls(cam, canvas);
+ctl.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 0.6); sun.position.set(30, 80, 50); scene.add(sun);
+
+const mat = c => new THREE.MeshStandardMaterial({color: c, roughness: 0.8, metalness: 0.05});
+const box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); scene.add(b); return b; };
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 70), new THREE.MeshStandardMaterial({color: 0xbdbdb8, roughness: 1}));
+floor.rotation.x = -Math.PI / 2; scene.add(floor);
+
+const mTop = mat(0xd9c7a7), mLeg = mat(0x2b2b2b), mFoot = mat(0x3a3a3a);
+let parts = [];
+const dims = [];   // {a, b, text, cls}
+const lineMat = {m: new THREE.LineBasicMaterial({color: 0x1d5fd0}), d: new THREE.LineBasicMaterial({color: 0x111111}), g: new THREE.LineBasicMaterial({color: 0xb34700})};
+const labels = [];
+
+function dim(a, b, text, cls, ext) {
+  // dimension line a-b with small end ticks pointing along ext
+  const g = new THREE.BufferGeometry().setFromPoints([a, b,
+    a.clone().add(ext), a.clone().sub(ext), b.clone().add(ext), b.clone().sub(ext)]);
+  g.setIndex([0, 1, 2, 3, 4, 5]);
+  const l = new THREE.LineSegments(g, lineMat[cls]); scene.add(l); parts.push(l);
+  const el = document.createElement('div'); el.className = 'lab ' + cls; el.textContent = text; stage.appendChild(el);
+  labels.push({el, p: a.clone().add(b).multiplyScalar(0.5)});
+}
+
+function build() {
+  parts.forEach(p => scene.remove(p)); parts = [];
+  labels.forEach(l => l.el.remove()); labels.length = 0;
+  const H = +document.getElementById('h').value, feet = document.getElementById('feet').getAttribute('aria-pressed') === 'true';
+  const base = feet ? FOOT_H : 0, topY = H - TOP_T / 2, beamY = H - TOP_T - BEAM_H / 2;
+  parts.push(box(TOP_W, TOP_T, TOP_D, 0, topY, 0, mTop));
+  parts.push(box(COL_CC + COL_W, BEAM_H, BEAM_D, 0, beamY, COL_Z, mLeg));
+  for (const s of [-1, 1]) {
+    const colH = H - TOP_T - BEAM_H - base;
+    parts.push(box(COL_W, colH, COL_D, s * COL_CC / 2, base + colH / 2, COL_Z, mLeg));
+    if (feet) parts.push(box(FOOT_W, FOOT_H, FOOT_L, s * FOOT_CC / 2, FOOT_H / 2, COL_Z, mFoot));
+  }
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), up = V(0, 0.6, 0), side = V(0.6, 0, 0), fwd = V(0, 0, 0.6);
+  const fz = 15 + 3;   // in front of the desk
+  dim(V(-24, H + 2.5, -15), V(24, H + 2.5, -15), 'top 48 in', 'm', up);
+  dim(V(26.5, H + 0.5, -15), V(26.5, H + 0.5, 15), 'top 30 in', 'm', up);
+  const cy = base + 6;
+  dim(V(-COL_OUT / 2, cy + 7, COL_Z + COL_D / 2 + 0.2), V(COL_OUT / 2, cy + 7, COL_Z + COL_D / 2 + 0.2), 'columns outside ' + frac(COL_OUT), 'm', up);
+  dim(V(-COL_IN / 2, cy + 3.5, COL_Z + COL_D / 2 + 0.2), V(COL_IN / 2, cy + 3.5, COL_Z + COL_D / 2 + 0.2), 'inside ' + frac(COL_IN), 'm', up);
+  dim(V(-COL_CC / 2, cy, COL_Z + COL_D / 2 + 0.2), V(COL_CC / 2, cy, COL_Z + COL_D / 2 + 0.2), 'centre to centre ' + frac(COL_CC), 'd', up);
+  dim(V(COL_CC / 2 - COL_W / 2, cy + 11, COL_Z + COL_D / 2 + 0.2), V(COL_CC / 2 + COL_W / 2, cy + 11, COL_Z + COL_D / 2 + 0.2), frac(COL_W), 'd', up);
+  dim(V(-COL_CC / 2 - COL_W / 2 - 0.3, cy + 14, COL_Z - COL_D / 2), V(-COL_CC / 2 - COL_W / 2 - 0.3, cy + 14, COL_Z + COL_D / 2), 'column ' + frac(COL_D) + '?', 'g', up);
+  dim(V(-25.5, H - TOP_T - 0.5, -15), V(-25.5, H - TOP_T - 0.5, COL_Z), frac(12) + ' from back?', 'g', up);
+  dim(V(-30, 0, fz), V(-30, H, fz), 'height ' + frac(H), 'd', side);
+  if (feet) {
+    dim(V(-FOOT_OUT / 2, 0.15, fz - 3 + FOOT_L / 2 - 6), V(FOOT_OUT / 2, 0.15, fz - 3 + FOOT_L / 2 - 6), 'feet outside 45 in', 'm', fwd);
+    dim(V(-FOOT_IN / 2, 0.15, COL_Z + FOOT_L / 2 - 1.5), V(FOOT_IN / 2, 0.15, COL_Z + FOOT_L / 2 - 1.5), 'feet inside ' + frac(FOOT_IN), 'm', fwd);
+    dim(V(FOOT_CC / 2 + FOOT_W / 2 + 0.6, 0.15, COL_Z - FOOT_L / 2), V(FOOT_CC / 2 + FOOT_W / 2 + 0.6, 0.15, COL_Z + FOOT_L / 2), 'foot ' + frac(FOOT_L) + '?', 'g', side);
+  }
+  document.getElementById('hv').textContent = frac(H);
+}
+
+function views(front) {
+  if (front) cam.position.set(0, 26, 95); else cam.position.set(62, 58, 78);
+  ctl.target.set(0, 14, 0); ctl.update();
+}
+
+function size() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+}
+const ro = new ResizeObserver(size); ro.observe(stage);
+
+const v = new THREE.Vector3();
+function loop() {
+  ctl.update();
+  renderer.render(scene, cam);
+  const w = stage.clientWidth, h = stage.clientHeight;
+  for (const l of labels) {
+    v.copy(l.p).project(cam);
+    const show = v.z < 1;
+    l.el.style.display = show ? '' : 'none';
+    l.el.style.left = ((v.x + 1) / 2 * w) + 'px';
+    l.el.style.top = ((1 - v.y) / 2 * h) + 'px';
+  }
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('h').addEventListener('input', build);
+document.getElementById('feet').addEventListener('click', e => {
+  const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+  e.currentTarget.setAttribute('aria-pressed', on); e.currentTarget.textContent = on ? 'Feet on' : 'Feet off'; build();
+});
+let front = false;
+document.getElementById('view').addEventListener('click', e => { front = !front; e.currentTarget.textContent = front ? 'Corner view' : 'Front view'; views(front); });
+
+size(); views(false); build(); loop();
+}
+</script>
+</body>
+</html>

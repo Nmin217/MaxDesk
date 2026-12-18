@@ -605,3 +605,6 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   leg plate (finalise once the column's 4 M8 holes are measured). BOM (sheet + xlsx): tubes 7->4, gussets 8->4,
   tie plates 0, desk-leg bolts -> M8 outside, sheet 12x36. **Fix:** the SPARK holder's bolts go through the 2 in
   height, so #10-32 x 2-1/2 in (model check corrected; 2-1/2 count 48->28, 1-1/2 count 4). 3D build view not updated.
+- **Desk 3D model** (`hardware/cad/desk_model/index.html`, also a claude.ai artifact: https://claude.ai/artifact/V1vtV6QN82uamyzxraNEwi):
+  the Float desk with every size, measured / worked out / guessed (column depth, column position, foot length, top
+  thickness, height range are guesses). For the owner to check before the frame is finalised.
