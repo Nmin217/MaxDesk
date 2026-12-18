@@ -531,4 +531,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   restart; back to automatic (thermal control). The Pi 5 is powered from the **laptop's USB-C port**: too weak for
   5 A, so full fan speed (or USB devices) can brown it out. Owner to get a 5 V 5 A supply (official 27 W, or the Pi
   power module from a 12 V adapter).
+- **Pi 5 extras:** time zone America/New_York (was London); Wi-Fi power save off for "Building 21" (from the next
+  connect: snappier app/SSH); **logs kept across restarts** (`/etc/systemd/journald.conf.d/50-maxdesk.conf`,
+  Storage=persistent, max 50 MB; Raspberry Pi OS keeps them in RAM only by default), so the next unexplained restart
+  can be read with `journalctl -b -1`. Bootloader update available (2026-09-25 -> 2026-12-02): **left for the 5 A
+  supply** (a power dip while it writes is the one way to hurt the bootloader). The old "MaxSwerve" Wi-Fi entry is
+  kept (harmless). Password still locked until the owner runs `passwd`.
 
