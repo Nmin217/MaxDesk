@@ -581,3 +581,5 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   side walls 10 mm, ends and top open (ports, wires, LED), 2 zip-tie tunnels, 2 counterbored #10 holes 1 in apart
   (every other MAXTube hole), #10-32 x 1-1/2 in + nylock through the tube. All checks pass. Print 8 (not yet test-fit;
   not on the BOM yet). STL also in Downloads as MaxDesk_spark_max_mount.stl.
+- **LiDAR view test (18 Dec):** `tools/lidar_view.py` on the Pi 5 (desk app paused), owner checked it on the phone: works
+  (~265 pts/frame, 10 turns/s). Desk app restarted on the real LiDAR. Its start message shows a stale example IP.
