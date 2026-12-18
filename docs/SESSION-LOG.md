@@ -560,3 +560,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   out here). LiDAR on the Pi 5 (`tools/lidar_one.py --port /dev/ttyUSB0`): 10 turns/s, ~510 points/turn.
   **Bootloader updated** 2026-09-25 -> 2026-12-02 (`rpi-eeprom-update -a`), rebooted, app back on its own.
 
+- **Bench app uses the real LiDAR:** `~/.maxdesk/dryrun.args` = `--real-lidar /dev/serial/by-id/usb-Silicon_Labs_CP2102N...`
+  `--real-lidar-range 0.4` (by-id path, survives replugging); maxdesk-dryrun restarted, real LiDAR running.
+- **Frame cut list is wrong (found 18 Dec):** REV-21-3005 drawing: module body 3.96 in square, tube clamps between the
+  plates (2.00 in apart) and butts the body; 5.24 in includes the tabs along the tube. Rail between modules = frame -
+  7.92 in: 48 -> **40 in** back rail, 30 -> **22 in** side rails (plan said 44 / 26). Legs are 43 in OUTSIDE to
+  outside (plan assumed centre to centre). Leg rails must clear the module bodies (3.96 in in from each side): waiting
+  on the owner's leg-foot width/holes and a check on the bench frame before rewriting ASSEMBLY-GUIDE and the BOM.
