@@ -527,4 +527,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   test forcing it on (pwm 100 then 255) **restarted the Pi** (no persistent journal, power_reset 0, throttled
   clean after). `usb_max_current_enable=0`: the supply did not negotiate 5 A. Suspect the supply browning out when the
   fan starts at full speed; not repeated. Ask what powers it (charger, laptop port, the power module).
+- **Fan works:** gentle test on the laptop supply, pwm 40/255 -> 1154 rpm, 60/255 -> 2011 rpm, supply stayed 5.03 V, no
+  restart; back to automatic (thermal control). The Pi 5 is powered from the **laptop's USB-C port**: too weak for
+  5 A, so full fan speed (or USB devices) can brown it out. Owner to get a 5 V 5 A supply (official 27 W, or the Pi
+  power module from a 12 V adapter).
 
