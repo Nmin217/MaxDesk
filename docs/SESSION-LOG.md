@@ -583,3 +583,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   not on the BOM yet). STL also in Downloads as MaxDesk_spark_max_mount.stl.
 - **LiDAR view test (18 Dec):** `tools/lidar_view.py` on the Pi 5 (desk app paused), owner checked it on the phone: works
   (~265 pts/frame, 10 turns/s). Desk app restarted on the real LiDAR. Its start message shows a stale example IP.
+- **Safety input test (18 Dec), terminal HAT on the Pi 5:** `robot/pi/safety_inputs.py` with all 6 pins; a wire from
+  GND to each terminal: IO5 front, IO6 back, IO12 left, IO26 right, IO27 e-stop, IO4 cord all read OK (closed) and
+  tripped when let go. Two brief double-OKs were the wire end brushing IO5 next door. While poking terminals the HAT
+  lifted (all its LEDs off, Pi still running) - reseated with power off; tighten its standoffs. Note: safety_inputs.py
+  exits when its stdin closes (feed it `sleep N |` to run it by hand).
