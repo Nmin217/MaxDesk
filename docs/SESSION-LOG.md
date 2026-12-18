@@ -520,4 +520,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **Bench auto-start:** `robot/pi/systemd/maxdesk-dryrun.service` + `install.sh --dry-run` (installing one turns the
   other off). Installed on the Pi 5; reboot test: the phone app answered ~30 s after `systemctl reboot`. Supply
   5.04 V, throttled=0x0.
+- **Pi 5 timing (`pi_dry_run.js --seconds 120`, demo driving):** after warm-up step avg **1.3-1.5 ms** (Pi 4: 2.9 ms,
+  laptop 0.8), worst 6.6-13 ms, **0 steps over budget** after 30 s (first 30 s: 5 over, worst 36 ms: warm-up), CPU
+  11-23 % of one core, memory flat ~204 MB. 40.6-41.7 C, throttled=0x0, supply 4.98-5.06 V.
+- **Fan:** at 40 C the Active Cooler is off by design (the Pi 5 starts it at ~50 C; pwm-fan, state 0/4, 0 rpm). A
+  test forcing it on (pwm 100 then 255) **restarted the Pi** (no persistent journal, power_reset 0, throttled
+  clean after). `usb_max_current_enable=0`: the supply did not negotiate 5 A. Suspect the supply browning out when the
+  fan starts at full speed; not repeated. Ask what powers it (charger, laptop port, the power module).
 
