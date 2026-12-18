@@ -9,11 +9,10 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-17: Pi 5 runs the app
 
-- **Pi 5 "fully set up" checklist (2026-12-18; it was off, so none of this ran yet):** (1) `sudo apt full-upgrade`;
-  (2) `node robot/pi/desk.js --sim` prints "Running."; (3) `bash scripts/verify.sh` (1 expected FAIL: Java); (4)
-  `sudo bash robot/pi/systemd/install.sh --dry-run` (NEW, untested: boots into the dry run + app) and a reboot test;
-  (5) owner sets a password (`passwd`). Waiting on hardware: CAN HAT (PI5-SETUP step 3), LiDAR port names (step 5),
-  desk.json (step 6), then the real auto-start.
+- **Pi 5 set up (2026-12-18):** system updated; `desk.js --sim` "Running."; `scripts/verify.sh` 48 pass / 1 expected
+  FAIL (Java); **bench auto-start installed** (`install.sh --dry-run`): reboot test, the app was back in ~30 s. Extra
+  dry-run arguments (the bench LiDAR) go in `~/.maxdesk/dryrun.args`. Still the owner's: a password (`passwd`).
+  Waiting on hardware: CAN HAT (PI5-SETUP step 3), LiDAR port names (step 5), desk.json (step 6), real auto-start.
 
 - **Pi 5:** `ssh maxdesk@maxdesk5.local`, Wi-Fi "Building 21", 10.3.29.182, internet. Node 22, repo in ~/MaxDesk,
   `~/newcode.py` for pairing codes. Dry run: `cd ~/MaxDesk; setsid nohup node tools/pi_dry_run.js --no-demo >

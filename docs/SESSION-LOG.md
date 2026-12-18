@@ -511,3 +511,13 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   `node tools/pi_dry_run.js --no-demo` runs (step avg ~1 ms, CPU ~10-20 % of a core). `~/newcode.py` added (pairing
   codes from the bridge's own key). The mirror ran against it (roboRIO ok); real wheels not tried yet.
 
+## 2026-12-18
+
+- **Pi 5 set up as far as it goes without the CAN HAT.** `apt full-upgrade` (after NTP synced: the Pi 5 has no
+  battery-backed clock, so apt's signature check fails until then); latest code; `node robot/pi/desk.js --sim` prints
+  "Running."; gpiozero + lgpio import. `bash scripts/verify.sh` on the Pi 5: **48 passed, 1 failed (Java, expected)**,
+  including "pi lidar python" with the 2026-12-14 change to `lidar_rplidar.py`.
+- **Bench auto-start:** `robot/pi/systemd/maxdesk-dryrun.service` + `install.sh --dry-run` (installing one turns the
+  other off). Installed on the Pi 5; reboot test: the phone app answered ~30 s after `systemctl reboot`. Supply
+  5.04 V, throttled=0x0.
+
