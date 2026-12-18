@@ -572,3 +572,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   screws (so the legs' bottoms take M8: the BOM's 1/4-20 desk-leg bolts are wrong; feet could come off and the legs
   bolt to the rails). No leg spacing or foot width in it; Sweets lists the small base 46.2 in wide overall. Owner to
   re-measure outside/inside of the feet.
+- **Pi 5 stress test (18 Dec):** first run (4 cores + 1 GB) reset the Pi 2 s in (rsts 0x1000 power-on) - the owner was
+  fitting the terminal HAT onto the live header at that moment, most likely cause. Rerun on the converter, HAT off: 1-4
+  cores stepped then 4 cores + 1 GB for 60 s, lowest 4.94 V, 48.8 C, fan 2970 rpm, no throttling, desk software 0/600
+  over budget (worst step 12.5 ms of 16.7). After the reset the supply offered 3 A not 5 A: recheck after a full replug.
+  Fit HATs only with the Pi off.
