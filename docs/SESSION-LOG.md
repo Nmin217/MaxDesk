@@ -608,3 +608,6 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **Desk 3D model** (`hardware/cad/desk_model/index.html`, also a claude.ai artifact: https://claude.ai/artifact/V1vtV6QN82uamyzxraNEwi):
   the Float desk with every size, measured / worked out / guessed (column depth, column position, foot length, top
   thickness, height range are guesses). For the owner to check before the frame is finalised.
+- **Owner confirmed the desk model's sizes (18 Dec):** frame 43-3/8 x 30 in is final. Cut: back rail 35-7/16, side rails
+  22 x2, cross brace 41-3/8. Still to measure before the legs go on (not needed to cut): column centre from the top's
+  back edge, column depth, its 4 M8 hole spacing (for the leg plates).
