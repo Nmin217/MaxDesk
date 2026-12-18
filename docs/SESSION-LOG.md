@@ -590,3 +590,12 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   exits when its stdin closes (feed it `sleep N |` to run it by hand).
 - **SPARK MAX holder now holds 2** (owner): side by side, 62 x 81 x 16 mm, low wall between (notched over the bolt
   heads), same 2 bolts on the rail centreline, 2 x 300 mm ties over both. Print 4, one per module. Renders added.
+- **Desk leg measurements (owner, 18 Dec):** leg columns 44-1/4 in outside to outside, 40-1/2 inside -> each column
+  1-7/8 in (~2 in) wide, **42-3/8 in centre to centre** (2-13/16 in in from each end of the 48 in top). Feet: 45 in
+  outside, 39-1/2 inside, 2-3/4 in wide, 42-1/4 in c-c (feet come off). On a 48 in frame the columns land 2-5/16 in
+  inside the side rails and over the module bodies' inner edge (module body reaches 3.96 in in, columns span
+  2-3/4 to 3-3/4 in in from the ends). **Option A (suggested):** narrow the frame to 43-3/8 x 30 in so the side rails
+  run straight under the columns: legs bolt down into the side rails, no leg rails; back rail 35-7/16 in, side rails
+  22 in, wheel track 39-7/8 in; the top overhangs 2-5/16 in each side. Option B: keep 48 in + separate leg rails.
+  Still needed: the 4 M8 hole spacing on the column bottom (do they land on a 1 in wide rail?), and where the
+  column sits front-to-back. Don't cut the back rail until A/B is decided.
