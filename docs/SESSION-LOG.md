@@ -538,3 +538,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   supply** (a power dip while it writes is the one way to hurt the bootloader). The old "MaxSwerve" Wi-Fi entry is
   kept (harmless). Password still locked until the owner runs `passwd`.
 
+- **BOM updated (Google Sheet + docs/Summon_Desk_BOM.xlsx):** 'Buy outside' Got it? = Yes for the Pi 5, cooler, microSD,
+  5 A cable, terminal HAT, tall headers (Buy 2, owner has 8). New 'Order now' rows: M2.5 17 mm standoffs (2 packs of 4,
+  Pimoroni) and the official 27 W USB-C supply for the bench (SparkFun $17.25). Buy outside $1,041.86 -> $1,070.06; buy-now
+  totals extended to the new rows. '3D prints': real file names for the Pi mount + roof, LiDAR towers (+ nut_slot_test),
+  corner caps (2 plain + 2 LiDAR), and the bolt lengths.
