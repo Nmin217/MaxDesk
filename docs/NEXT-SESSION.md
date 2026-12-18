@@ -36,8 +36,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   fewer tubes: 5 not 7).
 - **Leg measurements in (18 Dec):** columns 1-7/8 in wide, **42-3/8 in centre to centre** (44-1/4 out / 40-1/2 in);
   feet 2-3/4 in wide, 42-1/4 c-c. Suggested: frame **43-3/8 x 30 in** so the side rails sit right under the columns
-  (legs bolt straight into them, no leg rails): back rail **35-7/16 in**, side rails **22 in**. Owner to choose this
-  or a 48 in frame + leg rails; **hold the back rail cut**. Still to measure: the column's 4 M8 hole spacing and its
+  (legs bolt straight into them, no leg rails): back rail **35-7/16 in**, side rails **22 in**. **Chosen (owner, 18 Dec):**
+  ASSEMBLY-GUIDE section 3 and the BOM are updated; the 3D build view still shows the old frame. Still to measure: the column's 4 M8 hole spacing and its
   front-to-back position.
 
 ## 2026-12-17: Pi 5 runs the app
