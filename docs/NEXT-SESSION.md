@@ -476,3 +476,5 @@ has a blocker, downgrading all eight SPARKs to 24 is the proven fallback.
 - LiDAR reader: done 2026-12-01 (see HANDOFF). Upper LiDARs in the safety check, bumper/E-stop/cord GPIO reader, desk.js start-up and systemd auto-start: done 2026-12-01.
 - Pi auto-start on boot; Pi 5 + CAN HAT setup notes.
 - Desk size, wheel layout and LiDAR spots are in the brain (2026-11-30, see HANDOFF). Re-measure when built.
+- **Shipping (owner, 18 Dec):** CAN HAT, USB hub and 3 more RPLIDAR C1s are on the way, due **30 Dec and 5 Jan**
+  (which arrives when: not known). BOM marks them Shipped (light blue). Still to order: the 17 mm M2.5 standoffs.
