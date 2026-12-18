@@ -540,6 +540,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 
 - **BOM updated (Google Sheet + docs/Summon_Desk_BOM.xlsx):** 'Buy outside' Got it? = Yes for the Pi 5, cooler, microSD,
   5 A cable, terminal HAT, tall headers (Buy 2, owner has 8). New 'Order now' rows: M2.5 17 mm standoffs (2 packs of 4,
-  Pimoroni) and the official 27 W USB-C supply for the bench (SparkFun $17.25). Buy outside $1,041.86 -> $1,070.06; buy-now
+  Pimoroni). Buy outside $1,041.86 -> $1,052.81; buy-now
   totals extended to the new rows. '3D prints': real file names for the Pi mount + roof, LiDAR towers (+ nut_slot_test),
   corner caps (2 plain + 2 LiDAR), and the bolt lengths.
+  No bench supply after all: the laptop USB-C port is temporary, the desk's 12 V -> 5 V 5 A power module powers the Pi
+  5 (do the bootloader update once it's on that). Received rows turn green on both Buy tabs; LiDAR 1 of 4 in hand.
