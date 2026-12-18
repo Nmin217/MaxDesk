@@ -577,3 +577,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   cores stepped then 4 cores + 1 GB for 60 s, lowest 4.94 V, 48.8 C, fan 2970 rpm, no throttling, desk software 0/600
   over budget (worst step 12.5 ms of 16.7). After the reset the supply offered 3 A not 5 A: recheck after a full replug.
   Fit HATs only with the Pi off.
+- **SPARK MAX rail holder** (`hardware/cad/spark_max_mount/`, new): tray on the rail's 1 in top face, 62 x 42 x 16 mm,
+  side walls 10 mm, ends and top open (ports, wires, LED), 2 zip-tie tunnels, 2 counterbored #10 holes 1 in apart
+  (every other MAXTube hole), #10-32 x 1-1/2 in + nylock through the tube. All checks pass. Print 8 (not yet test-fit;
+  not on the BOM yet). STL also in Downloads as MaxDesk_spark_max_mount.stl.
