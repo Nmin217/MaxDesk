@@ -67,6 +67,8 @@ NUT_CLEAR = 0.3           # the hex pocket is this much bigger across the flats 
 NUT_POCKET = 7.0          # hex pocket depth (and the side slot's height) in the LiDAR tower's foot: room for a 1/4 in
                           # tall nut and a slightly sagging slot roof (2026-12-16; was 6.5)
 TOWER_NUT_CLEAR = 0.5     # the tower's pocket and slot: wider than the cap's, the nut must SLIDE in (still can't turn)
+NUT_ROOF = 3.0            # a roof over the tower's nut pocket, with just a bolt hole: without it the bolt from below
+                          # pushed the nut up into the bore instead of threading into it (owner's test, 2026-12-18)
 SLOT_FLARE = 0.8          # the slot's mouth is this much bigger on each side and the top, narrowing over 1.5 mm
 CAP_POCKET = 2.8          # in a plain cap's 4 mm top (the nut sticks up 3.2 mm above it)
 NUT_FLOOR = PLATE_T - CAP_POCKET   # plastic under the nut in a plain cap (z of the pocket's floor)
@@ -90,7 +92,8 @@ SEAT_T = 4.0
 LIDAR_C = 11.0            # the LiDAR's centre, in from each outer face: its edges land about at the lip, so it
                           # sees along both sides of the desk
 COL_LO, COL_HI = -(SKIRT_GAP + SKIRT_T), 20.0   # the column's footprint (each axis), from the skirt's outer face in
-BORE_D = 12.0             # a hole down through the tower over the corner screw: the screwdriver goes in from the top
+BORE_D = 12.0             # a hole down the tower over the bolt (left from the top-screw design: saves plastic, lets
+                          # the bolt's tip through). It starts NUT_ROOF above the nut pocket
 TOWER_FOOT_T = 9.0        # the tower's foot on the cap: holds the nut's hex pocket (6.5) over 2.5 mm of floor
 KEY_DEPTH = 1.5           # the tower's foot sits this deep in a pocket of its own shape in the cap's top (LiDAR
 KEY_CLEAR = 0.25          # corners only: corner_cap_lidar.stl); the pocket is this much bigger all round
@@ -180,6 +183,10 @@ def build_tower():
     # ride along the slot's walls, so it arrives lined up; the bolt from below then holds it.
     part = part.cut(nut_pocket(foot + TOWER_FOOT_T, clear=TOWER_NUT_CLEAR))
     part = part.cut(nut_slot(foot + TOWER_FOOT_T))
+    # the roof: the nut (11.4 mm across its corners) would fit up the 12 mm bore, so the bolt lifted it instead of
+    # threading in. A 3 mm ring over the pocket with only a bolt hole holds it down; printed upright it's a short bridge.
+    part = part.union(cq.Workplane("XY").workplane(offset=foot + TOWER_FOOT_T).center(SCREW_IN, SCREW_IN)
+                      .circle(BORE_D / 2).circle((SCREW_D + HOLE_COMP) / 2).extrude(NUT_ROOF))
     return part
 
 
@@ -234,6 +241,8 @@ def check():
         f"{COL_HI - SCREW_IN - w / 2:.1f} mm (inner side)")
     # the nut must not turn in the tower's pocket: a hexagon turned by a is (AF / cos 30) * cos(30 - a) wide
     turn = 30 - math.degrees(math.acos(w * math.cos(math.radians(30)) / NUT_AF))
+    say(SCREW_D + HOLE_COMP + 2.0 <= NUT_AF, f"the roof over the tower's nut: a {SCREW_D + HOLE_COMP:.2f} mm bolt hole, "
+        f"{(NUT_AF - SCREW_D - HOLE_COMP) / 2:.1f} mm of roof over each flat of the nut: the bolt can't push it up")
     say(turn <= 8, f"in the tower's pocket the nut can turn only {turn:.1f} degrees before its corners catch")
     # LiDAR tower
     base, under, foot = tower_levels()

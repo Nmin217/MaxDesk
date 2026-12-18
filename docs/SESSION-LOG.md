@@ -545,3 +545,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   corner caps (2 plain + 2 LiDAR), and the bolt lengths.
   No bench supply after all: the laptop USB-C port is temporary, the desk's 12 V -> 5 V 5 A power module powers the Pi
   5 (do the bootloader update once it's on that). Received rows turn green on both Buy tabs; LiDAR 1 of 4 in hand.
+- **Tower nut roof:** the owner's `nut_slot_test` print: the bolt from below pushed the nut up into the 12 mm bore (the
+  nut is 11.4 mm across its corners). Added `NUT_ROOF` = 3 mm ring over the pocket with only the 5.15 mm bolt hole
+  (2.1 mm over each flat); checked solid/empty points on the new shape; slot and pocket unchanged. Reprint the tower
+  and the test piece.

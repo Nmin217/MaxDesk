@@ -41,6 +41,9 @@ sideways through a slot in the foot's outer face (2026-12-16; picture: `nut_slot
    each side and room for a nut up to 1/4 in tall; its mouth flares so a crooked nut still finds its way in.
    **Try it first on `nut_slot_test.stl`** (just the tower's foot, ~10 min to print, same settings): the nut should
    slide in with a finger push. Too tight: raise `TOWER_NUT_CLEAR` (0.5 now). Turns in the pocket: lower it.
+   The pocket has a 3 mm **roof** with just a bolt hole (2026-12-18): before it, the nut fit up the big hole above
+   it, and the bolt from below pushed the nut up instead of threading in. Test it: nut in, bolt up from below, it
+   should bite and pull the nut down onto its floor.
 4. Push a bolt **1/2 in longer than the module's own** up from underneath through the module, the cap and the
    tower's foot into the nut, and tighten it **from underneath** with a 5/32 in hex key. Snug, not tight.
 5. Drop the LiDAR in, its **0 degree mark facing the desk's front**, cable out through one of the four notches.
@@ -50,6 +53,9 @@ sideways through a slot in the foot's outer face (2026-12-16; picture: `nut_slot
 Measured (owner, 2026-12-11), in `corner_cap.py`: `WINDOW_H` 29.8 mm (the middle of the C1's round part: it starts
 0.91 in up and is 0.524 in tall; the C1 is 1.61 in tall) and `MOTOR_TOP` 48 mm ("a little under 2 in"). Change and
 rebuild: `pip install cadquery`, `python3 corner_cap.py`.
+
+Printed before 2026-12-18 (no roof over the tower's nut): reprint the tower and `nut_slot_test.stl`; the caps are
+unchanged.
 
 Printed before 2026-12-14 (for a screw from the top): the old `corner_cap_lidar` still works as it is. The old plain
 cap works too, but its round seat doesn't stop the nut turning: hold the nut with a wrench. The old tower can't hold
