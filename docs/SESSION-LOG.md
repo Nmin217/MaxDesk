@@ -3,6 +3,10 @@
 One entry per day worked. Every chat reads the newest entry at the start and adds to today's entry as it works
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
+## 2026-12-19
+
+- CAN HAT and USB hub **not here yet** (were due 18 Dec): CAN day waits. Owner checked the corners (caps/bolts): fine.
+
 ## 2026-12-18
 
 **Day summary:** Pi 5 finished and tested (stress test on its own power, real LiDAR, LiDAR view, all 6 safety inputs);
