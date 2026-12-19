@@ -7,6 +7,13 @@ and the full history is in `docs/HANDOFF.md`.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
 
+## Bench follow-me (19 Dec): next steps
+
+- Walk test with the steady-walker fix: `sudo systemctl stop maxdesk-dryrun`, then `node tools/bench_follow.js --lidar /dev/serial/by-id/usb-Silicon_Labs_CP2102N... --mount low_fl --yaw 180`, open http://10.3.29.182:8791, walk round it. Start maxdesk-dryrun again after.
+- The front-left C1 faces your side: in desk.json its `"yaw"` is 3.1416 (180 deg), not 0.
+- Run the full Pi test suite (it was cut short).
+- Measure the chair's gas column for bay watch's `columnMax`.
+
 ## 2026-12-18: Pi 5 fully tested; tomorrow = CAN HAT + USB hub (both arrived 18 Dec)
 
 **Tomorrow's plan (CAN HAT day):**

@@ -13,6 +13,15 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   plan's numbers). desk.json "frame", `pi_dry_run.js --frame`. Found on the way: from the new LiDAR spots a 6 cm chair
   column reads 6.2-6.6 cm, over bay watch's 6.5 cm limit, so it is taken for a leg (desk refuses: the safe side).
   Measure the real chair's column and set "bay": {"columnMax"} (the test chair is now a 5 cm bare column).
+- **LiDAR on the frame, first real tries** (afternoon): C1 on the front-left corner. Nothing within 0.4 m (no
+  "ignore" needed); out to 1 m only 193-220 deg (its own angles) up to 1.05 m. Its 0-degree mark faces YOUR side
+  (where you sit), so yaw = 180 deg (measured with the owner standing straight out from the middle of their side).
+  Follow-me first locked onto a still bag, then (empty room, 10 min) onto two still things 2 m out whose outlines
+  merge and split (followed 87% of the time). Fixed (693f8f6): only a smooth, steady walker is picked (0.3 m in the
+  last second, no jump over 0.25 m per scan, fairly straight). Replay of a 90 s empty-room recording: only two real
+  people walking past were picked. Pi: about 1% CPU, 41-43 C, never throttled. **Still to do:** the owner's walk
+  test with the fix; the full Pi test run (cut short when the Pi was unplugged). The Pi is back to normal after a
+  restart (maxdesk-dryrun starts; bench follow was a one-off). Run it again with `--mount low_fl --yaw 180`.
 - **Bench follow-me** (c53626d): `robot/pi/bench_follow.js` + `tools/bench_follow.js --lidar <port>` (web view :8791,
   PRETEND wheels until the CAN HAT): nearest person within 3 m, wheels point at them, roll past 1.5 m (0.3 m/s cap),
   keeps the same person, lost = hold. 7 tests. On the Pi 5 (Linux): frames, bench follow, swerve, LiDAR bus, safety
