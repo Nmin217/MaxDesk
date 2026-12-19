@@ -4,6 +4,12 @@ A Humanscale sit-stand desk on a swerve base that drives to you, parks facing yo
 is controlled from an iPhone. This repository combines the original swerve-desk build plan ([`PLAN.md`](PLAN.md):
 mechanical design, BOM, roadmap) with the MaxDesk code (everything below).
 
+**Building the frame?** Open the 3D build view (step by step, tap any size for a dotted line showing what it
+measures, plus a tab with the standing desk):
+[open it in the browser](https://htmlpreview.github.io/?https://github.com/Nmin217/MaxDesk/blob/main/docs/3d/build-view.html)
+· source [`docs/3d/build-view.html`](docs/3d/build-view.html). Written steps: [`docs/ASSEMBLY-GUIDE.md`](docs/ASSEMBLY-GUIDE.md).
+What was done each day: [`docs/SESSION-LOG.md`](docs/SESSION-LOG.md) (newest first).
+
 **Bringing up hardware?** Start with [`firmware/module-test`](firmware/module-test/README.md): wiring,
 REV Hardware Client setup, and a bench-test program for your MAXSwerve modules.
 

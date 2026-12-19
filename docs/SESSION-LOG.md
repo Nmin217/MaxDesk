@@ -3,14 +3,199 @@
 One entry per day worked. Every chat reads the newest entry at the start and adds to today's entry as it works
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
+## 2026-12-18
+
+**Day summary:** Pi 5 finished and tested (stress test on its own power, real LiDAR, LiDAR view, all 6 safety inputs);
+SPARK MAX holder for 2 SPARKs designed; frame redesigned and confirmed at 43-3/8 x 30 in (legs straight onto the side
+rails, cut: back rail 35-7/16, side rails 22 x2, cross brace 41-3/8); leg column 2 in wide; guide, parts list, drawings
+and 3D views all match. 3D build view: [`docs/3d/build-view.html`](3d/build-view.html), desk model:
+[`docs/3d/desk-model.html`](3d/desk-model.html). Log put back in newest-first order (14-18 Dec had been added at the
+bottom). Next: CAN HAT.
+
+- **Pi 5 set up as far as it goes without the CAN HAT.** `apt full-upgrade` (after NTP synced: the Pi 5 has no
+  battery-backed clock, so apt's signature check fails until then); latest code; `node robot/pi/desk.js --sim` prints
+  "Running."; gpiozero + lgpio import. `bash scripts/verify.sh` on the Pi 5: **48 passed, 1 failed (Java, expected)**,
+  including "pi lidar python" with the 2026-12-14 change to `lidar_rplidar.py`.
+- **Bench auto-start:** `robot/pi/systemd/maxdesk-dryrun.service` + `install.sh --dry-run` (installing one turns the
+  other off). Installed on the Pi 5; reboot test: the phone app answered ~30 s after `systemctl reboot`. Supply
+  5.04 V, throttled=0x0.
+- **Pi 5 timing (`pi_dry_run.js --seconds 120`, demo driving):** after warm-up step avg **1.3-1.5 ms** (Pi 4: 2.9 ms,
+  laptop 0.8), worst 6.6-13 ms, **0 steps over budget** after 30 s (first 30 s: 5 over, worst 36 ms: warm-up), CPU
+  11-23 % of one core, memory flat ~204 MB. 40.6-41.7 C, throttled=0x0, supply 4.98-5.06 V.
+- **Fan:** at 40 C the Active Cooler is off by design (the Pi 5 starts it at ~50 C; pwm-fan, state 0/4, 0 rpm). A
+  test forcing it on (pwm 100 then 255) **restarted the Pi** (no persistent journal, power_reset 0, throttled
+  clean after). `usb_max_current_enable=0`: the supply did not negotiate 5 A. Suspect the supply browning out when the
+  fan starts at full speed; not repeated. Ask what powers it (charger, laptop port, the power module).
+- **Fan works:** gentle test on the laptop supply, pwm 40/255 -> 1154 rpm, 60/255 -> 2011 rpm, supply stayed 5.03 V, no
+  restart; back to automatic (thermal control). The Pi 5 is powered from the **laptop's USB-C port**: too weak for
+  5 A, so full fan speed (or USB devices) can brown it out. Owner to get a 5 V 5 A supply (official 27 W, or the Pi
+  power module from a 12 V adapter).
+- **Pi 5 extras:** time zone America/New_York (was London); Wi-Fi power save off for "Building 21" (from the next
+  connect: snappier app/SSH); **logs kept across restarts** (`/etc/systemd/journald.conf.d/50-maxdesk.conf`,
+  Storage=persistent, max 50 MB; Raspberry Pi OS keeps them in RAM only by default), so the next unexplained restart
+  can be read with `journalctl -b -1`. Bootloader update available (2026-09-25 -> 2026-12-02): **left for the 5 A
+  supply** (a power dip while it writes is the one way to hurt the bootloader). The old "MaxSwerve" Wi-Fi entry is
+  kept (harmless). Password still locked until the owner runs `passwd`.
+
+- **BOM updated (Google Sheet + docs/Summon_Desk_BOM.xlsx):** 'Buy outside' Got it? = Yes for the Pi 5, cooler, microSD,
+  5 A cable, terminal HAT, tall headers (Buy 2, owner has 8). New 'Order now' rows: M2.5 17 mm standoffs (2 packs of 4,
+  Pimoroni). Buy outside $1,041.86 -> $1,052.81; buy-now
+  totals extended to the new rows. '3D prints': real file names for the Pi mount + roof, LiDAR towers (+ nut_slot_test),
+  corner caps (2 plain + 2 LiDAR), and the bolt lengths.
+  No bench supply after all: the laptop USB-C port is temporary, the desk's 12 V -> 5 V 5 A power module powers the Pi
+  5 (do the bootloader update once it's on that). Received rows turn green on both Buy tabs; LiDAR 1 of 4 in hand.
+- **Tower nut roof:** the owner's `nut_slot_test` print: the bolt from below pushed the nut up into the 12 mm bore (the
+  nut is 11.4 mm across its corners). Added `NUT_ROOF` = 3 mm ring over the pocket with only the 5.15 mm bolt hole
+  (2.1 mm over each flat); checked solid/empty points on the new shape; slot and pocket unchanged. Reprint the tower
+  and the test piece.
+- Owner: the plain corner caps fit (front-right, back-left); only the LiDAR corners wait for the roofed tower test.
+- Corner bolts: REV's 3 in MAXSwerve guide: the plates are held by #10-32 x 2 in SHCS into nylock nuts (owner agrees),
+  so every cap/tower corner takes **#10-32 x 2-1/2 in SHCS**. Refinery row: 44 -> 48. FIT.md says so.
+- **Nut roof works** (owner, roofed nut_slot_test): the nut slides in and stays put while the bolt threads in. Print
+  the 2 towers + 2 corner_cap_lidar.
+- **Pi 5 on its real power module** (battery -> PDH -> barrel plug -> 12 V to 5 V 5 A PD module): it negotiates **5 A**
+  (`/proc/device-tree/chosen/power/max_current` = 5000 mA, `usb_max_current_enable=1`), 5.05-5.14 V, throttled 0x0.
+  Fan at **full speed** (pwm 255) 10 s: 7,900-8,400 rpm, supply 5.05-5.11 V, **no restart** (the laptop port browned
+  out here). LiDAR on the Pi 5 (`tools/lidar_one.py --port /dev/ttyUSB0`): 10 turns/s, ~510 points/turn.
+  **Bootloader updated** 2026-09-25 -> 2026-12-02 (`rpi-eeprom-update -a`), rebooted, app back on its own.
+
+- **Bench app uses the real LiDAR:** `~/.maxdesk/dryrun.args` = `--real-lidar /dev/serial/by-id/usb-Silicon_Labs_CP2102N...`
+  `--real-lidar-range 0.4` (by-id path, survives replugging); maxdesk-dryrun restarted, real LiDAR running.
+- **Frame cut list is wrong (found 18 Dec):** REV-21-3005 drawing: module body 3.96 in square, tube clamps between the
+  plates (2.00 in apart) and butts the body; 5.24 in includes the tabs along the tube. Rail between modules = frame -
+  7.92 in: 48 -> **40 in** back rail, 30 -> **22 in** side rails (plan said 44 / 26). Legs are 43 in OUTSIDE to
+  outside (plan assumed centre to centre). Leg rails must clear the module bodies (3.96 in in from each side): waiting
+  on the owner's leg-foot width/holes and a check on the bench frame before rewriting ASSEMBLY-GUIDE and the BOM.
+- **Desk = Humanscale Float (48 x 30)?** Float manual (humanscale.getbynder.com .../hs-sit-stand-solutions-float-installation-manual.pdf):
+  48 in base for 47-60 in tops, 30 in base for 28-35 in deep; each FOOT bolts to its leg with **4 x M8 x 30** machine
+  screws (so the legs' bottoms take M8: the BOM's 1/4-20 desk-leg bolts are wrong; feet could come off and the legs
+  bolt to the rails). No leg spacing or foot width in it; Sweets lists the small base 46.2 in wide overall. Owner to
+  re-measure outside/inside of the feet.
+- **Pi 5 stress test (18 Dec):** first run (4 cores + 1 GB) reset the Pi 2 s in (rsts 0x1000 power-on) - the owner was
+  fitting the terminal HAT onto the live header at that moment, most likely cause. Rerun on the converter, HAT off: 1-4
+  cores stepped then 4 cores + 1 GB for 60 s, lowest 4.94 V, 48.8 C, fan 2970 rpm, no throttling, desk software 0/600
+  over budget (worst step 12.5 ms of 16.7). After the reset the supply offered 3 A not 5 A: recheck after a full replug.
+  Fit HATs only with the Pi off.
+- **SPARK MAX rail holder** (`hardware/cad/spark_max_mount/`, new): tray on the rail's 1 in top face, 62 x 42 x 16 mm,
+  side walls 10 mm, ends and top open (ports, wires, LED), 2 zip-tie tunnels, 2 counterbored #10 holes 1 in apart
+  (every other MAXTube hole), #10-32 x 2-1/2 in + nylock through the tube. All checks pass. Print 8 (not yet test-fit;
+  not on the BOM yet). STL also in Downloads as MaxDesk_spark_max_mount.stl.
+- **LiDAR view test (18 Dec):** `tools/lidar_view.py` on the Pi 5 (desk app paused), owner checked it on the phone: works
+  (~265 pts/frame, 10 turns/s). Desk app restarted on the real LiDAR. Its start message shows a stale example IP.
+- **Safety input test (18 Dec), terminal HAT on the Pi 5:** `robot/pi/safety_inputs.py` with all 6 pins; a wire from
+  GND to each terminal: IO5 front, IO6 back, IO12 left, IO26 right, IO27 e-stop, IO4 cord all read OK (closed) and
+  tripped when let go. Two brief double-OKs were the wire end brushing IO5 next door. While poking terminals the HAT
+  lifted (all its LEDs off, Pi still running) - reseated with power off; tighten its standoffs. Note: safety_inputs.py
+  exits when its stdin closes (feed it `sleep N |` to run it by hand).
+- **SPARK MAX holder now holds 2** (owner): side by side, 62 x 81 x 16 mm, low wall between (notched over the bolt
+  heads), same 2 bolts on the rail centreline, 2 x 300 mm ties over both. Print 4, one per module. Renders added.
+- **Desk leg measurements (owner, 18 Dec):** leg columns 44-1/4 in outside to outside, 40-1/2 inside -> each column
+  1-7/8 in (~2 in) wide, **42-3/8 in centre to centre** (2-13/16 in in from each end of the 48 in top). Feet: 45 in
+  outside, 39-1/2 inside, 2-3/4 in wide, 42-1/4 in c-c (feet come off). On a 48 in frame the columns land 2-5/16 in
+  inside the side rails and over the module bodies' inner edge (module body reaches 3.96 in in, columns span
+  2-3/4 to 3-3/4 in in from the ends). **Option A (suggested):** narrow the frame to 43-3/8 x 30 in so the side rails
+  run straight under the columns: legs bolt down into the side rails, no leg rails; back rail 35-7/16 in, side rails
+  22 in, wheel track 39-7/8 in; the top overhangs 2-5/16 in each side. Option B: keep 48 in + separate leg rails.
+  Still needed: the 4 M8 hole spacing on the column bottom (do they land on a 1 in wide rail?), and where the
+  column sits front-to-back. Don't cut the back rail until A/B is decided.
+- **Frame changed to 43-3/8 x 30 in (owner: "do what is best"):** ASSEMBLY-GUIDE section 3 rewritten: side rails run
+  under the desk's leg columns, no leg rails / tie plates; cut list back rail 35-7/16, side rails 22 x2, cross brace
+  41-3/8 (3 tubes + 1 spare); belly pan ~35 x 11 in between the back modules; legs: feet off, M8 into the column via a
+  leg plate (finalise once the column's 4 M8 holes are measured). BOM (sheet + xlsx): tubes 7->4, gussets 8->4,
+  tie plates 0, desk-leg bolts -> M8 outside, sheet 12x36. **Fix:** the SPARK holder's bolts go through the 2 in
+  height, so #10-32 x 2-1/2 in (model check corrected; 2-1/2 count 48->28, 1-1/2 count 4). 3D build view not updated.
+- **Desk 3D model** (`docs/3d/desk-model.html`, also a claude.ai artifact: https://claude.ai/artifact/V1vtV6QN82uamyzxraNEwi):
+  the Float desk with every size, measured / worked out / guessed (column depth, column position, foot length, top
+  thickness, height range are guesses). For the owner to check before the frame is finalised.
+- **Owner confirmed the desk model's sizes (18 Dec):** frame 43-3/8 x 30 in is final. Cut: back rail 35-7/16, side rails
+  22 x2, cross brace 41-3/8. Still to measure before the legs go on (not needed to cut): column centre from the top's
+  back edge, column depth, its 4 M8 hole spacing (for the leg plates).
+  (Owner: the columns telescope, the higher sections thinner; the sizes were taken on the thickest, outer bottom
+  section, the one the feet bolt to and that will bolt to the frame: the right one.)
+- **3D build view updated** (public artifact 3VZa6rN27kqfwtLT4K1jvQ, owner asked): 43-3/8 x 30 frame, 8 steps, the
+  current step's sizes labelled, cut list beside it; source saved as docs/3d/build-view.html.
+  Day wrapped up: summary at the top of the 18 Dec section in NEXT-SESSION.
+- **3D build view, v2** (owner asked): tap any size label for a thick dotted line with a dot on each end showing exactly
+  what it measures ("All lines" shows them all), and a second tab, "The standing desk", with the desk model.
+- **Leg column is 2 in wide** (owner; the 1-7/8 was worked out from 44-1/4 out / 40-1/2 in). Changed in the guide, notes,
+  drawings and both 3D pages. Frame and cut list unchanged (centre to centre stays 42-3/8, at most 1/8 in out). Owner
+  will recheck: column width and depth, out/in or edge-to-edge (left edge to left edge = centre to centre), foot length,
+  column centre from the top's back edge.
+- **End of 18 Dec.** Next: CAN HAT (steps in NEXT-SESSION).
+
 ## 2026-12-17
+
+- **Pi 5 up and running the app.** First boot: its Wi-Fi was set to "MaxSwerve" (not in range); the owner joined it to
+  "Building 21" (typed the password in a terminal: `sudo nmcli --ask dev wifi connect 'Building 21'`). Address
+  10.3.29.182, has internet (the Pi 4 has none). Clock: `timedatectl set-ntp true` (apt refused signatures "not live
+  until" before it synced). Installed git, can-utils, python3-gpiozero/lgpio, Node 22.24 (NodeSource), cloned the repo.
+  `node tools/pi_dry_run.js --no-demo` runs (step avg ~1 ms, CPU ~10-20 % of a core). `~/newcode.py` added (pairing
+  codes from the bridge's own key). The mirror ran against it (roboRIO ok); real wheels not tried yet.
+
 - **Pi stack over the Active Cooler, fixed in the plan** (`docs/ASSEMBLY-GUIDE.md` stage 1 step 3): the guide had the
   terminal HAT straight on the Pi on the HATs' own standoffs, which would sit on the ~13.7 mm cooler. Now: tall
   header as a riser + 16-17 mm M2.5 standoffs, terminal HAT (wired first), tall header + standoffs, CAN HAT, roof.
   Parts list: M2.5 standoff assortment (16-17 mm) + M2.5 x 10 screws to add; 2 tall headers needed (owner has 8).
 - Left open: owner buys the standoffs; measure the terminal HAT -> CAN HAT gap and the CAN HAT's tallest part (roof).
 
+## 2026-12-16
+
+- **LiDAR tower: side slot for the nut.** Fitting the nut in the 2026-12-14 tower was a pain (dropped down a 12 mm bore,
+  lined up with the hex blind). The foot now has a slot from its outer face (-x) into the hex pocket, as wide as the
+  pocket across its flats and as tall (6.5 mm): the nut slides in lined up and stops over the bolt hole. Checked in
+  cadquery: a nut slides from outside to the pocket touching nothing, and turned 15 degrees in the pocket it hits the
+  walls. 8.2 / 5.6 mm of plastic each side of the slot; the bolt pulls the nut down onto the intact 2.5 mm floor.
+  New `lidar_tower.stl` (also in Downloads), `nut_slot.png`, FIT.md step 3. The caps are unchanged.
+- **Pi 5:** Active Cooler fitted. HATs over it need 16-17 mm standoffs + the extra-tall stacking header (the cooler is
+  ~13.7 mm tall; 12 mm standoffs hit the fan); the terminal HAT can wait until the bumper wires.
+- **Pi 5 card flashed** (64 GB, laptop's USB reader): Raspberry Pi OS Lite 64-bit trixie 2026-12-16, written with Raspberry
+  Pi Imager 2.0.8 (installed with winget). `rpi-imager --cli` run elevated works, but shows no output and looks stuck
+  (CPU idle) during its verify: wait for it. A raw write from Python was refused by Windows (access denied). The card's
+  cloud-init files are ours: `user-data` = hostname `maxdesk5`, user `maxdesk`, the laptop's SSH key only, no password
+  (`passwd` on the Pi later), passwordless sudo, Wi-Fi country US, ssh on; `network-config` = the owner's Wi-Fi, typed
+  by the owner in Notepad. Originals kept as `user-data.orig` / `network-config.orig`. First boot started, then the
+  owner turned it off before it showed up on the network (not yet reached). The owner mentioned "MaxSwerve": the Wi-Fi
+  name or a wanted hostname, not clear yet.
+- **Nut slot made roomier after a fit test in cadquery.** With a 1/4 in tall nut and a print 0.10-0.15 mm small per
+  wall (normal for slots), the first slot left 0-0.05 mm: a jam. Now the tower's pocket and slot are 0.5 mm wider than
+  the nut across its flats (`TOWER_NUT_CLEAR`; the caps keep 0.3), 7.0 mm tall (was 6.5; 2.0 mm floor under the nut),
+  and the mouth flares 0.8 mm over 1.5 mm. Worst case (6.35 mm nut, print 0.15 small): 0.10 mm side / 0.50 mm top play;
+  a nut 0.6 mm off-centre or turned 4 degrees still starts in; in the pocket it can turn only 5.8 degrees. New
+  `nut_slot_test.stl` (the tower's bottom 14 mm, 5.8 cm3) to try the real nut first. Both in Downloads.
+
+## 2026-12-14
+
+- **Corner caps / LiDAR tower: nut pockets.** The parts were printed; fitting showed the module's corner fastener is a
+  10-32 socket head bolt from UNDERNEATH with a lock nut (0.369 in across flats) in a hex pocket in the module's top
+  plate, not a screw from the top. The nut now moves up: a 2.8 mm hex pocket in the plain cap's flat top (a raised pad
+  would need supports, the cap prints top-down), a 6.5 mm one in the tower's foot (foot 9 mm; the nut drops down the
+  12 mm bore). Tighten from below with a 5/32 in hex key. Bolt 3/8 in longer (plain), 1/2 in (LiDAR corners). Old
+  `corner_cap_lidar` prints still fit; old towers need reprinting. Nut height assumed 6.0 mm (not measured).
+- Pushed the 2026-12-11 evening work (map walls from the bench LiDAR, next-session notes), cut off last time.
+- **Bench LiDAR walls now go away when the thing is moved.** Tested on the Pi: a box held still beside the LiDAR became
+  a wall on the phone map. But it stayed forever. Now `skinRays` (tools/bench_lidar.js) also sends a "seen through" ray
+  (hit 0, range long) for every 2-degree slice with nothing nearer; a bench wall cell the real LiDAR sees through for
+  1 s is wiped (`benchClr` in the sim). Held still it never flickers (each hit restarts the second); an empty scan
+  wipes nothing. test_real_lidar_bench.js checks all of it.
+- Manual drive passes over map walls: by design, the safety supervisor stops only for what the LiDAR sees right now (a
+  map can be out of date); the map steers summon routes. On the bench the held box rides with the pretend desk, so the
+  wall it drew is behind it once the pretend desk moves.
+- **Distance check (tape measure, C1 on the Pi, `tools/lidar_view.py`):** tape ~18.75 in -> LiDAR 18.7 in; ~23 -> 23.1;
+  41.5 -> 41.0; 77 -> 77.2; 90 (sagging tape) -> 91.7. Scan-to-scan spread 1/8 in up to ~3.5 ft, ~1 in at 7.5 ft.
+  Passed: within ~1/2 in up close.
+- **LiDAR on the laptop:** `tests/hardware/lidar-laptop/lidar_laptop.py` (Windows, pyserial; prints what is straight
+  ahead each second and writes latest_scan.json). Windows 11 had no CP2102N driver: the owner installed Silicon Labs'
+  "CP210x Universal Windows Driver" (silabser.inf -> Install); it is COM7. `robot/pi/lidar_rplidar.py` now imports
+  termios/fcntl only where they exist, so the laptop can reuse its decoder (the Pi is unchanged).
+- **What can't it see (all at the LiDAR's height):** black trash bag 16.5 in -> 16.4, every dot. Black glossy tool chest
+  24 in -> 24.2, every dot; at an angle, seen solidly out to ~68 deg from straight-on (then a gap: the chest's end or
+  the gloss). Glass window 11.5 in -> 11-12, ~3 of 4 dots straight on, ~half to the sides, a few leak through.
+  Thin, edge-on: 1/4 in tablet at 7.5 in and 1/8 in polycarbonate at 7.5 in both seen every turn (2-6 dots).
+  **Not done:** thin things at ~30 in (the real test: smaller than the dot spacing), low things (below the beam),
+  glass at an angle, a mirror.
+
 ## 2026-12-11
+
 - **Parts arrived (owner):** 1 RPLIDAR C1, the Pi power module (9-24 V in on a 3.81 mm 2-pin screw plug, so the
   DC barrel plugs aren't needed for it), tall stacking headers (Frienda, 8), DC plugs (5), the GPIO screw-terminal
   HAT, 64 GB microSD. Still to come: the other 3 C1s, the CAN HAT, the rest.
@@ -172,6 +357,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   3rd number (1 = PDH), and the mirror labels the source. Deployed: the app went 12.36 → 12.52 V.
 
 ## 2026-12-10
+
 - **3D tab: walls, objects and people in 3D** (owner asked; they were flat floor pixels and dots). The map's wall cells
   (the Pi's 5 cm surface cells, or 20 cm squares from older software) stand up as blocks, joined into slabs (one
   draw call). They are all 1 m tall: the LiDARs see where things are, not how tall. Each group of "person" points
@@ -287,6 +473,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   like a caster) instead of brake.
 
 ## 2026-12-09
+
 - **Bench program: Cart modes merged into Joystick and Phone app** (owner asked why they were separate). Now 4 modes:
   Readout, Self test, Joystick (hold RB; right stick turns), Phone app (drive + turn). Turning switches itself off
   (with a message) if module positions aren't measured. Owner: `./gradlew deploy` again to get it.
@@ -403,10 +590,12 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - Next: get a CANable / HAT, then `fw25_enable_test.py` -> Readout -> Self test -> Joystick.
 
 ## 2026-12-08
+
 - Added `CLAUDE.md` (every chat opens with a "Last time" summary from this log) and started this log, filled in
   back to 24 Nov from the git history and notes.
 
 ## 2026-12-07
+
 - Pi 4 (`maxdesk1`) login fixed: this laptop's SSH key added, password reset by the owner.
 - **Pi 4 speed test passed:** 2.9 ms average step (budget 16.7), memory flat, 51 C, no throttling. The Pi 4 has
   plenty of headroom; open question is four real LiDARs.
@@ -414,12 +603,14 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - Left open: phone app test, safety pins, CANivore enable test.
 
 ## 2026-12-05
+
 - Brief for a new chat (`docs/CHAT-BRIEF-2026-12-05.md`).
 - **LiDAR self-mask:** per-unit `ignore` sectors in `desk.json`, `lidar_check --find-ignore` to find them.
 - Pi 4 notes (`docs/PI-SETUP.md`) and the `tools/can/` scripts from 30 Nov added to the repo.
 - Pi 4 test attempt: reached it over Ethernet but couldn't log in (password unknown on the new laptop).
 
 ## 2026-12-02
+
 - Parts list: split into Refinery / outside, moved to the Google Sheet with buy links, "buy now" highlighted.
 - No-solder power plan (one Pi 5 power module; hub on 12 V); 3D prints without TPU (rubber grommets and trim).
 - `docs/ASSEMBLY-GUIDE.md` and the 3D build animation (https://claude.ai/artifact/3VZa6rN27kqfwtLT4K1jvQ).
@@ -430,196 +621,21 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   fuse holder and 4 AWG leads for the E-stop contactor.
 
 ## 2026-12-01
+
 - LiDAR reader for 4x RPLIDAR C1 + `tools/lidar_check.js`; under-desk LiDARs protect the desk top.
 - Real start-up `desk.js`, GPIO safety switches (bumpers, E-stop, cord), systemd auto-start.
 - App shows the safety checks; chair in the bay = only drive away from it; roboRIO bench program fixes.
 - Full test round passed; 30-minute dry run found and fixed a memory growth.
 
 ## 2026-11-30 (work since 25 Nov)
+
 - Pi 4 login fixed, `pi_bench --sim` with the Xbox controller on the Pi, Pi given a GitHub deploy key.
 - Recorded the firmware 25 CAN traffic (all four modules pass); `spark_can.py --firmware 25`; the Pi read all
   8 SPARKs listen-only. Brain switched to the real 48 x 30 in desk.
 - Left open: the CANivore zero-motion enable test (the Pi hasn't moved a SPARK yet).
 
 ## 2026-11-24
+
 - Drive frame planned (48 x 30, legs 43 in apart on inner rails, belly pan at the back).
 - Control hardware chosen: Pi 5 + CAN adapter; CANivore, controller, Pi 4, roboRIO = test gear.
 - Inventory merged into the parts list ("Have vs need"); two LiDARs on opposite corners.
-
-## 2026-12-14
-
-- **Corner caps / LiDAR tower: nut pockets.** The parts were printed; fitting showed the module's corner fastener is a
-  10-32 socket head bolt from UNDERNEATH with a lock nut (0.369 in across flats) in a hex pocket in the module's top
-  plate, not a screw from the top. The nut now moves up: a 2.8 mm hex pocket in the plain cap's flat top (a raised pad
-  would need supports, the cap prints top-down), a 6.5 mm one in the tower's foot (foot 9 mm; the nut drops down the
-  12 mm bore). Tighten from below with a 5/32 in hex key. Bolt 3/8 in longer (plain), 1/2 in (LiDAR corners). Old
-  `corner_cap_lidar` prints still fit; old towers need reprinting. Nut height assumed 6.0 mm (not measured).
-- Pushed the 2026-12-11 evening work (map walls from the bench LiDAR, next-session notes), cut off last time.
-- **Bench LiDAR walls now go away when the thing is moved.** Tested on the Pi: a box held still beside the LiDAR became
-  a wall on the phone map. But it stayed forever. Now `skinRays` (tools/bench_lidar.js) also sends a "seen through" ray
-  (hit 0, range long) for every 2-degree slice with nothing nearer; a bench wall cell the real LiDAR sees through for
-  1 s is wiped (`benchClr` in the sim). Held still it never flickers (each hit restarts the second); an empty scan
-  wipes nothing. test_real_lidar_bench.js checks all of it.
-- Manual drive passes over map walls: by design, the safety supervisor stops only for what the LiDAR sees right now (a
-  map can be out of date); the map steers summon routes. On the bench the held box rides with the pretend desk, so the
-  wall it drew is behind it once the pretend desk moves.
-- **Distance check (tape measure, C1 on the Pi, `tools/lidar_view.py`):** tape ~18.75 in -> LiDAR 18.7 in; ~23 -> 23.1;
-  41.5 -> 41.0; 77 -> 77.2; 90 (sagging tape) -> 91.7. Scan-to-scan spread 1/8 in up to ~3.5 ft, ~1 in at 7.5 ft.
-  Passed: within ~1/2 in up close.
-- **LiDAR on the laptop:** `tests/hardware/lidar-laptop/lidar_laptop.py` (Windows, pyserial; prints what is straight
-  ahead each second and writes latest_scan.json). Windows 11 had no CP2102N driver: the owner installed Silicon Labs'
-  "CP210x Universal Windows Driver" (silabser.inf -> Install); it is COM7. `robot/pi/lidar_rplidar.py` now imports
-  termios/fcntl only where they exist, so the laptop can reuse its decoder (the Pi is unchanged).
-- **What can't it see (all at the LiDAR's height):** black trash bag 16.5 in -> 16.4, every dot. Black glossy tool chest
-  24 in -> 24.2, every dot; at an angle, seen solidly out to ~68 deg from straight-on (then a gap: the chest's end or
-  the gloss). Glass window 11.5 in -> 11-12, ~3 of 4 dots straight on, ~half to the sides, a few leak through.
-  Thin, edge-on: 1/4 in tablet at 7.5 in and 1/8 in polycarbonate at 7.5 in both seen every turn (2-6 dots).
-  **Not done:** thin things at ~30 in (the real test: smaller than the dot spacing), low things (below the beam),
-  glass at an angle, a mirror.
-
-## 2026-12-16
-
-- **LiDAR tower: side slot for the nut.** Fitting the nut in the 2026-12-14 tower was a pain (dropped down a 12 mm bore,
-  lined up with the hex blind). The foot now has a slot from its outer face (-x) into the hex pocket, as wide as the
-  pocket across its flats and as tall (6.5 mm): the nut slides in lined up and stops over the bolt hole. Checked in
-  cadquery: a nut slides from outside to the pocket touching nothing, and turned 15 degrees in the pocket it hits the
-  walls. 8.2 / 5.6 mm of plastic each side of the slot; the bolt pulls the nut down onto the intact 2.5 mm floor.
-  New `lidar_tower.stl` (also in Downloads), `nut_slot.png`, FIT.md step 3. The caps are unchanged.
-- **Pi 5:** Active Cooler fitted. HATs over it need 16-17 mm standoffs + the extra-tall stacking header (the cooler is
-  ~13.7 mm tall; 12 mm standoffs hit the fan); the terminal HAT can wait until the bumper wires.
-- **Pi 5 card flashed** (64 GB, laptop's USB reader): Raspberry Pi OS Lite 64-bit trixie 2026-12-16, written with Raspberry
-  Pi Imager 2.0.8 (installed with winget). `rpi-imager --cli` run elevated works, but shows no output and looks stuck
-  (CPU idle) during its verify: wait for it. A raw write from Python was refused by Windows (access denied). The card's
-  cloud-init files are ours: `user-data` = hostname `maxdesk5`, user `maxdesk`, the laptop's SSH key only, no password
-  (`passwd` on the Pi later), passwordless sudo, Wi-Fi country US, ssh on; `network-config` = the owner's Wi-Fi, typed
-  by the owner in Notepad. Originals kept as `user-data.orig` / `network-config.orig`. First boot started, then the
-  owner turned it off before it showed up on the network (not yet reached). The owner mentioned "MaxSwerve": the Wi-Fi
-  name or a wanted hostname, not clear yet.
-- **Nut slot made roomier after a fit test in cadquery.** With a 1/4 in tall nut and a print 0.10-0.15 mm small per
-  wall (normal for slots), the first slot left 0-0.05 mm: a jam. Now the tower's pocket and slot are 0.5 mm wider than
-  the nut across its flats (`TOWER_NUT_CLEAR`; the caps keep 0.3), 7.0 mm tall (was 6.5; 2.0 mm floor under the nut),
-  and the mouth flares 0.8 mm over 1.5 mm. Worst case (6.35 mm nut, print 0.15 small): 0.10 mm side / 0.50 mm top play;
-  a nut 0.6 mm off-centre or turned 4 degrees still starts in; in the pocket it can turn only 5.8 degrees. New
-  `nut_slot_test.stl` (the tower's bottom 14 mm, 5.8 cm3) to try the real nut first. Both in Downloads.
-
-## 2026-12-17
-
-- **Pi 5 up and running the app.** First boot: its Wi-Fi was set to "MaxSwerve" (not in range); the owner joined it to
-  "Building 21" (typed the password in a terminal: `sudo nmcli --ask dev wifi connect 'Building 21'`). Address
-  10.3.29.182, has internet (the Pi 4 has none). Clock: `timedatectl set-ntp true` (apt refused signatures "not live
-  until" before it synced). Installed git, can-utils, python3-gpiozero/lgpio, Node 22.24 (NodeSource), cloned the repo.
-  `node tools/pi_dry_run.js --no-demo` runs (step avg ~1 ms, CPU ~10-20 % of a core). `~/newcode.py` added (pairing
-  codes from the bridge's own key). The mirror ran against it (roboRIO ok); real wheels not tried yet.
-
-## 2026-12-18
-
-- **Pi 5 set up as far as it goes without the CAN HAT.** `apt full-upgrade` (after NTP synced: the Pi 5 has no
-  battery-backed clock, so apt's signature check fails until then); latest code; `node robot/pi/desk.js --sim` prints
-  "Running."; gpiozero + lgpio import. `bash scripts/verify.sh` on the Pi 5: **48 passed, 1 failed (Java, expected)**,
-  including "pi lidar python" with the 2026-12-14 change to `lidar_rplidar.py`.
-- **Bench auto-start:** `robot/pi/systemd/maxdesk-dryrun.service` + `install.sh --dry-run` (installing one turns the
-  other off). Installed on the Pi 5; reboot test: the phone app answered ~30 s after `systemctl reboot`. Supply
-  5.04 V, throttled=0x0.
-- **Pi 5 timing (`pi_dry_run.js --seconds 120`, demo driving):** after warm-up step avg **1.3-1.5 ms** (Pi 4: 2.9 ms,
-  laptop 0.8), worst 6.6-13 ms, **0 steps over budget** after 30 s (first 30 s: 5 over, worst 36 ms: warm-up), CPU
-  11-23 % of one core, memory flat ~204 MB. 40.6-41.7 C, throttled=0x0, supply 4.98-5.06 V.
-- **Fan:** at 40 C the Active Cooler is off by design (the Pi 5 starts it at ~50 C; pwm-fan, state 0/4, 0 rpm). A
-  test forcing it on (pwm 100 then 255) **restarted the Pi** (no persistent journal, power_reset 0, throttled
-  clean after). `usb_max_current_enable=0`: the supply did not negotiate 5 A. Suspect the supply browning out when the
-  fan starts at full speed; not repeated. Ask what powers it (charger, laptop port, the power module).
-- **Fan works:** gentle test on the laptop supply, pwm 40/255 -> 1154 rpm, 60/255 -> 2011 rpm, supply stayed 5.03 V, no
-  restart; back to automatic (thermal control). The Pi 5 is powered from the **laptop's USB-C port**: too weak for
-  5 A, so full fan speed (or USB devices) can brown it out. Owner to get a 5 V 5 A supply (official 27 W, or the Pi
-  power module from a 12 V adapter).
-- **Pi 5 extras:** time zone America/New_York (was London); Wi-Fi power save off for "Building 21" (from the next
-  connect: snappier app/SSH); **logs kept across restarts** (`/etc/systemd/journald.conf.d/50-maxdesk.conf`,
-  Storage=persistent, max 50 MB; Raspberry Pi OS keeps them in RAM only by default), so the next unexplained restart
-  can be read with `journalctl -b -1`. Bootloader update available (2026-09-25 -> 2026-12-02): **left for the 5 A
-  supply** (a power dip while it writes is the one way to hurt the bootloader). The old "MaxSwerve" Wi-Fi entry is
-  kept (harmless). Password still locked until the owner runs `passwd`.
-
-- **BOM updated (Google Sheet + docs/Summon_Desk_BOM.xlsx):** 'Buy outside' Got it? = Yes for the Pi 5, cooler, microSD,
-  5 A cable, terminal HAT, tall headers (Buy 2, owner has 8). New 'Order now' rows: M2.5 17 mm standoffs (2 packs of 4,
-  Pimoroni). Buy outside $1,041.86 -> $1,052.81; buy-now
-  totals extended to the new rows. '3D prints': real file names for the Pi mount + roof, LiDAR towers (+ nut_slot_test),
-  corner caps (2 plain + 2 LiDAR), and the bolt lengths.
-  No bench supply after all: the laptop USB-C port is temporary, the desk's 12 V -> 5 V 5 A power module powers the Pi
-  5 (do the bootloader update once it's on that). Received rows turn green on both Buy tabs; LiDAR 1 of 4 in hand.
-- **Tower nut roof:** the owner's `nut_slot_test` print: the bolt from below pushed the nut up into the 12 mm bore (the
-  nut is 11.4 mm across its corners). Added `NUT_ROOF` = 3 mm ring over the pocket with only the 5.15 mm bolt hole
-  (2.1 mm over each flat); checked solid/empty points on the new shape; slot and pocket unchanged. Reprint the tower
-  and the test piece.
-- Owner: the plain corner caps fit (front-right, back-left); only the LiDAR corners wait for the roofed tower test.
-- Corner bolts: REV's 3 in MAXSwerve guide: the plates are held by #10-32 x 2 in SHCS into nylock nuts (owner agrees),
-  so every cap/tower corner takes **#10-32 x 2-1/2 in SHCS**. Refinery row: 44 -> 48. FIT.md says so.
-- **Nut roof works** (owner, roofed nut_slot_test): the nut slides in and stays put while the bolt threads in. Print
-  the 2 towers + 2 corner_cap_lidar.
-- **Pi 5 on its real power module** (battery -> PDH -> barrel plug -> 12 V to 5 V 5 A PD module): it negotiates **5 A**
-  (`/proc/device-tree/chosen/power/max_current` = 5000 mA, `usb_max_current_enable=1`), 5.05-5.14 V, throttled 0x0.
-  Fan at **full speed** (pwm 255) 10 s: 7,900-8,400 rpm, supply 5.05-5.11 V, **no restart** (the laptop port browned
-  out here). LiDAR on the Pi 5 (`tools/lidar_one.py --port /dev/ttyUSB0`): 10 turns/s, ~510 points/turn.
-  **Bootloader updated** 2026-09-25 -> 2026-12-02 (`rpi-eeprom-update -a`), rebooted, app back on its own.
-
-- **Bench app uses the real LiDAR:** `~/.maxdesk/dryrun.args` = `--real-lidar /dev/serial/by-id/usb-Silicon_Labs_CP2102N...`
-  `--real-lidar-range 0.4` (by-id path, survives replugging); maxdesk-dryrun restarted, real LiDAR running.
-- **Frame cut list is wrong (found 18 Dec):** REV-21-3005 drawing: module body 3.96 in square, tube clamps between the
-  plates (2.00 in apart) and butts the body; 5.24 in includes the tabs along the tube. Rail between modules = frame -
-  7.92 in: 48 -> **40 in** back rail, 30 -> **22 in** side rails (plan said 44 / 26). Legs are 43 in OUTSIDE to
-  outside (plan assumed centre to centre). Leg rails must clear the module bodies (3.96 in in from each side): waiting
-  on the owner's leg-foot width/holes and a check on the bench frame before rewriting ASSEMBLY-GUIDE and the BOM.
-- **Desk = Humanscale Float (48 x 30)?** Float manual (humanscale.getbynder.com .../hs-sit-stand-solutions-float-installation-manual.pdf):
-  48 in base for 47-60 in tops, 30 in base for 28-35 in deep; each FOOT bolts to its leg with **4 x M8 x 30** machine
-  screws (so the legs' bottoms take M8: the BOM's 1/4-20 desk-leg bolts are wrong; feet could come off and the legs
-  bolt to the rails). No leg spacing or foot width in it; Sweets lists the small base 46.2 in wide overall. Owner to
-  re-measure outside/inside of the feet.
-- **Pi 5 stress test (18 Dec):** first run (4 cores + 1 GB) reset the Pi 2 s in (rsts 0x1000 power-on) - the owner was
-  fitting the terminal HAT onto the live header at that moment, most likely cause. Rerun on the converter, HAT off: 1-4
-  cores stepped then 4 cores + 1 GB for 60 s, lowest 4.94 V, 48.8 C, fan 2970 rpm, no throttling, desk software 0/600
-  over budget (worst step 12.5 ms of 16.7). After the reset the supply offered 3 A not 5 A: recheck after a full replug.
-  Fit HATs only with the Pi off.
-- **SPARK MAX rail holder** (`hardware/cad/spark_max_mount/`, new): tray on the rail's 1 in top face, 62 x 42 x 16 mm,
-  side walls 10 mm, ends and top open (ports, wires, LED), 2 zip-tie tunnels, 2 counterbored #10 holes 1 in apart
-  (every other MAXTube hole), #10-32 x 2-1/2 in + nylock through the tube. All checks pass. Print 8 (not yet test-fit;
-  not on the BOM yet). STL also in Downloads as MaxDesk_spark_max_mount.stl.
-- **LiDAR view test (18 Dec):** `tools/lidar_view.py` on the Pi 5 (desk app paused), owner checked it on the phone: works
-  (~265 pts/frame, 10 turns/s). Desk app restarted on the real LiDAR. Its start message shows a stale example IP.
-- **Safety input test (18 Dec), terminal HAT on the Pi 5:** `robot/pi/safety_inputs.py` with all 6 pins; a wire from
-  GND to each terminal: IO5 front, IO6 back, IO12 left, IO26 right, IO27 e-stop, IO4 cord all read OK (closed) and
-  tripped when let go. Two brief double-OKs were the wire end brushing IO5 next door. While poking terminals the HAT
-  lifted (all its LEDs off, Pi still running) - reseated with power off; tighten its standoffs. Note: safety_inputs.py
-  exits when its stdin closes (feed it `sleep N |` to run it by hand).
-- **SPARK MAX holder now holds 2** (owner): side by side, 62 x 81 x 16 mm, low wall between (notched over the bolt
-  heads), same 2 bolts on the rail centreline, 2 x 300 mm ties over both. Print 4, one per module. Renders added.
-- **Desk leg measurements (owner, 18 Dec):** leg columns 44-1/4 in outside to outside, 40-1/2 inside -> each column
-  1-7/8 in (~2 in) wide, **42-3/8 in centre to centre** (2-13/16 in in from each end of the 48 in top). Feet: 45 in
-  outside, 39-1/2 inside, 2-3/4 in wide, 42-1/4 in c-c (feet come off). On a 48 in frame the columns land 2-5/16 in
-  inside the side rails and over the module bodies' inner edge (module body reaches 3.96 in in, columns span
-  2-3/4 to 3-3/4 in in from the ends). **Option A (suggested):** narrow the frame to 43-3/8 x 30 in so the side rails
-  run straight under the columns: legs bolt down into the side rails, no leg rails; back rail 35-7/16 in, side rails
-  22 in, wheel track 39-7/8 in; the top overhangs 2-5/16 in each side. Option B: keep 48 in + separate leg rails.
-  Still needed: the 4 M8 hole spacing on the column bottom (do they land on a 1 in wide rail?), and where the
-  column sits front-to-back. Don't cut the back rail until A/B is decided.
-- **Frame changed to 43-3/8 x 30 in (owner: "do what is best"):** ASSEMBLY-GUIDE section 3 rewritten: side rails run
-  under the desk's leg columns, no leg rails / tie plates; cut list back rail 35-7/16, side rails 22 x2, cross brace
-  41-3/8 (3 tubes + 1 spare); belly pan ~35 x 11 in between the back modules; legs: feet off, M8 into the column via a
-  leg plate (finalise once the column's 4 M8 holes are measured). BOM (sheet + xlsx): tubes 7->4, gussets 8->4,
-  tie plates 0, desk-leg bolts -> M8 outside, sheet 12x36. **Fix:** the SPARK holder's bolts go through the 2 in
-  height, so #10-32 x 2-1/2 in (model check corrected; 2-1/2 count 48->28, 1-1/2 count 4). 3D build view not updated.
-- **Desk 3D model** (`hardware/cad/desk_model/index.html`, also a claude.ai artifact: https://claude.ai/artifact/V1vtV6QN82uamyzxraNEwi):
-  the Float desk with every size, measured / worked out / guessed (column depth, column position, foot length, top
-  thickness, height range are guesses). For the owner to check before the frame is finalised.
-- **Owner confirmed the desk model's sizes (18 Dec):** frame 43-3/8 x 30 in is final. Cut: back rail 35-7/16, side rails
-  22 x2, cross brace 41-3/8. Still to measure before the legs go on (not needed to cut): column centre from the top's
-  back edge, column depth, its 4 M8 hole spacing (for the leg plates).
-  (Owner: the columns telescope, the higher sections thinner; the sizes were taken on the thickest, outer bottom
-  section, the one the feet bolt to and that will bolt to the frame: the right one.)
-- **3D build view updated** (public artifact 3VZa6rN27kqfwtLT4K1jvQ, owner asked): 43-3/8 x 30 frame, 8 steps, the
-  current step's sizes labelled, cut list beside it; source saved as hardware/cad/frame_layout/assembly_view.html.
-  Day wrapped up: summary at the top of the 18 Dec section in NEXT-SESSION.
-- **3D build view, v2** (owner asked): tap any size label for a thick dotted line with a dot on each end showing exactly
-  what it measures ("All lines" shows them all), and a second tab, "The standing desk", with the desk model.
-- **Leg column is 2 in wide** (owner; the 1-7/8 was worked out from 44-1/4 out / 40-1/2 in). Changed in the guide, notes,
-  drawings and both 3D pages. Frame and cut list unchanged (centre to centre stays 42-3/8, at most 1/8 in out). Owner
-  will recheck: column width and depth, out/in or edge-to-edge (left edge to left edge = centre to centre), foot length,
-  column centre from the top's back edge.
-- **End of 18 Dec.** Next: CAN HAT (steps in NEXT-SESSION).

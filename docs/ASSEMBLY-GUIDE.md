@@ -107,7 +107,7 @@ Measure from a factory end so the pre-drilled holes line up the same on every pi
 
 ### Layout
 See it built in 3D, step by step with the sizes labelled: https://claude.ai/artifact/3VZa6rN27kqfwtLT4K1jvQ
-(source: `hardware/cad/frame_layout/assembly_view.html`). The desk itself, with every size: https://claude.ai/artifact/V1vtV6QN82uamyzxraNEwi
+(source: [`docs/3d/build-view.html`](3d/build-view.html)). The desk itself, with every size: https://claude.ai/artifact/V1vtV6QN82uamyzxraNEwi
 
 - A U of rails: back rail between the back modules, a side rail down each side to the front module. **No front
   rail**, so your feet go under the desk.
