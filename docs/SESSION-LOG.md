@@ -8,7 +8,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 **Day summary:** Pi 5 finished and tested (stress test on its own power, real LiDAR, LiDAR view, all 6 safety inputs);
 SPARK MAX holder for 2 SPARKs designed; frame redesigned and confirmed at 43-3/8 x 30 in (legs straight onto the side
 rails, cut: back rail 35-7/16, side rails 22 x2, cross brace 41-3/8); leg column 2 in wide; guide, parts list, drawings
-and 3D views all match. 3D build view: [`docs/3d/build-view.html`](3d/build-view.html), desk model:
+and 3D views all match. 3D build view: https://nmin217.github.io/MaxDesk/docs/3d/build-view.html ([`docs/3d/build-view.html`](3d/build-view.html)), desk model:
 [`docs/3d/desk-model.html`](3d/desk-model.html). Log put back in newest-first order (14-18 Dec had been added at the
 bottom). Next: CAN HAT.
 

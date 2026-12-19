@@ -6,7 +6,7 @@ mechanical design, BOM, roadmap) with the MaxDesk code (everything below).
 
 **Building the frame?** Open the 3D build view (step by step, tap any size for a dotted line showing what it
 measures, plus a tab with the standing desk):
-[open it in the browser](https://htmlpreview.github.io/?https://github.com/Nmin217/MaxDesk/blob/main/docs/3d/build-view.html)
+[open it in the browser](https://nmin217.github.io/MaxDesk/docs/3d/build-view.html)
 · source [`docs/3d/build-view.html`](docs/3d/build-view.html). Written steps: [`docs/ASSEMBLY-GUIDE.md`](docs/ASSEMBLY-GUIDE.md).
 What was done each day: [`docs/SESSION-LOG.md`](docs/SESSION-LOG.md) (newest first).
 
