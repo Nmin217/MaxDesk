@@ -1,0 +1,85 @@
+'use strict';
+// robot/pi/bench_follow.js: wheels point at the person, roll toward them past 1.5 m.   node tests/pi/test_bench_follow.js
+const assert = require('node:assert/strict');
+const { createBenchFollow } = require('../../robot/pi/bench_follow');
+const { rectModules } = require('../../robot/pi/swerve');
+const { getFrame } = require('../../robot/pi/frames');
+
+let passed = 0, failed = 0;
+function test(name, fn) { try { fn(); passed++; console.log('PASS ' + name); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } }
+const f = getFrame('new'), MODS = rectModules(f.wheelbase, f.trackWidth);
+const deg = a => a * 180 / Math.PI;
+const angDiff = (a, b) => { let d = (a - b) % 360; if (d > 180) d -= 360; if (d < -180) d += 360; return Math.abs(d); };
+
+// A person = two legs (12 cm across) about 20 cm apart, as the LiDAR sees them: the half facing the LiDAR.
+function legs(x, y) {
+  const out = [], face = Math.atan2(-y, -x), sx = -Math.sin(face) * 0.1, sy = Math.cos(face) * 0.1;
+  for (const [cx, cy] of [[x + sx, y + sy], [x - sx, y - sy]]) {
+    for (let a = -1.4; a <= 1.4; a += 0.2) out.push({ x: cx + 0.06 * Math.cos(face + a), y: cy + 0.06 * Math.sin(face + a) });
+  }
+  return out;
+}
+// run scans at 10 Hz with people given by fn(t) -> [[x, y], ...]
+function run(bf, secs, fn, t0 = 0) {
+  let r;
+  for (let t = t0; t < t0 + secs - 1e-9; t += 0.1) r = bf.step(fn(t).flatMap(([x, y]) => legs(x, y)), t);
+  return r;
+}
+
+test('nobody there: looking, wheels still', () => {
+  const r = run(createBenchFollow({ modules: MODS }), 1, () => []);
+  assert.equal(r.state, 'looking'); assert.ok(r.wheels.every(w => w.speed === 0));
+});
+
+test('person 3 m straight ahead: all wheels point forward and roll toward them', () => {
+  const r = run(createBenchFollow({ modules: MODS }), 1, () => [[2.5, 0]]);
+  assert.equal(r.state, 'driving');
+  assert.ok(Math.abs(r.dist - 2.5) < 0.15, `dist ${r.dist}`);
+  for (const w of r.wheels) { assert.ok(angDiff(deg(w.angle), 0) < 5 || angDiff(deg(w.angle), 180) < 5, `angle ${deg(w.angle)}`); assert.ok(Math.abs(w.speed) > 0.2); }
+  assert.ok(r.speed <= 0.3 + 1e-9, 'bench speed cap');
+});
+
+test('person 1 m to the left: wheels point left (+90 deg) but do not roll', () => {
+  const r = run(createBenchFollow({ modules: MODS }), 1, () => [[0, 1.0]]);
+  assert.equal(r.state, 'pointing');
+  assert.ok(angDiff(r.bearingDeg, 90) < 5, `bearing ${r.bearingDeg}`);
+  for (const w of r.wheels) { assert.equal(w.speed, 0); assert.ok(angDiff(deg(w.angle), 90) < 5); }
+});
+
+test('walking round the LiDAR at 2 m: the wheels follow them round', () => {
+  const bf = createBenchFollow({ modules: MODS });
+  const pos = t => [[2 * Math.cos(0.5 * t), 2 * Math.sin(0.5 * t)]];   // 1 m/s round a 2 m circle
+  run(bf, 1, pos);
+  for (const T of [2, 4, 6]) {
+    const r = run(bf, 1, pos, T);
+    const want = deg(Math.atan2(pos(T + 0.9)[0][1], pos(T + 0.9)[0][0]));
+    assert.ok(angDiff(r.bearingDeg, want) < 8, `t=${T}: bearing ${r.bearingDeg.toFixed(1)} vs ${want.toFixed(1)}`);
+    assert.equal(r.state, 'driving');
+  }
+});
+
+test('keeps the first person when a second one walks past closer', () => {
+  const bf = createBenchFollow({ modules: MODS });
+  const r1 = run(bf, 1, () => [[2.5, 0]]);
+  const id = r1.target.id;
+  const r2 = run(bf, 2, t => [[2.5, 0], [1.2, -2 + (t - 1)]], 1);   // the other walks across at 1 m/s, 1.2 m away
+  assert.equal(r2.target.id, id, 'stayed on the first person');
+  assert.ok(angDiff(r2.bearingDeg, 0) < 6);
+});
+
+test('target hidden briefly: holds still; gone for good: picks the next nearest person', () => {
+  const bf = createBenchFollow({ modules: MODS });
+  run(bf, 1, () => [[2.5, 0], [0, -2.8]]);
+  // the tracker coasts a person for 0.5 s after the last sighting; then 'lost' (wheels hold) for 1 s
+  let r = run(bf, 1.0, () => [[0, -2.8]], 1);
+  assert.equal(r.state, 'lost'); assert.ok(r.wheels.every(w => w.speed === 0));
+  r = run(bf, 1.5, () => [[0, -2.8]], 2);
+  assert.ok(angDiff(r.bearingDeg, -90) < 6, `switched to the one on the right (farther, so not picked first): ${r.bearingDeg}`);
+});
+
+test('bad setup is refused', () => {
+  assert.throws(() => createBenchFollow({}), /wheel spots/);
+});
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
