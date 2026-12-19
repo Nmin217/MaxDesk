@@ -8,7 +8,8 @@
  *   node robot/pi/desk.js --sim      every part in pretend mode (SPARKs, LiDARs, switches): a smoke test, no hardware
  *
  * Settings: defaults below, overridden by ~/.maxdesk/desk.json (or $MAXDESK_DATA_DIR/desk.json) if it exists, e.g.
- *   { "can": { "iface": "can0", "firmware": 25 },
+ *   { "frame": "new",   (frames.js: "new" = 43-3/8 x 30 in, the default; "current" = the earlier 48 x 30 in plan)
+ *     "can": { "iface": "can0", "firmware": 25 },
  *     "modules": [ { "name": "FL", "driveId": 1, "turnId": 2, "angleOffsetDeg": -90 }, ... ],
  *     "pins": { "front": 5, "back": 6, "left": 12, "right": 26, "estop": 27, "cord": 4 },
  *     "lidars": [ { "name": "low_fl", "port": "/dev/lidar_low_fl", "layer": "low", "x": -0.254, "y": 0.572, "yaw": 0 }, ... ],
@@ -30,9 +31,11 @@ const root = path.join(__dirname, '..', '..');
 const { createRuntime } = require('./runtime');
 const { createPiIO, DEFAULT_MODULES } = require('./pi_io');
 const { createSparkBus } = require('./spark_bus');
-const { createLidarBus, DESK_LIDARS } = require('./lidar_bus');
+const { createLidarBus } = require('./lidar_bus');
 const { createSafetyInputs, DESK_PINS } = require('./safety_inputs');
 const { checkBayOptions } = require('./bay_watch');
+const { getFrame } = require('./frames');
+const { rectModules } = require('./swerve');
 
 const SIM = process.argv.includes('--sim');
 const dataDir = process.env.MAXDESK_DATA_DIR || path.join(os.homedir(), '.maxdesk');
@@ -41,7 +44,7 @@ const DEFAULTS = {
   can: { iface: 'can0', firmware: 25 },
   modules: [{ name: 'FL', angleOffsetDeg: -90 }, { name: 'FR', angleOffsetDeg: 0 }, { name: 'RL', angleOffsetDeg: 180 }, { name: 'RR', angleOffsetDeg: 90 }],
   pins: DESK_PINS, noEstop: false,
-  lidars: DESK_LIDARS, lidarBaud: 460800,
+  lidarBaud: 460800,
   // The SPARKs read the battery about 1 V high (2026-12-09, against the Driver Station): corrected for the app's %.
   // MEASURE: compare the app's volts with a meter at the battery and set "battery": { "offsetV": ... } in desk.json.
   battery: { offsetV: -1.0 },
@@ -57,13 +60,18 @@ function loadSettings() {
   }
   const s = { ...DEFAULTS, ...user, can: { ...DEFAULTS.can, ...(user.can || {}) }, pins: { ...DEFAULTS.pins, ...(user.pins || {}) },
     battery: { ...DEFAULTS.battery, ...(user.battery || {}) } };
-  // Modules: start from pi_io's (CAN IDs, positions) and apply the names/IDs/offsets given.
+  try { s.frameInfo = getFrame(user.frame); } catch (e) { throw new Error(`${file}: "frame": ${e.message}`); }
+  if (!user.lidars) s.lidars = s.frameInfo.lidars;
+  // Modules: start from pi_io's (CAN IDs), put them where this frame's wheels are, then apply the names/IDs/offsets
+  // given (a module's own "x"/"y" in desk.json wins).
+  const spots = rectModules(s.frameInfo.wheelbase, s.frameInfo.trackWidth);
   s.moduleList = DEFAULT_MODULES.map((m, i) => {
     const o = (s.modules || [])[i] || {};
-    return { ...m, ...o, angleOffset: (o.angleOffsetDeg !== undefined ? o.angleOffsetDeg : 0) * Math.PI / 180 };
+    return { ...m, ...spots[i], ...o, angleOffset: (o.angleOffsetDeg !== undefined ? o.angleOffsetDeg : 0) * Math.PI / 180 };
   });
-  s.bayOptions = checkBayOptions(user.bay);
-  if (s.bayOptions instanceof Error) throw new Error(`${file}: ${s.bayOptions.message}`);
+  const bay = checkBayOptions(user.bay);
+  if (bay instanceof Error) throw new Error(`${file}: ${bay.message}`);
+  s.bayOptions = { ...s.frameInfo.bay, ...bay };
   return s;
 }
 
@@ -77,7 +85,7 @@ function waitForBridge(port, tries = 150) {
 
 (async () => {
   const s = loadSettings();
-  console.log(`MaxDesk ${SIM ? '(PRETEND hardware)' : `(CAN ${s.can.iface}, SPARK firmware ${s.can.firmware})`}`);
+  console.log(`MaxDesk ${SIM ? '(PRETEND hardware)' : `(CAN ${s.can.iface}, SPARK firmware ${s.can.firmware})`}, ${s.frameInfo.label}`);
   const bridge = spawn(process.execPath, [path.join(root, 'bridge/bridge_sim.js')], { env: { ...process.env, PORT: String(s.port) }, stdio: ['ignore', 'inherit', 'inherit'] });
   // The service runs this at raised priority (Nice=-10, systemd/maxdesk.service); the phone-app server goes back to
   // normal, so a busy phone can't delay a control step. Lowering a child's priority needs no special rights.

@@ -7,6 +7,7 @@
  *   node tools/pi_dry_run.js            run until Ctrl+C, report every 10 s
  *   node tools/pi_dry_run.js --seconds 60
  *   node tools/pi_dry_run.js --no-demo      don't drive by itself (use the phone)
+ *   node tools/pi_dry_run.js --frame current   the earlier 48 x 30 in frame (robot/pi/frames.js); default: new
  *   node tools/pi_dry_run.js --no-demo --real-lidar /dev/ttyUSB0
  *        + ONE REAL LiDAR (bench, 2026-12-11) as a model of the whole desk (tools/bench_lidar.js): what it sees
  *        within --real-lidar-range m (default 1.2) in a direction (its 0-degree mark = the desk's front) is placed that
@@ -34,9 +35,13 @@ const { createFakeSparkBus } = require(path.join(root, 'robot/pi/fake_spark_bus'
 const { createFakeWorld } = require(path.join(root, 'tests/pi/fake_world'));
 const { createLidarBus } = require(path.join(root, 'robot/pi/lidar_bus'));
 const { skinRays } = require(path.join(root, 'tools/bench_lidar'));
+const { getFrame } = require(path.join(root, 'robot/pi/frames'));
+const { rectModules } = require(path.join(root, 'robot/pi/swerve'));
 
 const arg = (name, dflt) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : dflt; };
 const REAL_LIDAR = arg('--real-lidar', ''), REAL_RANGE = +arg('--real-lidar-range', 1.2), REAL_MAP = !process.argv.includes('--real-lidar-no-map');
+const FRAME = getFrame(arg('--frame', undefined));
+const MODULES = (() => { const p = rectModules(FRAME.wheelbase, FRAME.trackWidth); return DEFAULT_MODULES.map((m, i) => ({ ...m, ...p[i] })); })();
 const SECONDS = +arg('--seconds', 0), PORT = +arg('--port', 8787), HZ = 60, DT = 1 / HZ, DEMO = !process.argv.includes('--no-demo');
 
 function waitForBridge(tries = 100) {
@@ -48,13 +53,13 @@ function waitForBridge(tries = 100) {
 }
 
 (async () => {
-  console.log('Starting the bridge on port ' + PORT + '...');
+  console.log('Frame: ' + FRAME.label + '. Starting the bridge on port ' + PORT + '...');
   const bridge = spawn(process.execPath, [path.join(root, 'bridge/bridge_sim.js')], { env: { ...process.env, PORT: String(PORT) }, stdio: ['ignore', 'inherit', 'inherit'] });
   bridge.on('exit', code => { console.log('Bridge stopped (' + code + ').'); process.exit(1); });
   await waitForBridge();
 
   const bus = createFakeSparkBus({ logLimit: 2000 });   // keep memory flat on long runs
-  const world = createFakeWorld({ bus, modules: DEFAULT_MODULES });
+  const world = createFakeWorld({ bus, modules: MODULES, sensors: FRAME.lidars.filter(u => u.layer === 'low').map(u => [u.x, u.y]) });
   let lidar = world.lidar, real = null;
   if (REAL_LIDAR) {
     real = createLidarBus({ units: [{ name: 'real', port: REAL_LIDAR, layer: 'high', x: 0, y: 0, yaw: 0, upsideDown: false }],
@@ -69,7 +74,7 @@ function waitForBridge(tries = 100) {
     };
     console.log(`Real LiDAR on ${REAL_LIDAR}: a model of the desk (0-degree mark = its front); what it sees within ${REAL_RANGE} m is that far from the desk's edge.`);
   }
-  const io = createPiIO({ bus, lidar, inputs: { estopEngaged: () => false, readCord: () => ({ plugged: false, interlock_on: true }) } });
+  const io = createPiIO({ bus, lidar, modules: MODULES, inputs: { estopEngaged: () => false, readCord: () => ({ plugged: false, interlock_on: true }) } });
   // The runtime reads the bridge's pairing key from the same folder; we drive its loop ourselves to time each step.
   // The pretend room's map goes in a new empty folder each run, never in ~/.maxdesk: there it would be loaded again next
   // time (obstacles on the map before the LiDAR has seen them) and by the real desk. The pairing key stays in ~/.maxdesk.

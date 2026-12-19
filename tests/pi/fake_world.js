@@ -16,10 +16,11 @@ const pxRect = (x, y, w, h) => ({ x0: x * PX, x1: (x + w) * PX, y0: -(y + h) * P
 const ROOM = { w: 16, h: 10, rects: [pxRect(220, 170, 40, 150), pxRect(450, 60, 150, 40), pxRect(520, 300, 120, 70)], circs: [{ x: 400 * PX, y: -260 * PX, r: 18 * PX }] };
 const HALF_FWD = 0.381, HALF_LEFT = 0.61;               // the desk's outline: 48 x 30 in top
 const LOW_H = 0.25, DESK_TOP_H = 0.76;                   // low LiDARs' height; the desk top's height (m)
-const SENSORS = [[-0.254, 0.572], [0.254, -0.572]];     // the two low LiDARs, opposite corners beside the modules (desk frame)
+// The two low LiDARs (desk frame), from robot/pi/frames.js (default "new" frame); createFakeWorld({ sensors }) for another.
+const SENSORS = require('../../robot/pi/frames').getFrame().lidars.filter(u => u.layer === 'low').map(u => [u.x, u.y]);
 
 function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -95 * PX, heading: Math.PI / 2 },
-  slip = { scale: 0.02, yawPerM: 0.01 }, rays = 180, maxRange = 6, scanHz = 10, noise = 0.01, seed = 1, units = null } = {}) {
+  slip = { scale: 0.02, yawPerM: 0.01 }, rays = 180, maxRange = 6, scanHz = 10, noise = 0.01, seed = 1, units = null, sensors = SENSORS } = {}) {
   const kin = S.createKinematics(modules.map(m => ({ x: m.x, y: m.y })));
   room = { ...room, circs: [...room.circs] };   // our own list, so a person can be added without changing ROOM
   let person = null;
@@ -69,7 +70,7 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
 
   function makeScan() {
     const c = Math.cos(pose.heading), s = Math.sin(pose.heading), out = [];
-    for (const [sx, sy] of SENSORS) {
+    for (const [sx, sy] of sensors) {
       const ox = pose.x + c * sx - s * sy, oy = pose.y + s * sx + c * sy;
       for (let i = 0; i < rays; i++) {
         const a = i / rays * 2 * Math.PI, ldx = Math.cos(a), ldy = Math.sin(a);            // desk-frame direction

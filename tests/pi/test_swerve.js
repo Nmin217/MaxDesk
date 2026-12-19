@@ -18,7 +18,8 @@ test('constants: MAXSwerve 13T reduction, wheel free speed, default rectangle', 
   near(S.DRIVE_REDUCTION, 990 / 195);
   near(S.WHEEL_FREE_SPEED, (5676 / 60) * PI * 0.0762 / (990 / 195));
   assert.ok(S.WHEEL_FREE_SPEED > 4.4 && S.WHEEL_FREE_SPEED < 4.5);
-  const a = S.WHEELBASE / 2, b = S.TRACK_WIDTH / 2;   // the desk: 0.665 x 1.123 m between wheel centres
+  const a = S.WHEELBASE / 2, b = S.TRACK_WIDTH / 2;   // the desk (frames.js "new"): 26-1/2 x 39-7/8 in between wheel centres
+  near(S.WHEELBASE, 26.5 * 0.0254); near(S.TRACK_WIDTH, 39.875 * 0.0254);
   assert.deepEqual(mods, [{ x: a, y: b }, { x: a, y: -b }, { x: -a, y: b }, { x: -a, y: -b }]);
 });
 

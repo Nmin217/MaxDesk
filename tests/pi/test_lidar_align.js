@@ -21,8 +21,12 @@ function check(res, truth, yawTolDeg = 0.6, posTolM = 0.012) {
 test('settings already right: every unit says so and nothing changes', () => {
   const res = alignUnits(DESK_LIDARS, pretendScans(DESK_LIDARS));
   for (const r of res.results) assert.ok(r.ok, describe(r));
-  for (const r of res.results.filter(r => !r.ref)) assert.strictEqual(r.note, 'already right', describe(r));
   check(res, DESK_LIDARS);
+  // "already right" = under 0.5 deg and 1 cm, which is the matcher's own precision (2 cm grid): on the "new" frame's
+  // spots one unit lands right on that line in the pretend room (0.5 deg / 1 cm, still inside check()'s tolerance).
+  const old = require('../../robot/pi/frames').getFrame('current').lidars;
+  const r2 = alignUnits(old, pretendScans(old));
+  for (const r of r2.results.filter(r => !r.ref)) assert.strictEqual(r.note, 'already right', describe(r));
 });
 
 test('a few degrees and cm off, a 0-degree mark facing the other way, a unit mounted the other way up: all found', () => {

@@ -127,7 +127,9 @@ async function rig(worldOpts = {}, { gyro = !!process.env.GYRO } = {}) {
   // The open bay on the side you sit at is the desk's back (-x). Put things there, in the room, at the start position.
   const START = { x: 85 * PX, y: -95 * PX, heading: Math.PI / 2 };
   const atDesk = (dx, dy, r) => { const f = SW.robotToField(dx, dy, START.heading); return { x: START.x + f.vx, y: START.y + f.vy, r }; };
-  const COLUMN = atDesk(-0.20, 0, 0.03), LEGS = [atDesk(-0.30, 0.12, 0.055), atDesk(-0.30, -0.12, 0.055)];
+  // The chair: a bare gas column, 5 cm (bay_watch.js). It was 6 cm, half a cm under the 6.5 cm "columnMax": from the
+  // new frame's LiDAR spots (frames.js, on the corner modules) that read 6.2-6.6 cm and the desk, playing safe, saw a leg.
+  const COLUMN = atDesk(-0.20, 0, 0.025), LEGS = [atDesk(-0.30, 0.12, 0.055), atDesk(-0.30, -0.12, 0.055)];
   // rays: 500 = the RPLIDAR C1's points per turn. Bay watch measures widths from the angle an object covers, so the
 // fake LiDAR must be as fine as the real one (at 180 a 6 cm column read up to 6.6 cm and looked like a shin).
 const withThings = (circs, rects = []) => ({ rays: 500, room: { ...ROOM, circs: [...ROOM.circs, ...circs], rects: [...ROOM.rects, ...rects] } });

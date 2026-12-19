@@ -33,14 +33,10 @@ const path = require('path');
 const HELPER = path.join(__dirname, 'lidar_rplidar.py');
 const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 
-// The planned layout (docs/HANDOFF.md, 2026-11): low pair on the frame beside the modules, ~10 in up; upper pair hung
-// under the desk top on the other two corners. MEASURE each one's centre and 0-degree direction when mounted.
-const DESK_LIDARS = [
-  { name: 'low_fl', port: '/dev/lidar_low_fl', layer: 'low', x: -0.254, y: 0.572, yaw: 0, upsideDown: false },
-  { name: 'low_br', port: '/dev/lidar_low_br', layer: 'low', x: 0.254, y: -0.572, yaw: 0, upsideDown: false },
-  { name: 'high_fr', port: '/dev/lidar_high_fr', layer: 'high', x: -0.300, y: -0.528, yaw: 0, upsideDown: true },
-  { name: 'high_bl', port: '/dev/lidar_high_bl', layer: 'high', x: 0.300, y: 0.528, yaw: 0, upsideDown: true }
-];
+// The planned layout (frames.js, default "new" frame): low pair on towers on the front-left and back-right module
+// corners, ~9-3/4 in up; upper pair hung under the desk top on the other two corners. MEASURE each one's centre and
+// 0-degree direction when mounted. desk.json "frame": "current" gives the earlier 48 in plan's spots.
+const DESK_LIDARS = require('./frames').getFrame().lidars;
 
 const MAX_IGNORE_DEG = 180;   // a unit ignoring this much of its turn is a settings mistake, not the desk's legs
 
