@@ -248,7 +248,7 @@ function add(step,geo,col,x,y,z,o={}){
 const W=43.375,D=30,MOD=3.96,RY=3.75;
 const BACK=W-2*MOD,SIDE=D-2*MOD,BRACE=W-2,BZ=-15+10.5,SX=W/2-0.5;
 const MX=W/2-MOD/2,MZ=D/2-MOD/2,WX=W/2-1.75,WZ=D/2-1.75;
-const LEG_CC=42.375,COLW=1.875,COLD=2.5,COLZ=-15+12,TOPY=RY+1+27;
+const LEG_CC=42.375,COLW=2,COLD=2.5,COLZ=-15+12,TOPY=RY+1+27;
 [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(([sx,sz],i)=>{
   const d=i*0.08,x=sx*MX,z=sz*MZ;
   add(0,box(MOD,2.4,MOD),C.dark,x,RY,z,{delay:d});
@@ -346,12 +346,12 @@ setStep(-1,false);
 
 // =================== TAB 2: the standing desk ===================
 const TOP_W=48,TOP_D=30,TOP_T=1,COL_OUT=44.25,COL_IN=40.5;
-const CW=(COL_OUT-COL_IN)/2,CCC=(COL_OUT+COL_IN)/2,CD=2.5,CZ=-15+12;
+const CW=2,CCC=(COL_OUT+COL_IN)/2,CD=2.5,CZ=-15+12;
 const FOOT_OUT=45,FOOT_IN=39.5,FW=(FOOT_OUT-FOOT_IN)/2,FCC=(FOOT_OUT+FOOT_IN)/2,FL=22,FH=1.25,BEAM_H=2.5,BEAM_D=3;
 const rows=[
  ['Desk top width',48,'m','you: 4 ft'],['Desk top depth',30,'m','you'],
- ['Leg columns, outside to outside',COL_OUT,'m','you, on the thickest (bottom) section'],['Leg columns, inside to inside',COL_IN,'m','you, same section'],
- ['Each column, left-right',CW,'d','(44-1/4 - 40-1/2) / 2. You said about 2 in'],['Columns, centre to centre',CCC,'d','the frame\'s side rails go right under these'],
+ ['Leg columns, outside to outside',COL_OUT,'m','you, on the thickest (bottom) section. Rechecking: with 2 in columns, outside and inside differ by 4 in'],['Leg columns, inside to inside',COL_IN,'m','you, same section. Rechecking'],
+ ['Each column, left-right',CW,'m','you: 2 in'],['Columns, centre to centre',CCC,'d','the frame\'s side rails go right under these'],
  ['Feet, outside to outside',FOOT_OUT,'m','you'],['Feet, inside to inside',FOOT_IN,'m','you'],['Each foot, left-right',FW,'d','you said 2-3/4 in: matches'],
  ['Column front-to-back',CD,'g','not measured'],['Column centre from the back edge of the top',12,'g','not measured: decides where the legs sit on the frame'],
  ['Foot length, front to back',FL,'g','from a shop listing of the small base (21.9 in)'],['Desk top thickness',TOP_T,'g','not measured'],['Height range','27 - 47 in','g','from a shop listing of the Float']];
@@ -379,7 +379,7 @@ function buildDesk(){
   Dv.dim({a:V(-COL_OUT/2,cy,fz),b:V(COL_OUT/2,cy,fz),off:V(0,7,0.3),text:'columns outside '+frac(COL_OUT)});
   Dv.dim({a:V(-COL_IN/2,cy,fz),b:V(COL_IN/2,cy,fz),off:V(0,3.5,0.3),text:'inside '+frac(COL_IN)});
   Dv.dim({a:V(-CCC/2,cy,fz),b:V(CCC/2,cy,fz),off:V(0,0,0.3),text:'centre to centre '+frac(CCC),cls:'d'});
-  Dv.dim({a:V(CCC/2-CW/2,cy,fz),b:V(CCC/2+CW/2,cy,fz),off:V(0,11,0.3),text:'column '+frac(CW),cls:'d'});
+  Dv.dim({a:V(CCC/2-CW/2,cy,fz),b:V(CCC/2+CW/2,cy,fz),off:V(0,11,0.3),text:'column '+frac(CW)});
   Dv.dim({a:V(-CCC/2-CW/2,cy+14,CZ-CD/2),b:V(-CCC/2-CW/2,cy+14,CZ+CD/2),off:V(-0.4,0,0),text:'column depth '+frac(CD)+'?',cls:'g'});
   Dv.dim({a:V(-CCC/2,H-TOP_T,-15),b:V(-CCC/2,H-TOP_T,CZ),off:V(0,-0.6,0),text:'12 in from back?',cls:'g'});
   Dv.dim({a:V(-24,0,15),b:V(-24,H,15),off:V(-4,0,3),text:'height '+frac(H),cls:'d'});

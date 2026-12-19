@@ -64,7 +64,7 @@ li span{grid-column:1/-1;font-size:13px;color:var(--mute)}
 // ---- sizes (inches). x = left-right (0 = middle), y = up, z = front-back (-15 back edge, +15 front edge) ----
 const TOP_W = 48, TOP_D = 30, TOP_T = 1;          // top thickness: a guess (Humanscale asks for at least 3/4 in)
 const COL_OUT = 44.25, COL_IN = 40.5;              // measured
-const COL_W = (COL_OUT - COL_IN) / 2, COL_CC = (COL_OUT + COL_IN) / 2;
+const COL_W = 2, COL_CC = (COL_OUT + COL_IN) / 2;
 const COL_D = 2.5;                                 // column front-to-back: guess
 const COL_Z = -15 + 12;                            // column centre 12 in from the back edge: guess
 const FOOT_OUT = 45, FOOT_IN = 39.5;               // measured
@@ -80,7 +80,7 @@ const rows = [
   ['Desk top depth', 30, 'm', 'you'],
   ['Leg columns, outside to outside', COL_OUT, 'm', 'you'],
   ['Leg columns, inside to inside', COL_IN, 'm', 'you'],
-  ['Each column, left-right', COL_W, 'd', '(44-1/4 - 40-1/2) / 2. You said about 2 in'],
+  ['Each column, left-right', COL_W, 'm', 'you: 2 in'],
   ['Columns, centre to centre', COL_CC, 'd', 'the frame\'s side rails go right under these'],
   ['Feet, outside to outside', FOOT_OUT, 'm', 'you'],
   ['Feet, inside to inside', FOOT_IN, 'm', 'you'],

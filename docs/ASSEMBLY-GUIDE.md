@@ -128,7 +128,7 @@ See it built in 3D, step by step with the sizes labelled: https://claude.ai/arti
 4. **Tightening:** snug the nylocks until the tube just starts to resist, then a quarter turn. Don't crank: the tube
    wall is thin and squashes.
 5. **Desk legs.** Unbolt the T-feet (4 x M8 x 30 mm screws per leg, 5 mm hex). Stand each leg column on its side rail,
-   centred on it, where the desk top's front and back edges line up with the frame's. The column is 1-7/8 in wide
+   centred on it, where the desk top's front and back edges line up with the frame's. The column is 2 in wide
    and the rail only 1 in: **how it bolts depends on the column's 4 M8 holes** (measure their spacing first):
    - holes within the rail's width: M8 bolts up through the whole rail into the column (about M8 x 70 mm), a washer
      under each head;

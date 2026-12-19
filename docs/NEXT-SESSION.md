@@ -41,7 +41,7 @@ Owner to measure when convenient: leg column centre from the top's back edge, co
   through the leg rails. **Waiting on the owner's measurements** (leg column size, its 4 M8 hole spacing, leg
   spacing centre to centre, thread depth) for the leg rails, cross brace, ASSEMBLY-GUIDE rewrite and BOM (M8 bolts,
   fewer tubes: 5 not 7).
-- **Leg measurements in (18 Dec):** columns 1-7/8 in wide, **42-3/8 in centre to centre** (44-1/4 out / 40-1/2 in);
+- **Leg measurements in (18 Dec):** columns **2 in** wide (owner, 18 Dec; was worked out as 1-7/8), **42-3/8 in centre to centre** (44-1/4 out / 40-1/2 in, owner rechecking: with 2 in columns they should differ by 4 in);
   feet 2-3/4 in wide, 42-1/4 c-c. Suggested: frame **43-3/8 x 30 in** so the side rails sit right under the columns
   (legs bolt straight into them, no leg rails): back rail **35-7/16 in**, side rails **22 in**. **Chosen (owner, 18 Dec):**
   ASSEMBLY-GUIDE section 3, the BOM and the 3D build view (artifact 3VZa6rN27kqfwtLT4K1jvQ, public) are updated.

@@ -17,7 +17,7 @@ from mpl_toolkits.mplot3d.art3d import Poly3DCollection  # noqa: E402
 # ---- inches; x across the desk (left to right, seen from the front), y from the BACK edge (0) to the FRONT (30) ----
 TOP_W, TOP_D = 48.0, 30.0
 LEG_CC = 42.375                  # leg columns centre to centre (measured)
-COL = 1.875                      # leg column width (measured)
+COL = 2.0                        # leg column width (owner, 18 Dec)
 RAIL = 1.0                       # 2 x 1 tube: 1 in wide seen from above, 2 in tall
 FRAME_W = LEG_CC + RAIL          # side rails centred under the columns
 FRAME_D = 30.0
@@ -79,7 +79,7 @@ def top_view(path):
     # leg columns (on the side rails)
     for cx in (RAIL / 2, FRAME_W - RAIL / 2):
         ax.add_patch(Rectangle((cx - COL / 2, COL_Y - COL / 2), COL, COL, fc="#c0392b", ec="#7b241c", alpha=0.85))
-    ax.text(FRAME_W - RAIL / 2 - 1.3, COL_Y, "desk leg\ncolumn\n1-7/8 in", ha="right", va="center", fontsize=8,
+    ax.text(FRAME_W - RAIL / 2 - 1.3, COL_Y, "desk leg\ncolumn\n2 in", ha="right", va="center", fontsize=8,
             color="#7b241c")
     # SPARK holders beside each module, on the side rails
     hw, hl = HOLDER

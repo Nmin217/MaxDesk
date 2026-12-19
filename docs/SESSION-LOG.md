@@ -618,3 +618,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   Day wrapped up: summary at the top of the 18 Dec section in NEXT-SESSION.
 - **3D build view, v2** (owner asked): tap any size label for a thick dotted line with a dot on each end showing exactly
   what it measures ("All lines" shows them all), and a second tab, "The standing desk", with the desk model.
+- **Leg column is 2 in wide** (owner; the 1-7/8 was worked out from 44-1/4 out / 40-1/2 in). Changed in the guide, notes,
+  drawings and both 3D pages. Frame and cut list unchanged (centre to centre stays 42-3/8, at most 1/8 in out). Owner
+  will recheck: column width and depth, out/in or edge-to-edge (left edge to left edge = centre to centre), foot length,
+  column centre from the top's back edge.
+- **End of 18 Dec.** Next: CAN HAT (steps in NEXT-SESSION).
