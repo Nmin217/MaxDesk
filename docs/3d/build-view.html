@@ -133,7 +133,7 @@ input[type=range]{width:170px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script>
-{
+function start(){
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const frac=v=>{const n=Math.round(v*16),w=Math.floor(n/16),r=n%16;if(!r)return w+' in';const g=(a,b)=>b?g(b,a%b):a,k=g(r,16);return (w?w+'-':'')+r/k+'/'+16/k+' in'};
 const LINE_COL={m:0x2f7bff,d:0x8a8a8a,g:0xff7a1a};
@@ -410,6 +410,8 @@ function loop(now){
 views.forEach(v=>v.size());requestAnimationFrame(loop);
 }
 }
+// wait for three.js (some previewers load scripts late)
+(function wait(n){if(window.THREE&&THREE.OrbitControls||n>100)start();else setTimeout(()=>wait(n+1),100)})(0);
 </script>
 </body>
 </html>
