@@ -10,8 +10,11 @@
  *                        -> { state, target, bearingDeg, dist, speed, wheels: [{ angle, speed }], people }
  *   bf.reset()
  *
- * Who it follows: the nearest confirmed person within `pickRange` (3 m) who is WALKING (moved 30 cm since first seen, and over `pickSpeed`, 0.25 m/s):
- * a still thing is never picked (on the real bench a bag 1 m away was taken for "you", 2026-12-19). It keeps that
+ * Who it follows: the nearest confirmed person within `pickRange` (3 m) who is WALKING: over the last `walkS` (1 s)
+ * they moved at least `walkM` (0.3 m) from where they were, never jumped more than `jumpM` (0.25 m) between two scans,
+ * and went fairly straight (path no longer than twice the distance gained). A still thing is never picked: on the real
+ * bench (2026-12-19) a bag 1 m away was taken for "you", and in an empty room two things 2 m out whose outlines merge
+ * and split looked like a blob hopping 0.5 m back and forth (tracker speed and "moved" both fooled). It keeps that
  * person's track ID, so once picked you may stand still. pickMoving: false = pick still people too (tests).
  * Lost for `lostS` (1 s): wheels stop and it looks again (nearest person). Nobody: wheels stop, keep their angle.
  * Speed: 0 within `near`, then grows 0.5 m/s per metre past it, up to `maxSpeed` (0.3 m/s on the bench). The wheels
@@ -21,15 +24,38 @@ const { createPersonTracker } = require('./person_tracker');
 const { createKinematics, wrapAngle } = require('./swerve');
 
 function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pickRange = 3, lostS = 1, maxRange = 6,
-  pickMoving = true, pickSpeed = 0.25 } = {}) {
+  pickMoving = true, walkS = 1, walkM = 0.3, jumpM = 0.25 } = {}) {
   if (!Array.isArray(modules) || modules.length < 2) throw new Error('bench follow: need the wheel spots (modules)');
   const kin = createKinematics(modules);
   let tracker = createPersonTracker({ maxRange }), targetId = null, lastSeen = -Infinity, angles = modules.map(() => 0);
   const ORIGIN = { x: 0, y: 0 };
+  let hist = new Map();   // track id -> [{t, x, y}] for the last walkS + a bit
+
+  function walking(id, t) {
+    const h = hist.get(id);
+    if (!h || h.length < 3 || t - h[0].t < walkS * 0.8) return false;
+    let path = 0;
+    for (let i = 1; i < h.length; i++) {
+      const s = Math.hypot(h[i].x - h[i - 1].x, h[i].y - h[i - 1].y);
+      if (s > jumpM) return false;
+      path += s;
+    }
+    const net = Math.hypot(h[h.length - 1].x - h[0].x, h[h.length - 1].y - h[0].y);
+    return net >= walkM && path <= 2 * net;
+  }
 
   function step(points, t) {
     tracker.update(points, t, ORIGIN);
     const people = tracker.tracks(t).filter(p => p.seenAgo < 0.5);
+    const live = new Set();
+    for (const p of people) {
+      live.add(p.id);
+      if (p.seenAgo > 0) continue;   // coasting: no new sighting this scan
+      const h = hist.get(p.id) || []; h.push({ t, x: p.x, y: p.y });
+      while (h.length && t - h[0].t > walkS) h.shift();
+      hist.set(p.id, h);
+    }
+    for (const id of hist.keys()) if (!live.has(id)) hist.delete(id);
     let tgt = people.find(p => p.id === targetId) || null;
     if (tgt) lastSeen = t;
     else if (targetId !== null && t - lastSeen < lostS) {
@@ -37,7 +63,7 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
       return out('lost', null, people);
     } else {
       targetId = null;
-      const cands = people.map(p => ({ p, d: Math.hypot(p.x, p.y) })).filter(c => c.d <= pickRange && (!pickMoving || (c.p.moved && c.p.speed >= pickSpeed))).sort((a, b) => a.d - b.d);
+      const cands = people.map(p => ({ p, d: Math.hypot(p.x, p.y) })).filter(c => c.d <= pickRange && (!pickMoving || walking(c.p.id, t))).sort((a, b) => a.d - b.d);
       if (cands.length) { tgt = cands[0].p; targetId = tgt.id; lastSeen = t; }
     }
     if (!tgt) return out('looking', null, people);
@@ -62,7 +88,7 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
   return {
     step,
     get targetId() { return targetId; },
-    reset() { tracker = createPersonTracker({ maxRange }); targetId = null; lastSeen = -Infinity; }
+    reset() { tracker = createPersonTracker({ maxRange }); targetId = null; lastSeen = -Infinity; hist = new Map(); }
   };
 }
 

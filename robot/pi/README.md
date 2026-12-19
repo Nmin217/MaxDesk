@@ -4,7 +4,7 @@ Pure, dependency-free kinematics and odometry for the four REV MAXSwerve modules
 `pi_io.js`. The runtime does not use it. Test: `node tests/pi/test_swerve.js`.
 
 - Robot frame follows WPILib: +x forward (the monitor's back), +y left, CCW+. Modules are ordered FL, FR, RL, RR.
-- `WHEELBASE` / `TRACK_WIDTH` are placeholders (0.40 m x 0.60 m). Measure them on the real frame.
+- `WHEELBASE` / `TRACK_WIDTH` come from the frame (below): 26-1/2 x 39-7/8 in on the new frame. Measure them when built.
 - IO field frame (io.js): `heading = theta_io + pi/2` (`ioThetaToHeading`). The axes are shared, so
   `writeWheels` does `fieldToRobot(vx, vy, heading)` -> `toModuleStates` -> `optimize` -> `cosineScale` -> `applyOffset`.
   The header of swerve.js has the details.
@@ -308,6 +308,39 @@ Widths are measured across the LiDAR's beams, so the C1's +-3 cm distance error 
 switch chain, so a cut wire reads as pressed. A new press stops the desk at once, ends the trip and says which
 side. While a side stays pressed the desk may only drive away from it, without turning. Unreadable = no motion;
 `null` = no bumpers fitted. Still to write: the Pi GPIO reader for the four chains.
+
+## Frame versions (frames.js)
+
+Two frames, picked with `"frame"` in `~/.maxdesk/desk.json` (or `pi_dry_run.js --frame`):
+
+| | `"new"` (default) | `"current"` |
+|---|---|---|
+| frame | 43-3/8 x 30 in (2026-12-18) | 48 x 30 in (the earlier plan) |
+| wheels, left-right x front-back | 39-7/8 x 26-1/2 in (1.013 x 0.673 m) | 1.123 x 0.665 m |
+| low LiDARs (x forward, y left) | over the FL and BR modules: (-0.331, +0.501), (+0.331, -0.501) m | (-0.254, +0.572), (+0.254, -0.572) m |
+| bay (bay watch) | 19 in deep, 0.49 m half-width | 0.46 m, 0.50 m |
+
+The upper LiDARs hang under the desk top, the same on both. `node tests/pi/test_frames.js`.
+**Chair column:** from the new LiDAR spots a 6 cm gas column reads 6.2-6.6 cm, over the 6.5 cm `columnMax`, and is
+taken for a leg (the desk won't move: the safe side). Measure your chair's column and set `"bay": {"columnMax": ...}`.
+
+**On the bench (2026-12-19):** the C1 at front-left was mounted with its 0-degree mark facing YOUR side (where you sit,
+-x), so its `"yaw"` is 180 deg (3.1416 rad in desk.json, `--yaw 180` for bench_follow): checked with the owner
+standing 1.4 m straight out from the middle of their side.
+
+## Bench follow-me (bench_follow.js, tools/bench_follow.js)
+
+With one real LiDAR on the frame (on blocks): the wheels point at the person walking round it and "roll" toward
+them past 1.5 m (0.3 m/s cap). It only picks someone WALKING (moved 30 cm and over 0.25 m/s), so the box and tool
+chest beside the bench are never picked; once picked you may stand still. Lost 1 s: hold, then the next walker.
+Wheels are PRETEND until the CAN HAT is in. Live view on port 8791 (the desk top, the frame, the LiDAR, people,
+the four wheel arrows; your side at the bottom).
+
+    sudo systemctl stop maxdesk-dryrun        # one program at a time on the LiDAR
+    node tools/bench_follow.js --lidar /dev/serial/by-id/usb-Silicon_Labs_CP2102N... --mount low_fl --yaw 180
+    # open http://<the Pi>:8791, Ctrl+C when done, then: sudo systemctl start maxdesk-dryrun
+
+Tests: `node tests/pi/test_bench_follow.js`.
 
 ## Dry run on the Pi (no CAN adapter or motors needed)
 

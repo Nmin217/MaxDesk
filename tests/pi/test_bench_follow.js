@@ -87,6 +87,14 @@ test('real bench: a still bag is never picked, the person walking past is', () =
   assert.ok(r.target && Math.abs(r.target.x - 2.2) < 0.3, 'kept while standing still');
 });
 
+test('real bench, empty room: two still things whose outlines merge and split are never picked', () => {
+  // 2026-12-19: a chair and a box ~2 m out, 0.5 m apart; the tracker's blob hopped between them, so it looked like
+  // someone walking 0.5 m back and forth. Real walking is smooth: at most ~0.15 m between 10 Hz scans.
+  const bf = createBenchFollow({ modules: MODS });
+  const r = run(bf, 20, t => (Math.floor(t * 2.5) % 3 === 0 ? [[-2.2, 0.19]] : [[-1.72, 0.05]]));
+  assert.equal(r.state, 'looking', `picked a hopping blob: ${JSON.stringify(r.target)}`);
+});
+
 test('bad setup is refused', () => {
   assert.throws(() => createBenchFollow({}), /wheel spots/);
 });
