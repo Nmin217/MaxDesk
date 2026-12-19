@@ -4,18 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MaxDesk frame assembly</title>
-<meta name="claude:search" content="A step-by-step 3D assembly guide for a small aluminium robot frame that carries a standing desk on four swerve-drive wheel modules. Press play to watch each part fly in, drag to turn the model, and read the cut lengths and sizes labelled on the parts. Like an animated workshop instruction sheet.">
+<meta name="claude:search" content="A step-by-step 3D assembly guide for a small aluminium robot frame that carries a standing desk on four swerve-drive wheel modules, with a second tab showing the standing desk itself. Tap any size label to draw a dotted line showing exactly what it measures. Press play to watch each part fly in, drag to turn the model. Like an animated, dimensioned workshop instruction sheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#151515,#ececea);--muted:light-dark(#5d5d5a,#a9a9a4);--plane:light-dark(#ececea,#262624);--line:light-dark(#d4d4d0,#3a3a37);--acc:#ff6a1a;--dim:light-dark(#1d5fd0,#8ab8ff)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#151515,#ececea);--muted:light-dark(#5d5d5a,#a9a9a4);--plane:light-dark(#ececea,#262624);--line:light-dark(#d4d4d0,#3a3a37);--acc:#ff6a1a;--meas:light-dark(#1d5fd0,#8ab8ff);--der:light-dark(#333,#ddd);--guess:light-dark(#b34700,#ffad66)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
 .band{padding:clamp(20px,3vw,40px) max(5vw,16px);max-width:1340px;margin:0 auto}
 h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px;font-weight:700}
-.sub{color:var(--muted);margin:0 0 18px;max-width:70ch}
+.sub{color:var(--muted);margin:0 0 14px;max-width:72ch}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;font-weight:600;padding:0 18px}
+.tabs button[aria-selected=true]{border-bottom-color:var(--acc)}
 .grid{display:grid;gap:20px;align-items:start}
 @media(min-width:900px){.grid{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}.grid>div:first-child{position:sticky;top:12px}}
 .stage{position:relative;background:var(--plane);border-radius:10px;overflow:hidden;height:min(64vh,620px);min-height:360px;touch-action:none}
@@ -23,74 +26,196 @@ h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:
 .cap{position:absolute;left:14px;right:14px;bottom:12px;pointer-events:none}
 .cap b{display:block;font-size:20px;line-height:1.2}
 .cap span{color:var(--muted);font-size:14px}
-.hint{position:absolute;top:10px;right:12px;font-size:13px;color:var(--muted);pointer-events:none}
-.dim{position:absolute;transform:translate(-50%,-50%);font-size:13px;font-weight:700;color:var(--dim);background:var(--bg);padding:1px 6px;border-radius:4px;white-space:nowrap;pointer-events:none;border:1px solid var(--dim)}
-.dim.new{color:#fff;background:var(--acc);border-color:var(--acc)}
+.hint{position:absolute;top:10px;right:12px;font-size:13px;color:var(--muted);pointer-events:none;text-align:right}
+.dim{position:absolute;transform:translate(-50%,-50%);font:700 13px/1.2 "Hanken Grotesk",system-ui,sans-serif;min-height:0;background:var(--bg);padding:3px 7px;border-radius:4px;white-space:nowrap;cursor:pointer;border:1px solid currentColor}
+.dim.m{color:var(--meas)}.dim.d{color:var(--der)}.dim.g{color:var(--guess);outline:2px solid #ffe600}
+.dim[aria-pressed=true]{background:currentColor}
+.dim[aria-pressed=true]::after{content:attr(data-t);position:absolute;inset:0;padding:3px 7px;color:var(--bg)}
+.dim:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
 button,select{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
 button:hover,select:hover{border-color:var(--ink)}
-button:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-#play{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700;min-width:110px}
-#sizes[aria-pressed=true]{border-color:var(--dim);color:var(--dim);font-weight:700}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.play{background:var(--ink)!important;color:var(--bg)!important;border-color:var(--ink);font-weight:700;min-width:110px}
+.tog[aria-pressed=true]{border-color:var(--meas);color:var(--meas);font-weight:700}
 .ctrl label{font-size:14px;color:var(--muted);display:flex;gap:6px;align-items:center}
 .bar{flex:1 1 100%;height:4px;background:var(--line);border-radius:2px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--acc)}
-ol{list-style:none;margin:0;padding:0;counter-reset:s}
-li{counter-increment:s;display:grid;grid-template-columns:34px minmax(0,1fr);gap:4px 10px;padding:10px 8px;border-radius:8px;cursor:pointer;border-bottom:1px solid var(--line)}
-li::before{content:counter(s);grid-row:span 2;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;border:1px solid var(--line)}
-li b{font-weight:600;line-height:1.3}
-li span{font-size:14px;color:var(--muted);line-height:1.4}
-li.done::before{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-li.on{background:var(--plane)}
-li.on::before{background:var(--acc);border-color:var(--acc);color:#fff}
+ol{list-style:none;margin:0;padding:0}
+#steps{counter-reset:s}
+#steps li{counter-increment:s;display:grid;grid-template-columns:34px minmax(0,1fr);gap:4px 10px;padding:10px 8px;border-radius:8px;cursor:pointer;border-bottom:1px solid var(--line)}
+#steps li::before{content:counter(s);grid-row:span 2;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;border:1px solid var(--line)}
+#steps li b{font-weight:600;line-height:1.3}
+#steps li span{font-size:14px;color:var(--muted);line-height:1.4}
+#steps li.done::before{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#steps li.on{background:var(--plane)}
+#steps li.on::before{background:var(--acc);border-color:var(--acc);color:#fff}
+#sizes li{padding:9px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}
+#sizes li b{font-weight:600}
+#sizes li span{grid-column:1/-1;font-size:13px;color:var(--muted)}
+.tag{font-size:14px;font-weight:700}.tag.m{color:var(--meas)}.tag.d{color:var(--der)}.tag.g{color:var(--guess)}
 h2{font-size:20px;margin:22px 0 8px}
+aside h2:first-child{margin-top:0}
 table{border-collapse:collapse;width:100%;font-size:15px}
 td,th{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
 th{font-weight:600;color:var(--muted)}
-td:nth-child(2){font-weight:700;color:var(--dim);white-space:nowrap}
+td:nth-child(2){font-weight:700;color:var(--meas);white-space:nowrap}
 .note{font-size:13px;color:var(--muted);margin-top:12px}
+input[type=range]{width:170px}
 </style>
 </head>
 <body>
 <div class="band">
-  <h1>Building the desk frame</h1>
-  <p class="sub">The frame is 43-3/8 × 30 in under the 48 × 30 in desk top. Press Play to watch it come together; the part being added is orange, and its sizes are labelled. Drag to turn the model, scroll or pinch to zoom, or tap a step.</p>
-  <div class="grid">
-    <div>
-      <div class="stage" id="stage">
-        <div class="hint">Drag to rotate</div>
-        <div class="cap"><b id="capT">Loading the 3D model…</b><span id="capD"></span></div>
-      </div>
-      <div class="ctrl">
-        <div class="bar"><i id="prog"></i></div>
-        <button id="prev" aria-label="Previous step">◀ Back</button>
-        <button id="play">▶ Play</button>
-        <button id="next" aria-label="Next step">Next ▶</button>
-        <label>Speed <select id="speed"><option value="1">Normal</option><option value="0.5" selected>Slow</option><option value="0.25">Slow motion</option></select></label>
-        <button id="sizes" aria-pressed="true">Sizes on</button>
-        <button id="reset">Start over</button>
-      </div>
-    </div>
-    <div>
-      <ol id="steps"></ol>
-      <h2>Cut list (47 in tubes)</h2>
-      <table>
-        <thead><tr><th>Piece</th><th>Length</th><th>How many</th></tr></thead>
-        <tbody>
-          <tr><td>Back rail, between the back modules</td><td>35-7/16 in</td><td>1</td></tr>
-          <tr><td>Side rails, back module to front module</td><td>22 in</td><td>2</td></tr>
-          <tr><td>Cross brace, side rail to side rail</td><td>41-3/8 in</td><td>1</td></tr>
-        </tbody>
-      </table>
-      <p class="note">Inches. Each swerve module is 3.96 in square and the tube stops against it, so a rail is the frame size minus 7-15/16 in. Desk legs: 42-3/8 in centre to centre, measured on their thickest (bottom) section. Where the legs sit front to back is drawn 12 in from the back edge: not measured yet. Front is towards you at the start. Full wording: docs/ASSEMBLY-GUIDE.md.</p>
-    </div>
+  <h1>MaxDesk: the frame and the desk</h1>
+  <p class="sub">Tap any size label to draw a dotted line showing exactly what it measures; tap it again to hide it. Drag to turn the model, scroll or pinch to zoom.</p>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="t-build" aria-selected="true" aria-controls="p-build">How to build the frame</button>
+    <button role="tab" id="t-desk" aria-selected="false" aria-controls="p-desk">The standing desk</button>
   </div>
+
+  <section id="p-build" role="tabpanel" aria-labelledby="t-build">
+    <div class="grid">
+      <div>
+        <div class="stage" id="stageB">
+          <div class="hint">Drag to rotate<br>Tap a size for its line</div>
+          <div class="cap"><b id="capT">Loading the 3D model…</b><span id="capD"></span></div>
+        </div>
+        <div class="ctrl">
+          <div class="bar"><i id="prog"></i></div>
+          <button id="prev" aria-label="Previous step">◀ Back</button>
+          <button id="play" class="play">▶ Play</button>
+          <button id="next" aria-label="Next step">Next ▶</button>
+          <label>Speed <select id="speed"><option value="1">Normal</option><option value="0.5" selected>Slow</option><option value="0.25">Slow motion</option></select></label>
+          <button id="sizesB" class="tog" aria-pressed="true">Sizes on</button>
+          <button id="allB" class="tog" aria-pressed="false">All lines</button>
+          <button id="reset">Start over</button>
+        </div>
+      </div>
+      <aside>
+        <ol id="steps"></ol>
+        <h2>Cut list (47 in tubes)</h2>
+        <table>
+          <thead><tr><th>Piece</th><th>Length</th><th>How many</th></tr></thead>
+          <tbody>
+            <tr><td>Back rail, between the back modules</td><td>35-7/16 in</td><td>1</td></tr>
+            <tr><td>Side rails, back module to front module</td><td>22 in</td><td>2</td></tr>
+            <tr><td>Cross brace, side rail to side rail</td><td>41-3/8 in</td><td>1</td></tr>
+          </tbody>
+        </table>
+        <p class="note">Inches. Each swerve module is 3.96 in square and the tube stops against it, so a rail is the frame size minus 7-15/16 in. Desk legs: 42-3/8 in centre to centre, measured on their thickest (bottom) section. Where the legs sit front to back is drawn 12 in from the back edge: not measured yet. Front is towards you at the start. Full wording: docs/ASSEMBLY-GUIDE.md.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section id="p-desk" role="tabpanel" aria-labelledby="t-desk" hidden>
+    <div class="grid">
+      <div>
+        <div class="stage" id="stageD">
+          <div class="hint">Drag to rotate<br>Tap a size for its line</div>
+        </div>
+        <div class="ctrl">
+          <label for="h">Desk height <b id="hv">29 in</b></label>
+          <input id="h" type="range" min="27" max="47" step="0.5" value="29">
+          <button id="feet" class="tog" aria-pressed="true">Feet on</button>
+          <button id="allD" class="tog" aria-pressed="false">All lines</button>
+          <button id="view">Front view</button>
+        </div>
+      </div>
+      <aside>
+        <h2>Every size on the desk</h2>
+        <ol id="sizes"></ol>
+        <p class="note">Blue: you measured it. Black: worked out from your numbers. Orange with a yellow box: a guess, still to measure. Leg sizes are of the thickest (bottom) section of each leg, the part that bolts to the frame.</p>
+      </aside>
+    </div>
+  </section>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script>
 {
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const frac=v=>{const n=Math.round(v*16),w=Math.floor(n/16),r=n%16;if(!r)return w+' in';const g=(a,b)=>b?g(b,a%b):a,k=g(r,16);return (w?w+'-':'')+r/k+'/'+16/k+' in'};
+const LINE_COL={m:0x2f7bff,d:0x8a8a8a,g:0xff7a1a};
+
+// ---------- a 3D view with clickable dimension labels ----------
+function viewer(stage,camPos,target){
+  const scene=new THREE.Scene();
+  const cam=new THREE.PerspectiveCamera(35,1,0.5,1000);cam.position.set(...camPos);
+  const ren=new THREE.WebGLRenderer({antialias:true,alpha:true});
+  ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;
+  stage.prepend(ren.domElement);
+  const ctl=new THREE.OrbitControls(cam,ren.domElement);
+  ctl.target.set(...target);ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI*0.49;ctl.minDistance=20;ctl.maxDistance=240;
+  scene.add(new THREE.HemisphereLight(0xffffff,0x888880,0.75));
+  const sun=new THREE.DirectionalLight(0xffffff,0.75);sun.position.set(40,80,30);sun.castShadow=true;
+  sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-50,right:50,top:50,bottom:-50});scene.add(sun);
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.ShadowMaterial({opacity:0.12}));
+  floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+  const grid=new THREE.GridHelper(120,20,0x999990,0xbbbbb5);grid.material.transparent=true;grid.material.opacity=0.35;scene.add(grid);
+  const v={scene,cam,ctl,ren,stage,dims:[],active:null,all:false,show:()=>true};
+  // o: {a, b, off, text, cls, extra:[[p,q]...], key}
+  v.dim=o=>{
+    const off=o.off||V(0,0,0),A=o.a.clone().add(off),B=o.b.clone().add(off);
+    const dir=B.clone().sub(A).normalize();
+    let t=off.lengthSq()>0?off.clone().normalize():V(0,1,0);
+    if(Math.abs(t.dot(dir))>0.9)t=V(0,1,0);if(Math.abs(t.dot(dir))>0.9)t=V(1,0,0);
+    t.multiplyScalar(0.7);
+    const pts=[A,B,A.clone().add(t),A.clone().sub(t),B.clone().add(t),B.clone().sub(t)];
+    if(off.lengthSq()>0)pts.push(o.a,A,o.b,B);
+    (o.extra||[]).forEach(([p,q])=>pts.push(p,q));
+    // thick dotted line: short rods along every segment (built the first time it is shown)
+    const line=new THREE.Group();line.visible=false;scene.add(line);
+    line.build=()=>{if(line.built)return;line.built=true;
+      const m=new THREE.MeshBasicMaterial({color:LINE_COL[o.cls||'m'],depthTest:false,transparent:true});
+      const up=V(0,1,0);
+      for(let i=0;i<pts.length;i+=2){const p=pts[i],q=pts[i+1],L=p.distanceTo(q),dir=q.clone().sub(p).normalize();
+        for(let s=0;s<L;s+=0.9){const len=Math.min(0.55,L-s),r=new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.13,len,6),m);
+          r.position.copy(p).addScaledVector(dir,s+len/2);r.quaternion.setFromUnitVectors(up,dir);r.renderOrder=10;line.add(r)}}};
+    // two balls mark the exact ends being measured
+    const ends=[o.a,o.b].map(p=>{const s=new THREE.Mesh(new THREE.SphereGeometry(0.42,12,8),new THREE.MeshBasicMaterial({color:LINE_COL[o.cls||'m'],depthTest:false,transparent:true}));s.position.copy(p);s.renderOrder=11;s.visible=false;scene.add(s);return s});
+    const el=document.createElement('button');el.type='button';el.className='dim '+(o.cls||'m');
+    el.textContent=o.text;el.dataset.t=o.text;el.setAttribute('aria-pressed','false');
+    el.title='Show what this measures';
+    stage.appendChild(el);
+    const d={...o,key:o.key||o.text,line,ends,el,p:A.clone().add(B).multiplyScalar(0.5)};
+    el.addEventListener('click',e=>{e.stopPropagation();v.active=v.active===d.key?null:d.key});
+    el.addEventListener('pointerdown',e=>e.stopPropagation());
+    v.dims.push(d);return d;
+  };
+  v.clearDims=()=>{v.dims.forEach(d=>{v.scene.remove(d.line);d.ends.forEach(s=>v.scene.remove(s));d.el.remove()});v.dims.length=0};
+  v.size=()=>{const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()};
+  new ResizeObserver(v.size).observe(stage);
+  const pv=V(0,0,0);
+  v.frame=()=>{
+    ctl.update();
+    const w=stage.clientWidth,h=stage.clientHeight;
+    for(const d of v.dims){
+      const on=v.show(d);
+      const lit=on&&(v.all||v.active===d.key);
+      if(lit)d.line.build();d.line.visible=lit;d.ends.forEach(s=>s.visible=lit);
+      d.el.setAttribute('aria-pressed',lit&&v.active===d.key?'true':'false');
+      if(!on){d.el.style.display='none';continue}
+      pv.copy(d.p).project(cam);
+      if(pv.z>1){d.el.style.display='none';continue}
+      d.el.style.display='';d.el.style.left=((pv.x+1)/2*w)+'px';d.el.style.top=((1-pv.y)/2*h)+'px';
+    }
+    ren.render(scene,cam);
+  };
+  return v;
+}
+const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+const cyl=(r,h)=>new THREE.CylinderGeometry(r,r,h,28);
+
+// ---------- tabs ----------
+const tabs=[['t-build','p-build'],['t-desk','p-desk']];
+tabs.forEach(([t,p])=>document.getElementById(t).onclick=()=>{
+  tabs.forEach(([t2,p2])=>{document.getElementById(t2).setAttribute('aria-selected',t2===t);document.getElementById(p2).hidden=p2!==p});
+  views.forEach(v=>v.size());
+});
+const views=[];
+
+// =================== TAB 1: building the frame ===================
 const STEPS=[
  ["Rails onto the swerve modules","The modules are the corners. Bolt the 35-7/16 in back rail between the two back modules and a 22 in side rail from each back module to its front module, the same way the tube goes on your bench frame. Measure both diagonals: equal means square."],
  ["Cross brace","The 41-3/8 in cross brace fits between the side rails, level with them, 10 in from the back edge. A tube plug goes in each end; bolt through the side rail into the plug (2 × #10-32 × 1-1/2 in per end)."],
@@ -101,27 +226,13 @@ const STEPS=[
  ["Desk legs and top","Feet off. Each leg column stands on its side rail (they are 42-3/8 in apart, centre to centre) on a leg plate, M8 bolts into the leg. The 48 × 30 in top overhangs the frame 2-5/16 in at each end. Two upper LiDARs hang under the top at front-right and back-left."],
  ["Bumpers and corner caps","Bumper strips along the side and back rails, and printed caps with rubber trim over each module corner."]
 ];
-const stage=document.getElementById('stage'),capT=document.getElementById('capT'),capD=document.getElementById('capD');
+const stageB=document.getElementById('stageB'),capT=document.getElementById('capT'),capD=document.getElementById('capD');
 const ol=document.getElementById('steps');
-ol.innerHTML=STEPS.map((s,i)=>`<li data-i="${i}"><b></b><span></span></li>`).join('');
+ol.innerHTML=STEPS.map(()=>`<li><b></b><span></span></li>`).join('');
 [...ol.children].forEach((li,i)=>{li.querySelector('b').textContent=STEPS[i][0];li.querySelector('span').textContent=STEPS[i][1]});
-if(!window.THREE){capT.textContent='The 3D model could not load.';capD.textContent='Check your connection and reload.';}
+if(!window.THREE||!THREE.OrbitControls){capT.textContent='The 3D model could not load.';capD.textContent='Check your connection and reload.';}
 else{
-const scene=new THREE.Scene();
-const cam=new THREE.PerspectiveCamera(35,1,1,1000);
-cam.position.set(34,58,92);
-const ren=new THREE.WebGLRenderer({antialias:true,alpha:true});
-ren.setPixelRatio(Math.min(devicePixelRatio,2));
-ren.shadowMap.enabled=true;
-stage.prepend(ren.domElement);
-const ctl=new THREE.OrbitControls(cam,ren.domElement);
-ctl.target.set(0,8,-1);ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI*0.49;ctl.minDistance=25;ctl.maxDistance=220;
-scene.add(new THREE.HemisphereLight(0xffffff,0x888880,0.75));
-const sun=new THREE.DirectionalLight(0xffffff,0.75);sun.position.set(40,80,30);sun.castShadow=true;
-sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-50,right:50,top:50,bottom:-50});scene.add(sun);
-const floor=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.ShadowMaterial({opacity:0.12}));
-floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
-const grid=new THREE.GridHelper(120,20,0x999990,0xbbbbb5);grid.material.transparent=true;grid.material.opacity=0.35;scene.add(grid);
+const B=viewer(stageB,[34,58,92],[0,8,-1]);views.push(B);
 const ACC=new THREE.Color('#ff6a1a');
 const C={alu:'#b8bec6',dark:'#3b4048',black:'#202020',wood:'#c9a27a',pi:'#2f8f4e',pdh:'#2c2c2c',lid:'#1f1f1f',petg:'#4a5a6a',rub:'#111111',plate:'#9aa1a9',wheel:'#2a2a2a',hold:'#e07b2a'};
 const parts=[];
@@ -130,18 +241,14 @@ function add(step,geo,col,x,y,z,o={}){
   m.castShadow=true;m.receiveShadow=true;
   const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0x000000,transparent:true,opacity:0.25}));
   m.add(e);if(o.rot)m.rotation.set(...o.rot);
-  m.userData={step,to:new THREE.Vector3(x,y,z),from:new THREE.Vector3(x+(o.dx??0),y+(o.dy??28),z+(o.dz??0)),base:new THREE.Color(col),op:o.op??1,delay:o.delay??0,edge:e};
-  scene.add(m);parts.push(m);return m;
+  m.userData={step,to:V(x,y,z),from:V(x+(o.dx??0),y+(o.dy??28),z+(o.dz??0)),base:new THREE.Color(col),op:o.op??1,delay:o.delay??0,edge:e};
+  B.scene.add(m);parts.push(m);return m;
 }
-const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
-const cyl=(r,h)=>new THREE.CylinderGeometry(r,r,h,28);
-
-// ---- sizes in inches. x = left/right (0 = middle), z = front(+)/back(-) (back edge -15), y = up ----
-const W=43.375,D=30,MOD=3.96,RY=3.75;            // rails 2 tall x 1 wide, between the module plates (2.75-4.75 in)
+// inches. x = left/right (0 = middle), z = front(+)/back(-) (back edge -15), y = up
+const W=43.375,D=30,MOD=3.96,RY=3.75;
 const BACK=W-2*MOD,SIDE=D-2*MOD,BRACE=W-2,BZ=-15+10.5,SX=W/2-0.5;
 const MX=W/2-MOD/2,MZ=D/2-MOD/2,WX=W/2-1.75,WZ=D/2-1.75;
 const LEG_CC=42.375,COLW=1.875,COLD=2.5,COLZ=-15+12,TOPY=RY+1+27;
-// 1 modules + rails
 [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(([sx,sz],i)=>{
   const d=i*0.08,x=sx*MX,z=sz*MZ;
   add(0,box(MOD,2.4,MOD),C.dark,x,RY,z,{delay:d});
@@ -150,14 +257,10 @@ const LEG_CC=42.375,COLW=1.875,COLD=2.5,COLZ=-15+12,TOPY=RY+1+27;
 });
 add(0,box(BACK,2,1),C.alu,0,RY,-14.5,{dz:-12,delay:0.35});
 [-1,1].forEach((s,i)=>add(0,box(1,2,SIDE),C.alu,s*SX,RY,0,{dx:s*12,delay:0.45+i*0.1}));
-// 2 cross brace + plugs
 add(1,box(BRACE,2,1),C.alu,0,RY,BZ);
 [-1,1].forEach((x,i)=>add(1,box(1.2,1.8,0.85),C.dark,x*(BRACE/2-0.4),RY,BZ,{dx:x*6,dy:0,delay:0.3+i*0.1}));
-// 3 gussets at the brace ends, top and bottom
 [-1,1].forEach((x,i)=>{add(2,box(3,0.12,3),C.plate,x*(SX-1.6),RY+1.06,BZ,{delay:i*0.15});add(2,box(3,0.12,3),C.plate,x*(SX-1.6),RY-1.06,BZ,{dy:-14,delay:0.3+i*0.15})});
-// 4 belly pan
 add(3,box(35,0.125,11),C.plate,0,RY-1.07,-15+5.5,{dy:-16});
-// 5 electronics
 add(4,box(7,6.5,3),C.black,0,RY-1+3.25,-9.5,{metal:0.1});
 [[-3.9,-10.9],[3.9,-10.9],[-3.9,-8.1],[3.9,-8.1]].forEach(([x,z],i)=>add(4,box(0.8,1.5,0.8),C.petg,x*0.98,RY-0.25,z,{delay:0.1+i*0.04,metal:0}));
 add(4,box(5.5,1.8,4.2),C.pdh,-10,RY-0.1,-9.5,{delay:0.25});
@@ -168,9 +271,7 @@ const HZ=D/2-MOD-0.3-1.22;
   add(4,box(3.2,0.63,2.44),C.hold,s*SX,RY+1.32,z,{delay:0.5+i*0.08,metal:0});
   [-0.72,0.72].forEach(o=>add(4,box(1.38,1.0,2.76),C.black,s*SX+o,RY+2.1,z,{delay:0.6+i*0.08}));
 });
-// 6 low LiDARs on towers (front-left, back-right)
 [[-MX,MZ],[MX,-MZ]].forEach(([x,z],i)=>{add(5,box(1.6,3.4,1.6),C.petg,x,RY+3.6,z,{delay:i*0.25,metal:0});add(5,cyl(1.9,1.4),C.lid,x,RY+6,z,{delay:i*0.25+0.12})});
-// 7 desk legs (feet off), leg plates, top, upper LiDARs
 [-1,1].forEach((s,i)=>{
   add(6,box(3,0.25,4),C.plate,s*LEG_CC/2,RY+1.13,COLZ,{delay:i*0.1});
   add(6,box(COLW,TOPY-0.6-(RY+1.25),COLD),C.black,s*LEG_CC/2,(TOPY-0.6+RY+1.25)/2,COLZ,{delay:i*0.1+0.05});
@@ -178,42 +279,44 @@ const HZ=D/2-MOD-0.3-1.22;
 add(6,box(LEG_CC+COLW,2.5,3),C.black,0,TOPY-0.5-1.25,COLZ,{delay:0.3});
 add(6,box(48,1,30),C.wood,0,TOPY,0,{dy:30,delay:0.4,metal:0,op:0.55});
 [[19,11],[-19,-11]].forEach(([x,z],i)=>add(6,cyl(1.9,1.6),C.lid,x,TOPY-1.4,z,{dy:30,delay:0.6+i*0.1}));
-// 8 bumpers + caps
 [-1,1].forEach((s,i)=>add(7,box(0.5,1.6,SIDE-1),C.rub,s*(W/2+0.25),RY,0,{dx:s*10,dy:0,delay:i*0.1,metal:0}));
 add(7,box(BACK-1,1.6,0.5),C.rub,0,RY,-15.25,{dz:-10,dy:0,delay:0.2,metal:0});
 [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(([sx,sz],i)=>add(7,box(4.4,2.6,4.4),C.petg,sx*MX,RY+0.3,sz*MZ,{delay:0.35+i*0.1,metal:0,op:0.6}));
 
-// ---- size labels: shown from their step on, orange while their step is being added ----
-const V=(x,y,z)=>new THREE.Vector3(x,y,z);
-const DIMS=[
- [0,V(0,RY+1.8,-14.5),'back rail 35-7/16 in'],
- [0,V(-SX,RY+1.8,0),'side rail 22 in'],
- [0,V(SX,RY+1.8,-5),'side rail 22 in'],
- [0,V(0,0.4,D/2+3),'frame 43-3/8 in wide'],
- [0,V(W/2+4,0.4,-8),'frame 30 in deep'],
- [0,V(MX,RY+3.8,MZ),'module 3.96 in square'],
- [0,V(0,0.3,WZ),'wheels 39-7/8 in apart'],
- [1,V(0,RY+1.8,BZ),'cross brace 41-3/8 in'],
- [1,V(-SX+4,RY+0.2,-15+5),'10 in from the back'],
- [3,V(0,RY-1.6,-15+5.5),'belly pan ~35 × 11 in'],
- [4,V(SX,RY+3.4,HZ),'SPARK holder (2 SPARKs)'],
- [5,V(-MX,RY+7.6,MZ),'LiDAR ~9 in off the floor'],
- [6,V(0,TOPY-3,COLZ+2),'legs 42-3/8 in centre to centre'],
- [6,V(0,TOPY+1.3,0),'top 48 × 30 in'],
- [6,V(-24-1,TOPY+1.3,8),'overhang 2-5/16 in'],
- [6,V(LEG_CC/2+3,RY+9,COLZ),'leg 12 in from back (not measured)']
-];
-const dimEls=DIMS.map(([s,p,t])=>{const el=document.createElement('div');el.className='dim';el.textContent=t;stage.appendChild(el);return {s,p,el}});
-let showSizes=true;
-const sizesB=document.getElementById('sizes');
-sizesB.onclick=()=>{showSizes=!showSizes;sizesB.setAttribute('aria-pressed',showSizes);sizesB.textContent=showSizes?'Sizes on':'Sizes off'};
+// sizes: a and b are the two exact points measured; off moves the dotted line clear of the part
+const T=RY+1;
+[
+ [0,{a:V(-BACK/2,T,-15),b:V(BACK/2,T,-15),off:V(0,2,0),text:'back rail 35-7/16 in'}],
+ [0,{a:V(-SX,T,-SIDE/2),b:V(-SX,T,SIDE/2),off:V(0,2,0),text:'side rail 22 in',key:'sideL'}],
+ [0,{a:V(SX,T,-SIDE/2),b:V(SX,T,SIDE/2),off:V(0,2,0),text:'side rail 22 in',key:'sideR'}],
+ [0,{a:V(-W/2,0.1,D/2),b:V(W/2,0.1,D/2),off:V(0,0,5),text:'frame 43-3/8 in wide'}],
+ [0,{a:V(W/2,0.1,-D/2),b:V(W/2,0.1,D/2),off:V(5,0,0),text:'frame 30 in deep'}],
+ [0,{a:V(-MX-MOD/2,RY+1.2,-D/2),b:V(-MX+MOD/2,RY+1.2,-D/2),off:V(0,4,0),text:'module 3.96 in square'}],
+ [0,{a:V(-WX,0.1,WZ),b:V(WX,0.1,WZ),off:V(0,0,2.5),text:'wheels 39-7/8 in apart',cls:'d'}],
+ [1,{a:V(-BRACE/2,T,BZ),b:V(BRACE/2,T,BZ),off:V(0,2,0),text:'cross brace 41-3/8 in'}],
+ [1,{a:V(-SX+4,T,-15),b:V(-SX+4,T,BZ-0.5),off:V(0,0.6,0),text:'10 in from the back',cls:'d'}],
+ [2,{a:V(SX-0.5-3,RY+1.2,BZ),b:V(SX-0.5,RY+1.2,BZ),off:V(0,2,0),text:'gusset ~3 in',cls:'d'}],
+ [3,{a:V(-17.5,RY-1.1,-4),b:V(17.5,RY-1.1,-4),off:V(0,0,3),text:'belly pan ~35 in',cls:'d'}],
+ [3,{a:V(17.5,RY-1.1,-15),b:V(17.5,RY-1.1,-4),off:V(3,0,0),text:'~11 in',cls:'d'}],
+ [4,{a:V(SX-1.6,RY+1.64,HZ+1.22),b:V(SX+1.6,RY+1.64,HZ+1.22),off:V(0,2.5,0),text:'SPARK holder 3.2 in (2 SPARKs)',cls:'d'}],
+ [5,{a:V(-MX,0,MZ),b:V(-MX,RY+6,MZ),off:V(-4,0,0),text:'LiDAR ~9-3/4 in off the floor',cls:'d'}],
+ [6,{a:V(-LEG_CC/2,RY+8,COLZ),b:V(LEG_CC/2,RY+8,COLZ),off:V(0,0,3),text:'legs 42-3/8 in centre to centre'}],
+ [6,{a:V(-24,TOPY+0.5,15),b:V(24,TOPY+0.5,15),off:V(0,2,0),text:'top 48 in'}],
+ [6,{a:V(24,TOPY+0.5,-15),b:V(24,TOPY+0.5,15),off:V(0,2,0),text:'top 30 in'}],
+ [6,{a:V(-24,T,8),b:V(-W/2,T,8),text:'overhang 2-5/16 in',cls:'d',extra:[[V(-24,TOPY-0.5,8),V(-24,T,8)]]}],
+ [6,{a:V(LEG_CC/2,TOPY-0.5,-15),b:V(LEG_CC/2,TOPY-0.5,COLZ),off:V(3,0,0),text:'leg 12 in from back (not measured)',cls:'g'}],
+ [7,{a:V(-W/2,RY,0),b:V(-W/2-0.5,RY,0),off:V(0,1.5,0),text:'bumper 1/2 in',cls:'d'}]
+].forEach(([s,o])=>{const d=B.dim(o);d.step=s});
 
+let step=-1,t=1,playing=false,speed=0.5,pause=0,showSizes=true;
+B.show=d=>showSizes&&d.step===step&&t>=0.6;
+const sizesB=document.getElementById('sizesB'),allB=document.getElementById('allB');
+sizesB.onclick=()=>{showSizes=!showSizes;sizesB.setAttribute('aria-pressed',showSizes);sizesB.textContent=showSizes?'Sizes on':'Sizes off'};
+allB.onclick=()=>{B.all=!B.all;allB.setAttribute('aria-pressed',B.all)};
 const lis=[...ol.children],prog=document.getElementById('prog'),playB=document.getElementById('play');
-let step=-1,t=1,playing=false,speed=0.5,pause=0;
-const DUR=2.6;
-const ease=x=>x<0?0:x>1?1:1-Math.pow(1-x,3);
+const DUR=2.6,ease=x=>x<0?0:x>1?1:1-Math.pow(1-x,3);
 function setStep(n,animate){
-  step=Math.max(-1,Math.min(STEPS.length-1,n));t=animate?0:1;
+  step=Math.max(-1,Math.min(STEPS.length-1,n));t=animate?0:1;B.active=null;
   lis.forEach((li,i)=>{li.classList.toggle('done',i<step);li.classList.toggle('on',i===step)});
   if(step<0){capT.textContent='Ready';capD.textContent='Press Play to watch the frame come together.'}
   else{capT.textContent=`${step+1}. ${STEPS[step][0]}`;capD.textContent=STEPS[step][1]}
@@ -227,40 +330,84 @@ document.getElementById('reset').onclick=()=>{setPlaying(false);setStep(-1,false
 document.getElementById('speed').onchange=e=>speed=+e.target.value;
 lis.forEach((li,i)=>li.onclick=()=>{setPlaying(false);setStep(i,true)});
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function update(){
+B.tick=dt=>{
+  if(t<1)t=Math.min(1,t+(reduce?1:dt*speed/DUR));
+  else if(playing&&!B.active){pause+=dt;if(pause>1.2/speed){pause=0;if(step<STEPS.length-1)setStep(step+1,true);else setPlaying(false)}}
   parts.forEach(m=>{
     const u=m.userData;let a;
     if(u.step<step)a=1;else if(u.step>step)a=0;else a=ease(t*1.8-u.delay);
-    m.visible=a>0;
-    m.position.lerpVectors(u.from,u.to,a);
+    m.visible=a>0;m.position.lerpVectors(u.from,u.to,a);
     m.material.color.copy(u.base);if(u.step===step)m.material.color.lerp(ACC,0.85);
-    m.material.opacity=u.op*Math.min(1,a*2);
-    m.material.depthWrite=u.op===1;
+    m.material.opacity=u.op*Math.min(1,a*2);m.material.depthWrite=u.op===1;
     u.edge.material.opacity=0.25*Math.min(1,a*2);
   });
-}
-const pv=new THREE.Vector3();
-function labels(){
-  const w=stage.clientWidth,h=stage.clientHeight;
-  for(const d of dimEls){
-    const on=showSizes&&d.s===step&&t>=0.6;
-    if(!on){d.el.style.display='none';continue}
-    pv.copy(d.p).project(cam);
-    if(pv.z>1){d.el.style.display='none';continue}
-    d.el.style.display='';
-    d.el.style.left=((pv.x+1)/2*w)+'px';d.el.style.top=((1-pv.y)/2*h)+'px';
+};
+setStep(-1,false);
+
+// =================== TAB 2: the standing desk ===================
+const TOP_W=48,TOP_D=30,TOP_T=1,COL_OUT=44.25,COL_IN=40.5;
+const CW=(COL_OUT-COL_IN)/2,CCC=(COL_OUT+COL_IN)/2,CD=2.5,CZ=-15+12;
+const FOOT_OUT=45,FOOT_IN=39.5,FW=(FOOT_OUT-FOOT_IN)/2,FCC=(FOOT_OUT+FOOT_IN)/2,FL=22,FH=1.25,BEAM_H=2.5,BEAM_D=3;
+const rows=[
+ ['Desk top width',48,'m','you: 4 ft'],['Desk top depth',30,'m','you'],
+ ['Leg columns, outside to outside',COL_OUT,'m','you, on the thickest (bottom) section'],['Leg columns, inside to inside',COL_IN,'m','you, same section'],
+ ['Each column, left-right',CW,'d','(44-1/4 - 40-1/2) / 2. You said about 2 in'],['Columns, centre to centre',CCC,'d','the frame\'s side rails go right under these'],
+ ['Feet, outside to outside',FOOT_OUT,'m','you'],['Feet, inside to inside',FOOT_IN,'m','you'],['Each foot, left-right',FW,'d','you said 2-3/4 in: matches'],
+ ['Column front-to-back',CD,'g','not measured'],['Column centre from the back edge of the top',12,'g','not measured: decides where the legs sit on the frame'],
+ ['Foot length, front to back',FL,'g','from a shop listing of the small base (21.9 in)'],['Desk top thickness',TOP_T,'g','not measured'],['Height range','27 - 47 in','g','from a shop listing of the Float']];
+document.getElementById('sizes').innerHTML=rows.map(([n,v,t,s])=>`<li><b>${n}</b><em class="tag ${t}">${typeof v==='number'?frac(v):v}</em><span>${{m:'Measured',d:'Worked out',g:'Guess'}[t]}: ${s}</span></li>`).join('');
+const Dv=viewer(document.getElementById('stageD'),[62,58,78],[0,14,0]);views.push(Dv);
+Dv.ctl.minDistance=30;
+const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:0.8,metalness:0.05});
+const mTop=mat(0xd9c7a7),mLeg=mat(0x2b2b2b),mFoot=mat(0x3a3a3a);
+let dparts=[];
+const dbox=(w,h,d,x,y,z,m)=>{const b=new THREE.Mesh(box(w,h,d),m);b.position.set(x,y,z);b.castShadow=true;Dv.scene.add(b);dparts.push(b)};
+const hIn=document.getElementById('h'),feetB=document.getElementById('feet');
+function buildDesk(){
+  dparts.forEach(p=>Dv.scene.remove(p));dparts=[];Dv.clearDims();
+  const H=+hIn.value,feet=feetB.getAttribute('aria-pressed')==='true',base=feet?FH:0;
+  dbox(TOP_W,TOP_T,TOP_D,0,H-TOP_T/2,0,mTop);
+  dbox(CCC+CW,BEAM_H,BEAM_D,0,H-TOP_T-BEAM_H/2,CZ,mLeg);
+  for(const s of [-1,1]){
+    const ch=H-TOP_T-BEAM_H-base;
+    dbox(CW,ch,CD,s*CCC/2,base+ch/2,CZ,mLeg);
+    if(feet)dbox(FW,FH,FL,s*FCC/2,FH/2,CZ,mFoot);
   }
+  const cy=base+6,fz=CZ+CD/2;
+  Dv.dim({a:V(-24,H,-15),b:V(24,H,-15),off:V(0,2.5,0),text:'top 48 in'});
+  Dv.dim({a:V(24,H,-15),b:V(24,H,15),off:V(2.5,0,0),text:'top 30 in'});
+  Dv.dim({a:V(-COL_OUT/2,cy,fz),b:V(COL_OUT/2,cy,fz),off:V(0,7,0.3),text:'columns outside '+frac(COL_OUT)});
+  Dv.dim({a:V(-COL_IN/2,cy,fz),b:V(COL_IN/2,cy,fz),off:V(0,3.5,0.3),text:'inside '+frac(COL_IN)});
+  Dv.dim({a:V(-CCC/2,cy,fz),b:V(CCC/2,cy,fz),off:V(0,0,0.3),text:'centre to centre '+frac(CCC),cls:'d'});
+  Dv.dim({a:V(CCC/2-CW/2,cy,fz),b:V(CCC/2+CW/2,cy,fz),off:V(0,11,0.3),text:'column '+frac(CW),cls:'d'});
+  Dv.dim({a:V(-CCC/2-CW/2,cy+14,CZ-CD/2),b:V(-CCC/2-CW/2,cy+14,CZ+CD/2),off:V(-0.4,0,0),text:'column depth '+frac(CD)+'?',cls:'g'});
+  Dv.dim({a:V(-CCC/2,H-TOP_T,-15),b:V(-CCC/2,H-TOP_T,CZ),off:V(0,-0.6,0),text:'12 in from back?',cls:'g'});
+  Dv.dim({a:V(-24,0,15),b:V(-24,H,15),off:V(-4,0,3),text:'height '+frac(H),cls:'d'});
+  if(feet){
+    Dv.dim({a:V(-FOOT_OUT/2,0.1,CZ+FL/2),b:V(FOOT_OUT/2,0.1,CZ+FL/2),off:V(0,0,3),text:'feet outside 45 in'});
+    Dv.dim({a:V(-FOOT_IN/2,FH,CZ+FL/2-1.5),b:V(FOOT_IN/2,FH,CZ+FL/2-1.5),off:V(0,0.2,0),text:'feet inside '+frac(FOOT_IN)});
+    Dv.dim({a:V(FCC/2+FW/2,0.1,CZ-FL/2),b:V(FCC/2+FW/2,0.1,CZ+FL/2),off:V(1.5,0,0),text:'foot '+frac(FL)+'?',cls:'g'});
+  }
+  document.getElementById('hv').textContent=frac(H);
 }
-function size(){const w=stage.clientWidth,h=stage.clientHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
-const ro=new ResizeObserver(size);ro.observe(stage);
+hIn.addEventListener('input',buildDesk);
+feetB.onclick=()=>{const on=feetB.getAttribute('aria-pressed')!=='true';feetB.setAttribute('aria-pressed',on);feetB.textContent=on?'Feet on':'Feet off';buildDesk()};
+const allD=document.getElementById('allD');
+allD.onclick=()=>{Dv.all=!Dv.all;allD.setAttribute('aria-pressed',Dv.all)};
+let front=false;
+document.getElementById('view').onclick=e=>{front=!front;e.currentTarget.textContent=front?'Corner view':'Front view';
+  if(front)Dv.cam.position.set(0,26,95);else Dv.cam.position.set(62,58,78);Dv.ctl.target.set(0,14,0)};
+buildDesk();
+
+// ---------- one loop, draws whichever tab is showing ----------
 let last=performance.now();
 function loop(now){
   const dt=Math.min(0.05,(now-last)/1000);last=now;
-  if(t<1)t=Math.min(1,t+(reduce?1:dt*speed/DUR));
-  else if(playing){pause+=dt;if(pause>1.2/speed){pause=0;if(step<STEPS.length-1)setStep(step+1,true);else setPlaying(false)}}
-  update();ctl.update();ren.render(scene,cam);labels();requestAnimationFrame(loop);
+  B.tick(dt);
+  for(const v of views)if(v.stage.offsetParent!==null)v.frame();
+  requestAnimationFrame(loop);
 }
-setStep(-1,false);size();requestAnimationFrame(loop);
+views.forEach(v=>v.size());requestAnimationFrame(loop);
 }
 }
 </script>

@@ -616,3 +616,5 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **3D build view updated** (public artifact 3VZa6rN27kqfwtLT4K1jvQ, owner asked): 43-3/8 x 30 frame, 8 steps, the
   current step's sizes labelled, cut list beside it; source saved as hardware/cad/frame_layout/assembly_view.html.
   Day wrapped up: summary at the top of the 18 Dec section in NEXT-SESSION.
+- **3D build view, v2** (owner asked): tap any size label for a thick dotted line with a dot on each end showing exactly
+  what it measures ("All lines" shows them all), and a second tab, "The standing desk", with the desk model.
