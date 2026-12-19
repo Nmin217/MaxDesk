@@ -6,6 +6,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 ## 2026-12-19
 
 - CAN HAT and USB hub **not here yet** (were due 18 Dec): CAN day waits. Owner checked the corners (caps/bolts): fine.
+- Owner tightened the terminal HAT standoffs.
 
 ## 2026-12-18
 
