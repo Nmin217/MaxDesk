@@ -10,7 +10,9 @@
  *                        -> { state, target, bearingDeg, dist, speed, wheels: [{ angle, speed }], people }
  *   bf.reset()
  *
- * Who it follows: on start, the nearest confirmed person within `pickRange` (3 m). It keeps that person's track ID.
+ * Who it follows: the nearest confirmed person within `pickRange` (3 m) who is WALKING (moved 30 cm since first seen, and over `pickSpeed`, 0.25 m/s):
+ * a still thing is never picked (on the real bench a bag 1 m away was taken for "you", 2026-12-19). It keeps that
+ * person's track ID, so once picked you may stand still. pickMoving: false = pick still people too (tests).
  * Lost for `lostS` (1 s): wheels stop and it looks again (nearest person). Nobody: wheels stop, keep their angle.
  * Speed: 0 within `near`, then grows 0.5 m/s per metre past it, up to `maxSpeed` (0.3 m/s on the bench). The wheels
  * always point at the person (pure sideways/forward drive, no turning of the frame), so you can see them track you.
@@ -18,7 +20,8 @@
 const { createPersonTracker } = require('./person_tracker');
 const { createKinematics, wrapAngle } = require('./swerve');
 
-function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pickRange = 3, lostS = 1, maxRange = 6 } = {}) {
+function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pickRange = 3, lostS = 1, maxRange = 6,
+  pickMoving = true, pickSpeed = 0.25 } = {}) {
   if (!Array.isArray(modules) || modules.length < 2) throw new Error('bench follow: need the wheel spots (modules)');
   const kin = createKinematics(modules);
   let tracker = createPersonTracker({ maxRange }), targetId = null, lastSeen = -Infinity, angles = modules.map(() => 0);
@@ -34,7 +37,7 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
       return out('lost', null, people);
     } else {
       targetId = null;
-      const cands = people.map(p => ({ p, d: Math.hypot(p.x, p.y) })).filter(c => c.d <= pickRange).sort((a, b) => a.d - b.d);
+      const cands = people.map(p => ({ p, d: Math.hypot(p.x, p.y) })).filter(c => c.d <= pickRange && (!pickMoving || (c.p.moved && c.p.speed >= pickSpeed))).sort((a, b) => a.d - b.d);
       if (cands.length) { tgt = cands[0].p; targetId = tgt.id; lastSeen = t; }
     }
     if (!tgt) return out('looking', null, people);

@@ -27,12 +27,12 @@ function run(bf, secs, fn, t0 = 0) {
 }
 
 test('nobody there: looking, wheels still', () => {
-  const r = run(createBenchFollow({ modules: MODS }), 1, () => []);
+  const r = run(createBenchFollow({ modules: MODS, pickMoving: false }), 1, () => []);
   assert.equal(r.state, 'looking'); assert.ok(r.wheels.every(w => w.speed === 0));
 });
 
 test('person 3 m straight ahead: all wheels point forward and roll toward them', () => {
-  const r = run(createBenchFollow({ modules: MODS }), 1, () => [[2.5, 0]]);
+  const r = run(createBenchFollow({ modules: MODS, pickMoving: false }), 1, () => [[2.5, 0]]);
   assert.equal(r.state, 'driving');
   assert.ok(Math.abs(r.dist - 2.5) < 0.15, `dist ${r.dist}`);
   for (const w of r.wheels) { assert.ok(angDiff(deg(w.angle), 0) < 5 || angDiff(deg(w.angle), 180) < 5, `angle ${deg(w.angle)}`); assert.ok(Math.abs(w.speed) > 0.2); }
@@ -40,14 +40,14 @@ test('person 3 m straight ahead: all wheels point forward and roll toward them',
 });
 
 test('person 1 m to the left: wheels point left (+90 deg) but do not roll', () => {
-  const r = run(createBenchFollow({ modules: MODS }), 1, () => [[0, 1.0]]);
+  const r = run(createBenchFollow({ modules: MODS, pickMoving: false }), 1, () => [[0, 1.0]]);
   assert.equal(r.state, 'pointing');
   assert.ok(angDiff(r.bearingDeg, 90) < 5, `bearing ${r.bearingDeg}`);
   for (const w of r.wheels) { assert.equal(w.speed, 0); assert.ok(angDiff(deg(w.angle), 90) < 5); }
 });
 
 test('walking round the LiDAR at 2 m: the wheels follow them round', () => {
-  const bf = createBenchFollow({ modules: MODS });
+  const bf = createBenchFollow({ modules: MODS, pickMoving: false });
   const pos = t => [[2 * Math.cos(0.5 * t), 2 * Math.sin(0.5 * t)]];   // 1 m/s round a 2 m circle
   run(bf, 1, pos);
   for (const T of [2, 4, 6]) {
@@ -59,7 +59,7 @@ test('walking round the LiDAR at 2 m: the wheels follow them round', () => {
 });
 
 test('keeps the first person when a second one walks past closer', () => {
-  const bf = createBenchFollow({ modules: MODS });
+  const bf = createBenchFollow({ modules: MODS, pickMoving: false });
   const r1 = run(bf, 1, () => [[2.5, 0]]);
   const id = r1.target.id;
   const r2 = run(bf, 2, t => [[2.5, 0], [1.2, -2 + (t - 1)]], 1);   // the other walks across at 1 m/s, 1.2 m away
@@ -68,13 +68,23 @@ test('keeps the first person when a second one walks past closer', () => {
 });
 
 test('target hidden briefly: holds still; gone for good: picks the next nearest person', () => {
-  const bf = createBenchFollow({ modules: MODS });
+  const bf = createBenchFollow({ modules: MODS, pickMoving: false });
   run(bf, 1, () => [[2.5, 0], [0, -2.8]]);
   // the tracker coasts a person for 0.5 s after the last sighting; then 'lost' (wheels hold) for 1 s
   let r = run(bf, 1.0, () => [[0, -2.8]], 1);
   assert.equal(r.state, 'lost'); assert.ok(r.wheels.every(w => w.speed === 0));
   r = run(bf, 1.5, () => [[0, -2.8]], 2);
   assert.ok(angDiff(r.bearingDeg, -90) < 6, `switched to the one on the right (farther, so not picked first): ${r.bearingDeg}`);
+});
+
+test('real bench: a still bag is never picked, the person walking past is', () => {
+  const bf = createBenchFollow({ modules: MODS });
+  let r = run(bf, 2, () => [[-0.8, 0.45]]);                       // a bag behind-left, 0.9 m: looks like a blob
+  assert.equal(r.state, 'looking', 'still thing not picked');
+  r = run(bf, 2, t => [[-0.8, 0.45], [2.2, -1.5 + (t - 2)]], 2);  // you walk across in front at 1 m/s
+  assert.ok(r.target && Math.abs(r.target.x - 2.2) < 0.3, `picked the walker: ${JSON.stringify(r.target)}`);
+  r = run(bf, 2, () => [[-0.8, 0.45], [2.2, 0.5]], 4);            // you stop: still followed
+  assert.ok(r.target && Math.abs(r.target.x - 2.2) < 0.3, 'kept while standing still');
 });
 
 test('bad setup is refused', () => {

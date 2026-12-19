@@ -5,7 +5,7 @@
  *
  *   const tr = createPersonTracker();
  *   tr.update(points, t)   once per new scan: points [{ x, y }] in map metres (x right, y down), t in seconds
- *   tr.tracks()            confirmed people: [{ id, x, y, vx, vy, speed, seenAgo }]
+ *   tr.tracks()            confirmed people: [{ id, x, y, vx, vy, speed, seenAgo, moved }] (moved: 30 cm+ since first seen)
  *
  * How:
  *   - Static things fade out: every 10 cm cell keeps a count of scans it was hit in. A cell hit in most scans for
@@ -96,7 +96,7 @@ function createPersonTracker({ maxRange = 6 } = {}) {
     },
     tracks(now = lastT) {
       return tracks.filter(tr => tr.hits >= CONFIRM).map(tr => ({ id: tr.id, x: tr.x, y: tr.y, vx: tr.vx, vy: tr.vy,
-        speed: Math.hypot(tr.vx, tr.vy), seenAgo: now === null ? 0 : now - tr.seenAt }));
+        speed: Math.hypot(tr.vx, tr.vy), seenAgo: now === null ? 0 : now - tr.seenAt, moved: tr.moved }));
     },
     reset() { tracks = []; statics.clear(); lastT = null; }
   };
