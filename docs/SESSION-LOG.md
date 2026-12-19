@@ -8,6 +8,17 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - CAN HAT and USB hub **not here yet** (were due 18 Dec): CAN day waits. Owner checked the corners (caps/bolts): fine.
 - Owner tightened the terminal HAT standoffs.
 - Pi 5 password set by the owner (`sudo passwd maxdesk`, typed only in a terminal; `passwd -S` = P, set 2026-12-19). SSH stays key-only.
+- **Two frame versions in the software** (`robot/pi/frames.js`, d647516): `"frame": "new"` (default: 43-3/8 x 30,
+  wheels 39-7/8 x 26-1/2 in, low LiDARs over the FL/BR modules, bay 19 in deep) and `"frame": "current"` (the old 48 x 30
+  plan's numbers). desk.json "frame", `pi_dry_run.js --frame`. Found on the way: from the new LiDAR spots a 6 cm chair
+  column reads 6.2-6.6 cm, over bay watch's 6.5 cm limit, so it is taken for a leg (desk refuses: the safe side).
+  Measure the real chair's column and set "bay": {"columnMax"} (the test chair is now a 5 cm bare column).
+- **Bench follow-me** (c53626d): `robot/pi/bench_follow.js` + `tools/bench_follow.js --lidar <port>` (web view :8791,
+  PRETEND wheels until the CAN HAT): nearest person within 3 m, wheels point at them, roll past 1.5 m (0.3 m/s cap),
+  keeps the same person, lost = hold. 7 tests. On the Pi 5 (Linux): frames, bench follow, swerve, LiDAR bus, safety
+  inputs tests all pass. **Not yet tried with a person walking round the real LiDAR.** verify.sh laptop: 44 pass, the
+  usual 7 Windows-only fails. Run it: `sudo systemctl stop maxdesk-dryrun`, then `node tools/bench_follow.js --lidar
+  /dev/serial/by-id/usb-Silicon_Labs_CP2102N...`, open http://10.3.29.182:8791, start the service again after.
 
 ## 2026-12-18
 
