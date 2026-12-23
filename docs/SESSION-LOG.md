@@ -86,6 +86,12 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   of this frame: `--lidar <by-id> --yaw 180 --lidar-at 0.216,0.216`. Check on the floor: table 0.84 m ahead and a
   wall 3.2 m behind, seen in the right directions. The 'nothing rolls' test checks had read a missing field and could
   never fail: fixed (velocityRpm).
+- **First floor driving (laptop controller, wall stop):** drove into a whiteboard stand: the LiDAR had been turned to
+  face FORWARD but pi_bench still had --yaw 180, so the room was mirrored (the board ahead looked like 'behind').
+  Now `--yaw 0 --lidar-at 0.216,0.216` (LiDAR on the front-left corner, low on the module). Added LB+RB = override
+  the wall stop at half speed (15dc10e). Laptop page fixed (a raw newline broke its script; test added, 18ca60b).
+  USB hub dropped 12 times while driving (motor noise on the A-to-A data cable?): the LiDAR is now straight into a
+  Pi USB port. **Whenever the LiDAR is moved or turned, the --yaw / --lidar-at must change with it.**
 - Live LiDAR view (tools/lidar_view.py) shown to the owner; the Pi's address changed to 10.3.12.134 (use maxdesk5.local).
 - **Next:** find how REVLib 2025 turns on status 46/5. Simplest proof: roboRIO back on the chain, Pi listening from
   the moment the roboRIO boots (candump), run module-test once, then unplug the roboRIO and see if 46/5 keeps coming.
