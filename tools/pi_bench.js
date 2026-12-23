@@ -324,17 +324,18 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       }
       // Mode changes only while not enabled, like the roboRIO version.
       const rb = pad.connected && pad.button('rb');
-      const nextP = pad.pressed('start'), prevP = pad.pressed('back');
+      const ks = pad.takeModeStep ? pad.takeModeStep() : 0;   // Tab / Shift+Tab on the laptop page
+      const nextP = pad.pressed('start') || ks > 0, prevP = pad.pressed('back') || ks < 0;
       if ((nextP || prevP) && kb) { /* ignore while arrow-key driving */ }
-      else if ((nextP || prevP) && autoFollow) say('Hands-free Follow: the mode is fixed.');
       else if ((nextP || prevP) && !rb) {
         mode = (mode + (nextP ? 1 : MODES.length - 1)) % MODES.length;
-        say(`Mode ${mode + 1}/${MODES.length}: ${MODES[mode]}. Hold RB to run it. (Start = next, Back = previous)`);
+        say(`Mode ${mode + 1}/${MODES.length}: ${MODES[mode]}. ${autoFollow && MODES[mode] === 'Follow' ? 'Runs by itself (hands-free).' : 'Hold RB to run it.'} (Start or Tab = next, Back or Shift+Tab = previous)`);
       } else if ((nextP || prevP) && rb) say('Let go of RB first to change the mode.');
 
       const pageOk = !needPage || pad.pageAlive;
       if (needPage && pageOk !== lastPageOk) { lastPageOk = pageOk; say(pageOk ? 'Laptop page connected: hands-free Follow running.' : 'Laptop page NOT connected: stopped (open http://localhost:8792 to run).'); }
-      const want = (rb || (autoFollow && pageOk)) && !pad.stopped && MODES[mode] !== 'Readout' && bus.alive !== false;
+      // Hands-free = Follow runs by itself; every other mode still needs RB (or arrow keys).
+      const want = (rb || (autoFollow && pageOk && MODES[mode] === 'Follow')) && !pad.stopped && MODES[mode] !== 'Readout' && bus.alive !== false;
       if (want && !enabled) {
         const miss = missing();
         if (miss.length && MODES[mode] !== 'Self test') {

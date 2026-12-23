@@ -319,6 +319,21 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     assert.equal(bench.mode, 'Follow');
     [1, 3, 5, 7].forEach(id => near(bus.status(id).velocityRpm || 0, 0, 1, 'stopped ' + id));
   });
+  test('Tab on the laptop page changes the mode; hands-free runs only in Follow', () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad');
+    let t = 0;
+    const pad = createRemotePad({ listen: false, now: () => t * 1000 });
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const bench = createBench({ bus, pad, now: () => t, print: () => {}, follow: () => null, followRoll: true,
+      autoFollow: true, needPage: true, guard: () => ({ pts: [], ageS: 0 }), followReset: () => {} });
+    const step = n => { for (let i = 0; i < n; i++) { t += DT; pad.pageSeen(); bus.step && bus.step(DT); bench.step(); } };
+    step(10); assert.equal(bench.mode, 'Follow'); assert.equal(bench.enabled, true);
+    pad.modeKey(1); step(10); assert.equal(bench.mode, 'Readout'); assert.equal(bench.enabled, false);
+    pad.modeKey(1); step(1); assert.equal(bench.mode, 'Self test');
+    step(20); assert.equal(bench.enabled, false, 'Self test does not start by itself');
+    pad.modeKey(-1); pad.modeKey(-1); step(1); pad.modeKey(-1); step(10); assert.equal(bench.mode, 'Follow');
+    assert.equal(bench.enabled, true);
+  });
   test('the laptop page STOP button disables until Resume', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');
     let t = 0;

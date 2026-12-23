@@ -19,7 +19,7 @@ const AXES = ['lx', 'ly', 'rx', 'ry'];
 
 function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now = () => Date.now(), listen = true,
   log = () => {} } = {}) {
-  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false;
+  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0;
   const edges = new Set();
   let wasConnected = false;
 
@@ -50,6 +50,8 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     get keyboard() { return pad.connected && !!state.kb; },
     setStatus(s) { status = s; },
     get stopped() { return stopped; },
+    takeModeStep() { const v = modeStep; modeStep = 0; return v; },   // Tab / Shift+Tab on the page (once)
+    modeKey(d) { modeStep = d; },
     takeLook() { const v = lookReq; lookReq = false; return v; },   // the page's 'Find me again' button (once)
     look() { lookReq = true; },
     pageSeen() { pageAt = now(); },                               // (tests) as if the page asked
@@ -66,6 +68,8 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
       if (req.method === 'GET' && req.url === '/status') {   // the page asks this even with no controller
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         res.end(JSON.stringify(status || {}));
+      } else if (req.method === 'POST' && (req.url === '/next' || req.url === '/prev')) {
+        modeStep = req.url === '/next' ? 1 : -1; res.writeHead(204); res.end();
       } else if (req.method === 'POST' && req.url === '/look') {
         lookReq = true; res.writeHead(204); res.end();
       } else if (req.method === 'POST' && (req.url === '/stop' || req.url === '/resume')) {
@@ -121,7 +125,8 @@ setInterval(poll,500);poll();
 document.getElementById('stop').onclick=()=>fetch('/stop',{method:'POST'});
 document.getElementById('look').onclick=()=>fetch('/look',{method:'POST'});
 document.getElementById('resume').onclick=()=>fetch('/resume',{method:'POST'});
-document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();fetch('/stop',{method:'POST'})}});
+document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();fetch('/stop',{method:'POST'})}
+ if(e.key==='Tab'){e.preventDefault();if(!e.repeat)fetch(e.shiftKey?'/prev':'/next',{method:'POST'})}});
 // Arrow keys drive (Cart, gentle): Up/Down = forward/back, Left/Right = turn on the spot. Let go = stop.
 const K={};const AK=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
 document.addEventListener('keydown',e=>{if(AK.includes(e.key)){e.preventDefault();K[e.key]=true}});
