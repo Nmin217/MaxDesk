@@ -23,7 +23,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
   // nothing; anything else needs the 6-digit code shown on the laptop page, once (a cookie). STOP never needs it.
   const lanCode = lan ? (code || String(require('crypto').randomInt(0, 1e6)).padStart(6, '0')) : null;
   let badTries = 0, lockedUntil = 0;
-  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null, speedStep = 0, gotoReq = null, mapProvider = null;
+  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null, speedStep = 0, gotoReq = null, mapProvider = null, places = null;
   const edges = new Set();
   let wasConnected = false;
 
@@ -59,6 +59,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     takeSpeedStep() { const v = speedStep; speedStep = 0; return v; },   // Slower / Faster on the page
     speedKey(d) { speedStep += d; },
     setMapProvider(fn) { mapProvider = fn; },
+    setPlaces(p) { places = p; },   // { list() -> [{name,x,y}], save(name), remove(name) }: named spots on the office map
     takeGoto() { const v = gotoReq; gotoReq = null; return v; },   // a tap on an empty spot of the map (once)
     goto(x, y) { gotoReq = { x, y }; },
     takePick() { const v = pickReq; pickReq = null; return v; },   // the page's map: 'that dot is me' (once)
@@ -93,7 +94,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
       }
       if (++badTries >= 5) { lockedUntil = now() + 60000; badTries = 0; log('Phone page: 5 wrong codes, locked for 60 s.'); }
     }
-    res.writeHead(req.url.startsWith('/status') || req.method === 'POST' ? 403 : 200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    res.writeHead(req.url.startsWith('/status') || req.url === '/map' || req.method === 'POST' ? 403 : 200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     res.end(CODE_PAGE(m ? (now() < lockedUntil ? 'Too many wrong codes: wait a minute.' : 'Wrong code, try again.') : ''));
     return false;
   }
@@ -114,6 +115,15 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
         res.writeHead(mapProvider ? 200 : 404, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         let m = null; try { m = mapProvider ? mapProvider() : null; } catch (_) { m = null; }
         res.end(JSON.stringify(m || {}));
+      } else if (req.method === 'POST' && req.url.startsWith('/place/')) {   // named spots: save / go / del
+        const q = new URL(req.url, 'http://x'), act = q.pathname.slice(7), name = (q.searchParams.get('name') || '').trim().slice(0, 30);
+        let out = { ok: false };
+        if (places && name) {
+          if (act === 'save') out = { ok: !!places.save(name) };
+          else if (act === 'del') out = { ok: !!places.remove(name) };
+          else if (act === 'go') { const p = places.list().find(v => v.name === name); if (p) { gotoReq = { x: p.x, y: p.y, frame: 'map', place: p.name }; out = { ok: true }; } }
+        }
+        res.writeHead(out.ok ? 200 : 400, { 'content-type': 'application/json' }); res.end(JSON.stringify(out));
       } else if (req.method === 'POST' && req.url.startsWith('/goto?')) {
         const q = new URL(req.url, 'http://x').searchParams, x = +q.get('x'), y = +q.get('y'), mx = +q.get('mx'), my = +q.get('my');
         if (q.has('mx') && Number.isFinite(mx) && Number.isFinite(my) && Math.hypot(mx, my) < 100) gotoReq = { x: mx, y: my, frame: 'map' };
@@ -180,6 +190,10 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
 <div id="help" style="font-size:20px;color:#9ecbff;margin:8px 0"></div><div id="rb" class="rb">RB (hold to drive)</div>
  <div style="margin-top:12px"><button id="summon" style="font-size:26px;font-weight:700;padding:12px 34px;background:#ff8a2a;color:#000;border:0;border-radius:12px;cursor:pointer">SUMMON</button>
  <button id="view" style="font-size:18px;padding:10px 16px;margin-left:8px;border-radius:10px;display:none">Office map</button>
+ <div id="places" style="margin-top:10px;display:none"><span style="color:#9ecbff;font-size:18px">Places:</span> <span id="plist"></span>
+ <button id="psave" style="font-size:16px;padding:8px 12px;border-radius:10px">+ Save where the robot is</button>
+ <button id="pdel" style="font-size:16px;padding:8px 12px;border-radius:10px">Remove a place</button>
+ <div style="color:#aaa;font-size:14px">Park the robot at a spot you use (your desk), tap "+ Save", name it. Then tap the name from anywhere = it drives there and finds you.</div></div>
 <span id="sumhint" style="margin-left:12px;font-size:20px;color:#ff8a2a"></span><br><canvas id="map" width="420" height="420" style="max-width:100%;background:#1b1b1b;border-radius:10px;cursor:crosshair"></canvas>
 <div style="color:#9ecbff;font-size:16px">People the LiDAR sees (robot in the middle, its front at the top). <b>Click the dot that is you</b> to follow you. <b>SUMMON</b>, then tap a spot = it drives there (orange X), then follows you. Green = the one it follows.</div></div>
 <div id="pad" style="margin-top:12px;user-select:none;-webkit-user-select:none">
@@ -213,9 +227,15 @@ function drawMap(){if(office)return drawOffice();MX.clearRect(0,0,420,420);MX.st
  if(goal){const [gx,gy]=toPx(goal);MX.strokeStyle='#ff8a2a';MX.lineWidth=4;MX.beginPath();MX.moveTo(gx-10,gy-10);MX.lineTo(gx+10,gy+10);MX.moveTo(gx+10,gy-10);MX.lineTo(gx-10,gy+10);MX.stroke();MX.lineWidth=1}
  for(const p of people){const [x,y]=toPx(p);MX.beginPath();MX.arc(x,y,p.id===tid?13:10,0,7);MX.fillStyle=p.id===tid?'#3ddc84':'#9ecbff';MX.fill();
   MX.fillStyle='#000';MX.font='bold 11px system-ui';MX.textAlign='center';MX.fillText(p.id,x,y+4);MX.textAlign='start'}}
-let armed=false,office=false,M=null,mapImg=null,mapKey='';
+let armed=false,office=false,M=null,mapImg=null,mapKey='',plKey='';
+function drawPlaces(){const L=(M&&M.places)||[],k=JSON.stringify(L);$('places').style.display='';if(k===plKey)return;plKey=k;const el=$('plist');el.innerHTML='';
+ if(!L.length){el.textContent='(none yet) ';return}
+ for(const p of L){const b=document.createElement('button');b.textContent='Go to: '+p.name;b.style.cssText='font-size:20px;font-weight:700;padding:10px 16px;margin:4px;border-radius:10px;background:#ff8a2a;color:#000;border:0';
+  b.onclick=()=>fetch('/place/go?name='+encodeURIComponent(p.name),{method:'POST'});el.appendChild(b)}}
+$('psave').onclick=()=>{const n=prompt('Name for the spot where the robot is now (e.g. My desk):');if(n&&n.trim())fetch('/place/save?name='+encodeURIComponent(n.trim()),{method:'POST'}).then(()=>{plKey='';pollMap()})};
+$('pdel').onclick=()=>{const n=prompt('Name of the place to remove:');if(n&&n.trim())fetch('/place/del?name='+encodeURIComponent(n.trim()),{method:'POST'}).then(()=>{plKey='';pollMap()})};
 $('view').onclick=()=>{office=!office;$('view').textContent=office?'Near me':'Office map';drawMap()};
-async function pollMap(){try{const r=await fetch('/map',{cache:'no-store'});if(!r.ok)return;M=await r.json();$('view').style.display='';
+async function pollMap(){try{const r=await fetch('/map',{cache:'no-store'});if(!r.ok)return;M=await r.json();$('view').style.display='';drawPlaces();
  if(M.image&&M.image.w){const k=M.image.w+'x'+M.image.h+':'+M.image.cells.length+':'+M.image.cells.slice(0,64)+M.image.cells.slice(-64)+M.image.x0;
   if(k!==mapKey){mapKey=k;const c=document.createElement('canvas');c.width=M.image.w;c.height=M.image.h;const g=c.getContext('2d'),d=g.createImageData(M.image.w,M.image.h);
    for(let j=0;j<M.image.h;j++)for(let i=0;i<M.image.w;i++){const v=M.image.cells[j*M.image.w+i],o=((M.image.h-1-j)*M.image.w+i)*4;
@@ -229,6 +249,7 @@ const oPx=(p,F)=>[F.ox+p.x*F.s,F.oy-p.y*F.s];
 function drawOffice(){MX.clearRect(0,0,420,420);if(!M||!M.image||!M.image.w){MX.fillStyle='#aaa';MX.fillText('No office map yet: drive around a bit.',20,200);return}
  const F=ofit(),im=M.image;MX.imageSmoothingEnabled=false;
  const [ax,ay]=oPx({x:im.x0,y:im.y0+im.h*im.cell},F);MX.drawImage(mapImg,ax,ay,im.w*im.cell*F.s,im.h*im.cell*F.s);
+ MX.font='bold 13px system-ui';for(const p of M.places||[]){const [x,y]=oPx(p,F);MX.fillStyle='#ffd34d';MX.beginPath();MX.arc(x,y,5,0,7);MX.fill();MX.fillText(p.name,x+7,y-6)}
  if(M.summon&&M.summon.path){MX.strokeStyle='#ff8a2a';MX.lineWidth=2;MX.beginPath();M.summon.path.forEach((p,k)=>{const [x,y]=oPx(p,F);k?MX.lineTo(x,y):MX.moveTo(x,y)});MX.stroke();MX.lineWidth=1}
  if(M.summon){const [gx,gy]=oPx(M.summon,F);MX.strokeStyle='#ff8a2a';MX.lineWidth=4;MX.beginPath();MX.moveTo(gx-9,gy-9);MX.lineTo(gx+9,gy+9);MX.moveTo(gx+9,gy-9);MX.lineTo(gx-9,gy+9);MX.stroke();MX.lineWidth=1}
  for(const p of M.people||[]){const [x,y]=oPx(p,F);MX.beginPath();MX.arc(x,y,p.id===M.targetId?8:6,0,7);MX.fillStyle=p.id===M.targetId?'#3ddc84':'#9ecbff';MX.fill()}

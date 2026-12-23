@@ -442,7 +442,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
           else {
             const P = curPose();
             summon = { x: gt.x, y: gt.y, since: t, blockedSince: null, map: true, path: null, planAt: -1e9 };
-            say(`Summon: going to the spot on the office map, ${Math.hypot(gt.x - P.x, gt.y - P.y).toFixed(1)} m away. STOP or Find me again cancels.`);
+            say(`Summon: going to ${gt.place ? '"' + gt.place + '"' : 'the spot on the office map'}, ${Math.hypot(gt.x - P.x, gt.y - P.y).toFixed(1)} m away. STOP or Find me again cancels.`);
           }
         } else {
           const d = Math.hypot(gt.x, gt.y);
@@ -664,6 +664,8 @@ function main() {
       console.log(saved ? `Office map: carrying on with the saved map (${mapFile}). It assumes the robot was not moved while off.`
         : 'Office map: starting a NEW map here. Drive slowly round the office; it is saved every 30 s.');
       if (!saved && fs.existsSync(mapFile)) { fs.copyFileSync(mapFile, mapFile + '.old'); console.log('Office map: the old map is kept as ' + mapFile + '.old'); }
+      const pf = path.join(path.dirname(mapFile), 'places.json');   // places belong to a map: a new map starts with none
+      if (!saved && fs.existsSync(pf)) { fs.renameSync(pf, pf + '.old'); console.log('Places: the old places are kept as ' + pf + '.old'); }
       plannerFn = (from, to) => planRoute(slam, from, to);
       saveMap = () => {
         if (!slam || slam.turns === savedTurns) return;
@@ -720,7 +722,17 @@ function main() {
     return { image: slam.image(), pose: P, summon: st.summonMap, targetId: st.targetId,
       // people come robot-relative; put them on the map
       people: (st.people || []).map(p => ({ id: p.id, x: +(P.x + p.x * Math.cos(P.h) - p.y * Math.sin(P.h)).toFixed(2), y: +(P.y + p.x * Math.sin(P.h) + p.y * Math.cos(P.h)).toFixed(2) })),
-      fit: slamFix ? +slamFix.score.toFixed(2) : null, following: !!(f && f.target) };
+      fit: slamFix ? +slamFix.score.toFixed(2) : null, following: !!(f && f.target), places: placeList() };
+  });
+  // Named places on the office map ("My desk"): ~/.maxdesk/places.json, kept with the map.
+  function placeList() { try { return JSON.parse(require('fs').readFileSync(placesFile, 'utf8')); } catch (_) { return []; } }
+  const placesFile = mapFile ? path.join(path.dirname(mapFile), 'places.json') : null;
+  const writePlaces = L => { const fs = require('fs'); fs.writeFileSync(placesFile + '.tmp', JSON.stringify(L, null, 1)); fs.renameSync(placesFile + '.tmp', placesFile); return true; };
+  if (slam && pad.setPlaces) pad.setPlaces({
+    list: placeList,
+    save(name) { const P = bench.mapPose(); const L = placeList().filter(p => p.name !== name); L.push({ name, x: +P.x.toFixed(2), y: +P.y.toFixed(2) });
+      writePlaces(L); console.log(`Places: saved "${name}" here.`); return true; },
+    remove(name) { const L = placeList(), K = L.filter(p => p.name !== name); if (K.length === L.length) return false; writePlaces(K); console.log(`Places: removed "${name}".`); return true; },
   });
   if (autoS) {
     console.log(`HANDS-FREE FOLLOW: no controller needed. ${argv.includes('--follow-roll') ? 'It TURNS AND DRIVES toward you (0.25 m/s at most, wall stop on)' : 'The wheels turn to point at you (no rolling)'}. ${untilStop ? 'NO time limit: runs only while the laptop page is open' : `Stops by itself in ${autoS} s`}. STOP button on the laptop page, or the breaker.`);
