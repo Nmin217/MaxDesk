@@ -182,6 +182,14 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
  <button id="view" style="font-size:18px;padding:10px 16px;margin-left:8px;border-radius:10px;display:none">Office map</button>
 <span id="sumhint" style="margin-left:12px;font-size:20px;color:#ff8a2a"></span><br><canvas id="map" width="420" height="420" style="max-width:100%;background:#1b1b1b;border-radius:10px;cursor:crosshair"></canvas>
 <div style="color:#9ecbff;font-size:16px">People the LiDAR sees (robot in the middle, its front at the top). <b>Click the dot that is you</b> to follow you. <b>SUMMON</b>, then tap a spot = it drives there (orange X), then follows you. Green = the one it follows.</div></div>
+<div id="pad" style="margin-top:12px;user-select:none;-webkit-user-select:none">
+ <button data-d="fw" style="font-size:22px;padding:12px 22px;border-radius:10px">&#9650; Forward</button>
+ <button data-d="bk" style="font-size:22px;padding:12px 22px;border-radius:10px">&#9660; Back</button>
+ <button data-d="tl" style="font-size:22px;padding:12px 18px;border-radius:10px">&#8634; Turn</button>
+ <button data-d="tr" style="font-size:22px;padding:12px 18px;border-radius:10px">Turn &#8635;</button>
+ <button data-d="push" style="font-size:22px;padding:12px 18px;border-radius:10px;background:#7a3b00;color:#fff">PUSH forward (ramps)</button>
+ <div style="color:#aaa;font-size:15px">Hold a button to drive (let go = stop). PUSH = forward with the wall stop OFF at half speed, for ramps and
+ thresholds the LiDAR mistakes for a wall: watch it. Keyboard: arrow keys, hold Shift too to push.</div></div>
  <div id="lan" style="margin-top:10px;font-size:18px;color:#ffd27a"></div>
 <div id="msgs" style="margin-top:14px;font-size:17px;color:#ffd27a;white-space:pre-line"></div><div id="wh" style="margin-top:8px;color:#aaa"></div>
 <p><small>Keep this tab in front: if it's hidden, the computer sleeps or the connection drops, the Pi lets go of RB by
@@ -238,20 +246,25 @@ async function poll(){try{const r=await fetch('/status',{cache:'no-store'});if(!
 setInterval(poll,500);poll();
 document.getElementById('stop').onclick=()=>fetch('/stop',{method:'POST'});
 $('slower').onclick=()=>fetch('/slower',{method:'POST'});$('faster').onclick=()=>fetch('/faster',{method:'POST'});
+const TD={fw:{ly:-0.5,rx:0,push:false},bk:{ly:0.5,rx:0,push:false},tl:{ly:0,rx:-0.6,push:false},tr:{ly:0,rx:0.6,push:false},push:{ly:-0.5,rx:0,push:true}};
+document.querySelectorAll('#pad button').forEach(b=>{const on=e=>{e.preventDefault();touchDrive=TD[b.dataset.d]},off=e=>{e.preventDefault();touchDrive=null};
+ b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off);b.addEventListener('contextmenu',e=>e.preventDefault())});
 $('prevm').onclick=()=>fetch('/prev',{method:'POST'});$('nextm').onclick=()=>fetch('/next',{method:'POST'});
 document.getElementById('look').onclick=()=>fetch('/look',{method:'POST'});
 document.getElementById('resume').onclick=()=>fetch('/resume',{method:'POST'});
 document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();fetch('/stop',{method:'POST'})}
  if(e.key==='Tab'){e.preventDefault();if(!e.repeat)fetch(e.shiftKey?'/prev':'/next',{method:'POST'})}});
 // Arrow keys drive (Cart, gentle): Up/Down = forward/back, Left/Right = turn on the spot. Let go = stop.
-const K={};const AK=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
+const K={};const AK=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];let shift=false,touchDrive=null;
+document.addEventListener('keydown',e=>{if(e.key==='Shift')shift=true});document.addEventListener('keyup',e=>{if(e.key==='Shift')shift=false});
 document.addEventListener('keydown',e=>{if(AK.includes(e.key)){e.preventDefault();K[e.key]=true}});
 document.addEventListener('keyup',e=>{if(AK.includes(e.key)){e.preventDefault();K[e.key]=false}});
-window.addEventListener('blur',()=>AK.forEach(k=>K[k]=false));
-async function keyTick(){const on=AK.some(k=>K[k]);if(!on)return false;
- const ly=(K.ArrowDown?0.5:0)-(K.ArrowUp?0.5:0),rx=(K.ArrowRight?0.6:0)-(K.ArrowLeft?0.6:0);
- const msg={kb:true,buttons:{rb:true},axes:{lx:0,ly,rx,ry:0}};
- d.textContent='Arrow keys: '+AK.filter(k=>K[k]).map(k=>k.slice(5)).join('+');
+window.addEventListener('blur',()=>{AK.forEach(k=>K[k]=false);shift=false;touchDrive=null});
+async function keyTick(){const on=AK.some(k=>K[k])||touchDrive;if(!on)return false;
+ let ly=(K.ArrowDown?0.5:0)-(K.ArrowUp?0.5:0),rx=(K.ArrowRight?0.6:0)-(K.ArrowLeft?0.6:0),push=shift;
+ if(touchDrive){ly=touchDrive.ly;rx=touchDrive.rx;push=touchDrive.push}
+ const msg={kb:true,buttons:{rb:true,lb:push},axes:{lx:0,ly,rx,ry:0}};
+ d.textContent=(touchDrive?'Phone buttons':'Arrow keys: '+AK.filter(k=>K[k]).map(k=>k.slice(5)).join('+'))+(push?'  + PUSH (wall stop off, half speed)':'');
  try{const r=await fetch('/pad',{method:'POST',body:JSON.stringify(msg)});if(r.ok){try{show(await r.json())}catch(_){}s.textContent='Driving with the arrow keys';s.className='ok'}}catch(_){}
  return true}
 async function tick(){if(await keyTick())return;const g=[...navigator.getGamepads()].find(p=>p&&p.connected);

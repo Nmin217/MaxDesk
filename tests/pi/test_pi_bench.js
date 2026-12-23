@@ -463,6 +463,21 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     pad.goto(2, 0); step(5); pad.stop(); step(5);
     assert.ok(lines.some(l => l === 'Summon cancelled.'));
   });
+  test('ramp: the page PUSH (arrow + Shift) drives forward through a false wall at half speed; without it, stopped', () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad');
+    let t = 0;
+    const pad = createRemotePad({ listen: false, now: () => t * 1000 });
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const ramp = []; for (let y = -0.3; y <= 0.45; y += 0.03) ramp.push({ x: 0.31, y });   // the ramp seen 2 cm ahead
+    const bench = createBench({ bus, pad, now: () => t, print: () => {}, follow: () => null, followRoll: true, autoFollow: true, needPage: true,
+      guard: () => ({ pts: ramp, ageS: 0 }) });
+    const step = (n, msg) => { for (let i = 0; i < n; i++) { t += DT; pad.pageSeen(); if (msg) pad.feed(msg); bus.step && bus.step(DT); bench.step(); } };
+    step(10);
+    step(Math.round(1.5 / DT), { kb: true, buttons: { rb: true }, axes: { lx: 0, ly: -0.5, rx: 0, ry: 0 } });
+    [1, 3, 5, 7].forEach(id => near(bus.status(id).velocityRpm || 0, 0, 1, 'wall stop holds ' + id));
+    step(Math.round(1.5 / DT), { kb: true, buttons: { rb: true, lb: true }, axes: { lx: 0, ly: -0.5, rx: 0, ry: 0 } });
+    assert.ok([1, 3, 5, 7].some(id => Math.abs(bus.status(id).velocityRpm || 0) > 50), 'pushes forward');
+  });
   test('the laptop page STOP button disables until Resume', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');
     let t = 0;
