@@ -92,6 +92,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   the wall stop at half speed (15dc10e). Laptop page fixed (a raw newline broke its script; test added, 18ca60b).
   USB hub dropped 12 times while driving (motor noise on the A-to-A data cable?): the LiDAR is now straight into a
   Pi USB port. **Whenever the LiDAR is moved or turned, the --yaw / --lidar-at must change with it.**
+- Then the whole CAN bus went quiet (all SPARKs blinking = powered but no CAN; Pi: ERROR-PASSIVE, tx errors, no ACK):
+  a break in the CAN wire, found and fixed by the owner. All 8 SPARKs + PDH back.
 - Live LiDAR view (tools/lidar_view.py) shown to the owner; the Pi's address changed to 10.3.12.134 (use maxdesk5.local).
 - **Next:** find how REVLib 2025 turns on status 46/5. Simplest proof: roboRIO back on the chain, Pi listening from
   the moment the roboRIO boots (candump), run module-test once, then unplug the roboRIO and see if 46/5 keeps coming.
