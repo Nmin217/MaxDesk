@@ -124,6 +124,20 @@ class TestSerialPort(unittest.TestCase):
         self.assertEqual(len(scans[0][1]), 360)
         u.close(); os.close(master); os.close(slave)
 
+    def test_port_gone_closes_and_reopens_instead_of_spinning(self):
+        # 2026-12-23, Pi 5: the USB hub re-connected, the LiDAR's ttyUSB0 vanished and reads returned b'' forever:
+        # the reader spun at 90 % CPU and never reopened. End of file must close the unit and schedule a reopen.
+        r, w = os.pipe()
+        os.close(w)                       # the other end is gone: reads give b''
+        u = lr.Unit('low_fl', '/dev/whatever', 460800)
+        u.fd = r
+        now = time.monotonic()
+        scans, err = u.read(now)
+        self.assertEqual(scans, [])
+        self.assertIn('reopening', err)
+        self.assertIsNone(u.fd, 'closed')
+        self.assertGreater(u.retry_at, now)
+
     def test_missing_port_reports_a_plain_error(self):
         u = lr.Unit('low_br', '/dev/does-not-exist', 460800)
         err = u.start(time.monotonic())

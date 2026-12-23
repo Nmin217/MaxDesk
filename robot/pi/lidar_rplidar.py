@@ -183,7 +183,12 @@ class Unit:
             self.retry_at = now + 1.0
             return [], f'read failed on {self.path}: {e.strerror or e} (unplugged?)'
         if not data:
-            return [], None
+            # End of file: the port is gone (the USB device vanished, e.g. the hub re-connected and the LiDAR came back
+            # as another ttyUSB). Not "no data yet": select() keeps saying readable, so this used to spin a CPU core at
+            # 90 % forever and never reopen (Pi 5, 2026-12-23). Close it; the main loop reopens the path once a second.
+            self.close()
+            self.retry_at = now + 1.0
+            return [], f'{self.path} closed (unplugged or the USB hub re-connected): reopening'
         self.last_data = now
         if self.asm is None:
             self.header += data
