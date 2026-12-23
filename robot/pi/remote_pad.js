@@ -18,7 +18,11 @@ const BUTTONS = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'back', 'start', 'l
 const AXES = ['lx', 'ly', 'rx', 'ry'];
 
 function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now = () => Date.now(), listen = true,
-  log = () => {} } = {}) {
+  log = () => {}, lan = false, code = null } = {}) {
+  // lan: also serve the page on the WiFi (a phone). The laptop (through the ssh tunnel = from the Pi itself) needs
+  // nothing; anything else needs the 6-digit code shown on the laptop page, once (a cookie). STOP never needs it.
+  const lanCode = lan ? (code || String(require('crypto').randomInt(0, 1e6)).padStart(6, '0')) : null;
+  let badTries = 0, lockedUntil = 0;
   let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null;
   const edges = new Set();
   let wasConnected = false;
@@ -63,13 +67,42 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     close() { if (server) server.close(); }
   };
 
+  const isLocal = req => { const a = req.socket.remoteAddress || ''; return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1'; };
+  function lanUrls() {
+    const out = [];
+    for (const [name, list] of Object.entries(require('os').networkInterfaces()))
+      for (const a of list || []) if (a.family === 'IPv4' && !a.internal) out.push(`http://${a.address}:${port}  (${name})`);
+    return out;
+  }
+  const cookieCode = req => { const m = /(?:^|;\s*)md=(\d{6})/.exec(req.headers.cookie || ''); return m ? m[1] : null; };
+  function allowed(req, res) {
+    if (!lanCode || isLocal(req)) return true;
+    if (req.method === 'POST' && req.url === '/stop') return true;   // anyone may stop it
+    if (cookieCode(req) === lanCode) return true;
+    const m = /^\/\?code=(\d{6})$/.exec(req.url);
+    if (m && now() >= lockedUntil) {
+      if (m[1] === lanCode) {
+        badTries = 0; log('Phone page: code accepted.');
+        res.writeHead(302, { location: '/', 'set-cookie': `md=${lanCode}; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400` }); res.end();
+        return false;
+      }
+      if (++badTries >= 5) { lockedUntil = now() + 60000; badTries = 0; log('Phone page: 5 wrong codes, locked for 60 s.'); }
+    }
+    res.writeHead(req.url.startsWith('/status') || req.method === 'POST' ? 403 : 200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(CODE_PAGE(m ? (now() < lockedUntil ? 'Too many wrong codes: wait a minute.' : 'Wrong code, try again.') : ''));
+    return false;
+  }
+
   let server = null;
   if (listen) {
     server = http.createServer((req, res) => {
+      if (!allowed(req, res)) return;
       pageAt = now();   // any request = the laptop page is open and the link works
       if (req.method === 'GET' && req.url === '/status') {   // the page asks this even with no controller
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-        res.end(JSON.stringify(status || {}));
+        const st = { ...(status || {}) };
+        if (lanCode && isLocal(req)) { st.lanCode = lanCode; st.lanUrls = lanUrls(); }   // shown on the laptop only
+        res.end(JSON.stringify(st));
       } else if (req.method === 'POST' && (req.url === '/next' || req.url === '/prev')) {
         modeStep = req.url === '/next' ? 1 : -1; res.writeHead(204); res.end();
       } else if (req.method === 'POST' && req.url.startsWith('/pick?id=')) {
@@ -96,25 +129,40 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
         res.end(PAGE);
       }
     });
-    server.listen(port, host, () => log(`Laptop controller page on the Pi's ${host}:${port}. On the laptop: ` +
-      `ssh -N -L ${port}:127.0.0.1:${port} maxdesk@maxdesk5.local, then open http://localhost:${port}`));
+    server.listen(port, lan ? '0.0.0.0' : host, () => {
+      log(`Laptop controller page on the Pi's ${lan ? '0.0.0.0' : host}:${port}. On the laptop: ` +
+        `ssh -N -L ${port}:127.0.0.1:${port} maxdesk@maxdesk5.local, then open http://localhost:${port}`);
+      if (lan) log(`Phone page: open ${lanUrls().map(u => u.split(' ')[0]).join(' or ')} on a phone on the same WiFi; the code is on the laptop page.`);
+    });
   }
   return pad;
 }
 
+const CODE_PAGE = msg => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MaxDesk</title></head><body style="margin:0;font:20px system-ui,sans-serif;background:#111;color:#eee;padding:24px">
+<h2>MaxDesk phone page</h2><p>Type the 6-digit code shown on the laptop page.</p>
+<form method="get" action="/"><input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autofocus
+ style="font-size:32px;width:7em;padding:8px;letter-spacing:4px"> <button style="font-size:24px;padding:8px 18px">Go</button></form>
+<p style="color:#ff6b6b">${msg}</p>
+<button onclick="fetch('/stop',{method:'POST'})" style="margin-top:30px;font-size:30px;font-weight:700;padding:14px 40px;background:#d1242f;color:#fff;border:0;border-radius:12px">STOP</button>
+</body></html>`;
+
 const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MaxDesk controller</title><style>body{margin:0;font:18px system-ui,sans-serif;background:#111;color:#eee;padding:20px}
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>MaxDesk controller</title><style>body{margin:0;font:18px system-ui,sans-serif;background:#111;color:#eee;padding:20px}
 #s{font-size:26px;margin:10px 0}.ok{color:#3ddc84}.bad{color:#ff6b6b}.rb{display:inline-block;padding:8px 14px;border-radius:8px;background:#333;margin-top:10px}
 .rb.on{background:#ff8a2a;color:#000}small{color:#aaa}</style></head><body>
 <h2>MaxDesk: drive with the controller on this computer</h2>
 <div id="s">Press any button on the controller…</div>
 <button id="stop" style="font-size:30px;font-weight:700;padding:14px 40px;background:#d1242f;color:#fff;border:0;border-radius:12px;cursor:pointer">STOP</button>
  <button id="look" style="font-size:18px;padding:10px 20px;margin-left:12px;border-radius:10px;cursor:pointer">Find me again</button>
+ <button id="prevm" style="font-size:18px;padding:10px 16px;margin-left:12px;border-radius:10px">&#9664; Mode</button>
+<button id="nextm" style="font-size:18px;padding:10px 16px;border-radius:10px">Mode &#9654;</button>
 <button id="resume" style="font-size:18px;padding:10px 20px;margin-left:12px;border-radius:10px;cursor:pointer">Resume</button>
 <div id="mode" style="font-size:34px;font-weight:700;margin-top:14px">Mode: ?</div><div id="en" style="font-size:22px;margin:6px 0"></div>
 <div id="help" style="font-size:20px;color:#9ecbff;margin:8px 0"></div><div id="rb" class="rb">RB (hold to drive)</div>
- <div style="margin-top:12px"><canvas id="map" width="420" height="420" style="background:#1b1b1b;border-radius:10px;cursor:crosshair"></canvas>
+ <div style="margin-top:12px"><canvas id="map" width="420" height="420" style="max-width:100%;background:#1b1b1b;border-radius:10px;cursor:crosshair"></canvas>
 <div style="color:#9ecbff;font-size:16px">People the LiDAR sees (robot in the middle, its front at the top). <b>Click the dot that is you</b> to follow you. Green = the one it follows.</div></div>
+ <div id="lan" style="margin-top:10px;font-size:18px;color:#ffd27a"></div>
 <div id="msgs" style="margin-top:14px;font-size:17px;color:#ffd27a;white-space:pre-line"></div><div id="wh" style="margin-top:8px;color:#aaa"></div>
 <p><small>Keep this tab in front: if it's hidden, the computer sleeps or the connection drops, the Pi lets go of RB by
 itself within 0.3 s and the motors stop. Start / Back change the mode (with RB released).</small></p><pre id="d"></pre>
@@ -122,7 +170,7 @@ itself within 0.3 s and the motors stop. Start / Back change the mode (with RB r
 const B=['a','b','x','y','lb','rb','lt','rt','back','start','ls','rs'],A=['lx','ly','rx','ry'];
 const s=document.getElementById('s'),rb=document.getElementById('rb'),d=document.getElementById('d');let fails=0;
 const $=id=>document.getElementById(id);
-function show(st){if(!st||!st.mode)return;people=st.people||[];tid=st.targetId;drawMap();$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
+function show(st){if(!st||!st.mode)return;if(st.lanCode)$('lan').textContent='Phone page: open '+(st.lanUrls||[]).join(' or ')+' on your phone (same WiFi), code '+st.lanCode;people=st.people||[];tid=st.targetId;drawMap();$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
  $('en').textContent=st.stopped?'STOPPED from this page: press Resume to allow moving again':st.enabled?'ENABLED: wheels can move':'Disabled (hold RB to run; Start / Back = change mode with RB released)';$('en').style.color=st.enabled?'#ff8a2a':'#aaa';
  $('help').textContent=st.help+(st.wallStop?(st.override?'':'  Wall stop is ON.'):'');if(st.override){$('en').textContent='OVERRIDE: wall stop OFF, half speed (let go of LB to end)';$('en').style.color='#ff3b3b'}$('msgs').textContent=(st.messages||[]).slice(-3).join('\\n');
  $('wh').textContent='Wheels: '+(st.wheels||[]).map(w=>w.name+' '+(w.deg===null?'--':w.deg+'°')).join('   ')}
@@ -141,6 +189,7 @@ async function poll(){try{const r=await fetch('/status',{cache:'no-store'});if(!
  catch(e){piOk=false;$('mode').textContent='Mode: ? (no link to the Pi)';$('en').textContent='Is the ssh window still running? If it stopped, run the ssh command again, then refresh this page.';$('en').style.color='#ff6b6b'}}
 setInterval(poll,500);poll();
 document.getElementById('stop').onclick=()=>fetch('/stop',{method:'POST'});
+$('prevm').onclick=()=>fetch('/prev',{method:'POST'});$('nextm').onclick=()=>fetch('/next',{method:'POST'});
 document.getElementById('look').onclick=()=>fetch('/look',{method:'POST'});
 document.getElementById('resume').onclick=()=>fetch('/resume',{method:'POST'});
 document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();fetch('/stop',{method:'POST'})}

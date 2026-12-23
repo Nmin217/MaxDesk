@@ -8,7 +8,8 @@ const { createXbox, parseEvents } = require('../../robot/pi/xbox');
 const S = require('../../robot/pi/swerve');
 
 let passed = 0, failed = 0;
-function test(name, fn) { try { fn(); passed++; console.log('PASS ' + name); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } }
+const later = [];
+function test(name, fn) { if (fn.constructor.name === 'AsyncFunction') { later.push([name, fn]); return; } try { fn(); passed++; console.log('PASS ' + name); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } }
 const near = (a, b, tol, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} expected ${b} +- ${tol}, got ${a}`);
 const wrapDeg = d => ((d + 180) % 360 + 360) % 360 - 180;
 const DT = 0.02;
@@ -334,6 +335,36 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     pad.modeKey(-1); pad.modeKey(-1); step(1); pad.modeKey(-1); step(10); assert.equal(bench.mode, 'Follow');
     assert.equal(bench.enabled, true);
   });
+  test('phone page: from the WiFi everything but STOP needs the code; the laptop (local) needs nothing', async () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad');
+    const http = require('http'), os = require('os');
+    const lanIp = Object.values(os.networkInterfaces()).flat().find(a => a && a.family === 'IPv4' && !a.internal);
+    const pad = createRemotePad({ port: 18793, lan: true, code: '123456' });
+    pad.setStatus({ mode: 'Follow' });
+    await new Promise(r => setTimeout(r, 150));
+    const get = (host, p, method = 'GET', cookie = '') => new Promise((res, rej) => {
+      const q = http.request({ host, port: 18793, path: p, method, headers: cookie ? { cookie } : {} }, r => {
+        let b = ''; r.on('data', c => b += c); r.on('end', () => res({ code: r.statusCode, body: b, headers: r.headers })); });
+      q.on('error', rej); q.end();
+    });
+    try {
+      const local = JSON.parse((await get('127.0.0.1', '/status')).body);
+      assert.equal(local.lanCode, '123456', 'laptop sees the code');
+      if (lanIp) {
+        const ip = lanIp.address;
+        assert.equal((await get(ip, '/status')).code, 403, 'phone without code');
+        assert.equal((await get(ip, '/next', 'POST')).code, 403);
+        assert.equal((await get(ip, '/stop', 'POST')).code, 204, 'STOP always works');
+        assert.ok(pad.stopped); pad.resume();
+        assert.ok((await get(ip, '/?code=000000')).body.includes('Wrong code'));
+        const ok = await get(ip, '/?code=123456');
+        assert.equal(ok.code, 302);
+        const cookie = ok.headers['set-cookie'][0].split(';')[0];
+        const st = JSON.parse((await get(ip, '/status', 'GET', cookie)).body);
+        assert.equal(st.mode, 'Follow'); assert.equal(st.lanCode, undefined, 'the phone is not shown the code');
+      }
+    } finally { pad.close(); }
+  });
   test('the laptop page STOP button disables until Resume', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');
     let t = 0;
@@ -487,5 +518,10 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
   });
 }
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exitCode = failed ? 1 : 0;
+(async () => {
+  for (const [name, fn] of later) {
+    try { await fn(); passed++; console.log('PASS ' + name); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); }
+  }
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exitCode = failed ? 1 : 0;
+})();

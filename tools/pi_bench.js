@@ -471,7 +471,7 @@ function main() {
   if (argv.includes('--save-zero')) return saveZero({ bus, now, user, deskFile, fs });
   // --pad web: the controller is plugged into a laptop, whose browser sends it here (robot/pi/remote_pad.js).
   const pad = opt('--pad', '') === 'web'
-    ? require(path.join(__dirname, '..', 'robot', 'pi', 'remote_pad.js')).createRemotePad({ port: +opt('--web-port', '8792'), log: m => console.log(m) })
+    ? require(path.join(__dirname, '..', 'robot', 'pi', 'remote_pad.js')).createRemotePad({ port: +opt('--web-port', '8792'), log: m => console.log(m), lan: argv.includes('--phone') })
     : createXbox({ device: opt('--pad', '/dev/input/js0'), log: m => console.log(m) });
   console.log(`MaxDesk Pi bench ${sim ? '(PRETEND SPARKs)' : `(CAN: ${opt('--iface', 'can0')})`}, SPARK firmware ${firmware}` +
     `${firmware === 25 ? ' (EXPERIMENTAL)' : ''}. FRAME ON BLOCKS.`);
