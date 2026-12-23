@@ -34,6 +34,10 @@
  *                     Stop it any time with Ctrl+C / systemctl stop, or the breaker. Hands away from the wheels.
  * Ctrl+C quits (the SPARKs stop by themselves within 0.1 s).
  *
+ * Controller plugged into the LAPTOP instead (2026-12-23): add --pad web. Then on the laptop run
+ *   ssh -N -L 8792:127.0.0.1:8792 maxdesk@maxdesk5.local     and open http://localhost:8792 in Chrome or Edge.
+ * Same buttons. If updates stop for 0.3 s (tab hidden, Wi-Fi drop, laptop asleep) it counts as letting go of RB.
+ *
  * Wheel zero, finer than the jig (2026-12-23: the jig zero left wheels 3-5 deg off straight, and the jig won't fit
  * with the module covers on):
  *   node tools/pi_bench.js --firmware 25 --save-zero
@@ -335,7 +339,10 @@ function main() {
   if (firmware !== 24 && firmware !== 25) { console.error('--firmware must be 24 or 25'); process.exit(2); }
   const bus = createSparkBus({ iface: opt('--iface', 'can0'), sim, firmware, log: m => console.error(m) });
   if (argv.includes('--save-zero')) return saveZero({ bus, now, user, deskFile, fs });
-  const pad = createXbox({ device: opt('--pad', '/dev/input/js0'), log: m => console.log(m) });
+  // --pad web: the controller is plugged into a laptop, whose browser sends it here (robot/pi/remote_pad.js).
+  const pad = opt('--pad', '') === 'web'
+    ? require(path.join(__dirname, '..', 'robot', 'pi', 'remote_pad.js')).createRemotePad({ port: +opt('--web-port', '8792'), log: m => console.log(m) })
+    : createXbox({ device: opt('--pad', '/dev/input/js0'), log: m => console.log(m) });
   console.log(`MaxDesk Pi bench ${sim ? '(PRETEND SPARKs)' : `(CAN: ${opt('--iface', 'can0')})`}, SPARK firmware ${firmware}` +
     `${firmware === 25 ? ' (EXPERIMENTAL)' : ''}. FRAME ON BLOCKS.`);
   console.log(`Start/Back = mode (RB released), hold RB = run. Mode 1/${MODES.length}: Readout. Ctrl+C quits.`);

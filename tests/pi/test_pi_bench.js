@@ -284,5 +284,50 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
   });
 }
 
+// ---- controller on the laptop (robot/pi/remote_pad.js, 2026-12-23) ----
+{
+  const { createRemotePad } = require('../../robot/pi/remote_pad');
+  const msg = (buttons = {}, axes = {}) => ({ buttons, axes: { lx: 0, ly: 0, rx: 0, ry: 0, ...axes } });
+  test('laptop controller: buttons, sticks and once-per-press edges, like xbox.js', () => {
+    let t = 0;
+    const pad = createRemotePad({ listen: false, now: () => t });
+    assert.equal(pad.connected, false, 'nothing yet');
+    pad.feed(msg({ rb: true, start: true }, { lx: 0.5, ly: -2 }));
+    assert.equal(pad.connected, true);
+    assert.equal(pad.button('rb'), true);
+    assert.equal(pad.axis('lx'), 0.5);
+    assert.equal(pad.axis('ly'), -1, 'clamped');
+    assert.equal(pad.pressed('start'), true);
+    assert.equal(pad.pressed('start'), false, 'once');
+    t += 20; pad.feed(msg({ rb: true, start: true }));
+    assert.equal(pad.pressed('start'), false, 'still held: no new press');
+  });
+  test('laptop controller DEADMAN: no update for 0.3 s = released (RB off, sticks 0); a bad message is refused', () => {
+    let t = 0;
+    const pad = createRemotePad({ listen: false, now: () => t });
+    pad.feed(msg({ rb: true }, { lx: 1 }));
+    t += 250; assert.equal(pad.button('rb'), true);
+    t += 100; assert.equal(pad.connected, false);
+    assert.equal(pad.button('rb'), false);
+    assert.equal(pad.axis('lx'), 0);
+    assert.equal(pad.feed({ nonsense: 1 }), false);
+    assert.equal(pad.connected, false);
+  });
+  test('laptop controller drives the bench: lost updates disable within 0.3 s', () => {
+    let t = 0;
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const pad = createRemotePad({ listen: false, now: () => t * 1000 });
+    const bench = createBench({ bus, pad, now: () => t, print: () => {} });
+    const step = (held) => { t += DT; if (held !== null) pad.feed(msg({ rb: held })); bus.step && bus.step(DT); bench.step(); };
+    pad.feed(msg({ start: true })); step(null); step(false); step(false);
+    pad.feed(msg({ start: true })); step(null);   // Joystick
+    assert.equal(bench.mode, 'Joystick');
+    for (let i = 0; i < 10; i++) step(true);
+    assert.equal(bench.enabled, true);
+    for (let i = 0; i < 20; i++) step(null);      // updates stop (0.4 s)
+    assert.equal(bench.enabled, false);
+  });
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

@@ -1,0 +1,95 @@
+'use strict';
+/**
+ * Xbox controller plugged into a LAPTOP instead of the Pi (2026-12-23). A web page on the laptop reads the controller
+ * (the browser's Gamepad API) and posts it to the Pi 50 times a second. Same interface as xbox.js, so pi_bench.js
+ * uses either.
+ *
+ *   const pad = createRemotePad({ port: 8792 });   pi_bench: --pad web
+ *   On the laptop:  ssh -N -L 8792:127.0.0.1:8792 maxdesk@maxdesk5.local   then open http://localhost:8792 (Chrome/Edge)
+ *
+ * Only reachable through that SSH tunnel: the page listens on the Pi's 127.0.0.1, never on the Wi-Fi, so nobody else
+ * on the network can drive. (http://localhost also counts as a secure page, which the browser's Gamepad API needs.)
+ * DEADMAN: no update for `timeoutMs` (300 ms; Wi-Fi drop, tab hidden, laptop asleep, controller unplugged) = not
+ * connected = every button released, every axis 0, so RB lets go by itself and the motors stop.
+ */
+const http = require('http');
+
+const BUTTONS = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'back', 'start', 'ls', 'rs'];   // browser "standard" order
+const AXES = ['lx', 'ly', 'rx', 'ry'];
+
+function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now = () => Date.now(), listen = true,
+  log = () => {} } = {}) {
+  let state = null, at = -Infinity, prev = {};
+  const edges = new Set();
+  let wasConnected = false;
+
+  function feed(msg) {
+    if (!msg || typeof msg !== 'object' || !msg.buttons || !msg.axes) return false;
+    const b = {}, a = {};
+    for (const n of BUTTONS) b[n] = !!msg.buttons[n];
+    for (const n of AXES) { const v = +msg.axes[n]; a[n] = Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0; }
+    for (const n of BUTTONS) if (b[n] && !prev[n]) edges.add(n);
+    prev = b;
+    state = { b, a };
+    at = now();
+    return true;
+  }
+  const live = () => state !== null && now() - at <= timeoutMs;
+
+  const pad = {
+    get connected() {
+      const c = live();
+      if (c !== wasConnected) { wasConnected = c; log(c ? 'Laptop controller connected.' : 'Laptop controller lost: released.'); }
+      if (!c) { prev = {}; edges.clear(); }
+      return c;
+    },
+    axis(n) { return pad.connected ? state.a[n] || 0 : 0; },
+    button(n) { return pad.connected && !!state.b[n]; },
+    pressed(n) { if (!pad.connected) return false; const w = edges.has(n); edges.delete(n); return w; },
+    feed,
+    close() { if (server) server.close(); }
+  };
+
+  let server = null;
+  if (listen) {
+    server = http.createServer((req, res) => {
+      if (req.method === 'POST' && req.url === '/pad') {
+        let body = '';
+        req.on('data', c => { body += c; if (body.length > 4096) req.destroy(); });
+        req.on('end', () => {
+          let ok = false;
+          try { ok = feed(JSON.parse(body)); } catch (_) { ok = false; }
+          res.writeHead(ok ? 204 : 400); res.end();
+        });
+      } else {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        res.end(PAGE);
+      }
+    });
+    server.listen(port, host, () => log(`Laptop controller page on the Pi's ${host}:${port}. On the laptop: ` +
+      `ssh -N -L ${port}:127.0.0.1:${port} maxdesk@maxdesk5.local, then open http://localhost:${port}`));
+  }
+  return pad;
+}
+
+const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MaxDesk controller</title><style>body{margin:0;font:18px system-ui,sans-serif;background:#111;color:#eee;padding:20px}
+#s{font-size:26px;margin:10px 0}.ok{color:#3ddc84}.bad{color:#ff6b6b}.rb{display:inline-block;padding:8px 14px;border-radius:8px;background:#333;margin-top:10px}
+.rb.on{background:#ff8a2a;color:#000}small{color:#aaa}</style></head><body>
+<h2>MaxDesk: drive with the controller on this computer</h2>
+<div id="s">Press any button on the controller…</div><div id="rb" class="rb">RB (hold to drive)</div>
+<p><small>Keep this tab in front: if it's hidden, the computer sleeps or the connection drops, the Pi lets go of RB by
+itself within 0.3 s and the motors stop. Start / Back change the mode (with RB released).</small></p><pre id="d"></pre>
+<script>
+const B=['a','b','x','y','lb','rb','lt','rt','back','start','ls','rs'],A=['lx','ly','rx','ry'];
+const s=document.getElementById('s'),rb=document.getElementById('rb'),d=document.getElementById('d');let fails=0;
+async function tick(){const g=[...navigator.getGamepads()].find(p=>p&&p.connected);
+ if(!g){s.textContent='No controller seen: plug it into this computer and press a button.';s.className='bad';rb.className='rb';return}
+ const msg={buttons:{},axes:{}};B.forEach((n,i)=>msg.buttons[n]=!!(g.buttons[i]&&g.buttons[i].pressed));A.forEach((n,i)=>msg.axes[n]=g.axes[i]||0);
+ rb.className='rb'+(msg.buttons.rb?' on':'');d.textContent='left stick '+msg.axes.lx.toFixed(2)+', '+msg.axes.ly.toFixed(2)+'   right stick '+msg.axes.rx.toFixed(2);
+ try{const r=await fetch('/pad',{method:'POST',body:JSON.stringify(msg)});if(!r.ok)throw 0;fails=0;s.textContent='Connected to the Pi: '+g.id.slice(0,40);s.className='ok'}
+ catch(e){fails++;s.textContent='No connection to the Pi (is the ssh tunnel running?)';s.className='bad'}}
+setInterval(tick,20);
+</script></body></html>`;
+
+module.exports = { createRemotePad, BUTTONS, AXES };
