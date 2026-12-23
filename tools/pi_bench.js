@@ -205,7 +205,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     return r;
   }
   if (autoFollow) mode = MODES.indexOf('Follow');
-  let lastPageOk = null;
+  let lastPageOk = null, keySaved = null;
   let tests = null;
 
   const recent = [];
@@ -314,10 +314,19 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   return {
     step() {
       const t = now();
+      // Arrow keys on the laptop page = drive in Cart for as long as they're held, from any mode (hands-free too),
+      // then back to the mode it was in.
+      const kb = !!(pad.keyboard);
+      if (kb && keySaved === null) { keySaved = mode; mode = MODES.indexOf('Cart'); say('Arrow keys: driving (Cart). Let go to stop.'); }
+      else if (!kb && keySaved !== null) {
+        mode = keySaved; keySaved = null; say(`Arrow keys let go: back to ${MODES[mode]}.`);
+        if (MODES[mode] === 'Follow' && followReset) { followReset(); followAngles = null; }
+      }
       // Mode changes only while not enabled, like the roboRIO version.
       const rb = pad.connected && pad.button('rb');
       const nextP = pad.pressed('start'), prevP = pad.pressed('back');
-      if ((nextP || prevP) && autoFollow) say('Hands-free Follow: the mode is fixed.');
+      if ((nextP || prevP) && kb) { /* ignore while arrow-key driving */ }
+      else if ((nextP || prevP) && autoFollow) say('Hands-free Follow: the mode is fixed.');
       else if ((nextP || prevP) && !rb) {
         mode = (mode + (nextP ? 1 : MODES.length - 1)) % MODES.length;
         say(`Mode ${mode + 1}/${MODES.length}: ${MODES[mode]}. Hold RB to run it. (Start = next, Back = previous)`);

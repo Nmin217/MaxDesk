@@ -30,7 +30,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     for (const n of AXES) { const v = +msg.axes[n]; a[n] = Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0; }
     for (const n of BUTTONS) if (b[n] && !prev[n]) edges.add(n);
     prev = b;
-    state = { b, a };
+    state = { b, a, kb: !!msg.kb };   // kb = arrow keys on the laptop, not a controller
     at = now();
     return true;
   }
@@ -47,6 +47,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     button(n) { return pad.connected && !!state.b[n]; },
     pressed(n) { if (!pad.connected) return false; const w = edges.has(n); edges.delete(n); return w; },
     feed,
+    get keyboard() { return pad.connected && !!state.kb; },
     setStatus(s) { status = s; },
     get stopped() { return stopped; },
     takeLook() { const v = lookReq; lookReq = false; return v; },   // the page's 'Find me again' button (once)
@@ -121,8 +122,19 @@ document.getElementById('stop').onclick=()=>fetch('/stop',{method:'POST'});
 document.getElementById('look').onclick=()=>fetch('/look',{method:'POST'});
 document.getElementById('resume').onclick=()=>fetch('/resume',{method:'POST'});
 document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();fetch('/stop',{method:'POST'})}});
-async function tick(){const g=[...navigator.getGamepads()].find(p=>p&&p.connected);
- if(!g){s.textContent=piOk?'Pi link OK. Controller not seen yet: click on this page, then press A on the controller.':'No link to the Pi and no controller seen.';s.className='bad';rb.className='rb';return}
+// Arrow keys drive (Cart, gentle): Up/Down = forward/back, Left/Right = turn on the spot. Let go = stop.
+const K={};const AK=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
+document.addEventListener('keydown',e=>{if(AK.includes(e.key)){e.preventDefault();K[e.key]=true}});
+document.addEventListener('keyup',e=>{if(AK.includes(e.key)){e.preventDefault();K[e.key]=false}});
+window.addEventListener('blur',()=>AK.forEach(k=>K[k]=false));
+async function keyTick(){const on=AK.some(k=>K[k]);if(!on)return false;
+ const ly=(K.ArrowDown?0.5:0)-(K.ArrowUp?0.5:0),rx=(K.ArrowRight?0.6:0)-(K.ArrowLeft?0.6:0);
+ const msg={kb:true,buttons:{rb:true},axes:{lx:0,ly,rx,ry:0}};
+ d.textContent='Arrow keys: '+AK.filter(k=>K[k]).map(k=>k.slice(5)).join('+');
+ try{const r=await fetch('/pad',{method:'POST',body:JSON.stringify(msg)});if(r.ok){try{show(await r.json())}catch(_){}s.textContent='Driving with the arrow keys';s.className='ok'}}catch(_){}
+ return true}
+async function tick(){if(await keyTick())return;const g=[...navigator.getGamepads()].find(p=>p&&p.connected);
+ if(!g){s.textContent=piOk?'Pi link OK. Controller not seen yet: click on this page, then press A on the controller (or hold the arrow keys to drive).':'No link to the Pi and no controller seen.';s.className='bad';rb.className='rb';return}
  const msg={buttons:{},axes:{}};B.forEach((n,i)=>msg.buttons[n]=!!(g.buttons[i]&&g.buttons[i].pressed));A.forEach((n,i)=>msg.axes[n]=g.axes[i]||0);
  rb.className='rb'+(msg.buttons.rb?' on':'');d.textContent='left stick '+msg.axes.lx.toFixed(2)+', '+msg.axes.ly.toFixed(2)+'   right stick '+msg.axes.rx.toFixed(2);
  try{const r=await fetch('/pad',{method:'POST',body:JSON.stringify(msg)});if(!r.ok)throw 0;fails=0;try{show(await r.json())}catch(_){}s.textContent='Connected to the Pi: '+g.id.slice(0,40);s.className='ok'}
