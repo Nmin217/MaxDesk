@@ -447,6 +447,28 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     assert.ok(maxY < 0.6, 'went along the route, not straight across the corner: ' + maxY.toFixed(2));
     assert.ok(plans >= 2, 're-planned as it went: ' + plans);
   });
+  for (const [gx, gy, label] of [[0.2, 3, 'to the left'], [-2.5, 1.5, 'behind-left']]) test('summon: something by the back-left corner blocks turning: slides instead and arrives (' + label + ')', () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad');
+    let t = 0;
+    const pad = createRemotePad({ listen: false, now: () => t * 1000 });
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const lines = [];
+    let bench;
+    // a post 0.15 m off the back-left corner (room frame), seen robot-relative
+    const post = { x: -0.40, y: 0.40 };
+    const guard = () => { const P = bench.pose(), c = Math.cos(P.h), sn = Math.sin(P.h), pts = [];
+      for (let a = 0; a < 6.28; a += 0.3) { const X = post.x + 0.05 * Math.cos(a) - P.x, Y = post.y + 0.05 * Math.sin(a) - P.y; pts.push({ x: X * c + Y * sn, y: -X * sn + Y * c }); }
+      return { pts, ageS: 0 }; };
+    bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [] }),
+      followRoll: true, autoFollow: true, needPage: true, guard, followSpeed: { get: () => 0.4, set: () => {} } });
+    const step = n => { for (let i = 0; i < n; i++) { t += DT; pad.pageSeen(); bus.step && bus.step(DT); bench.step(); } };
+    step(10);
+    pad.goto(gx, gy);
+    step(Math.round(25 / DT));
+    const P = bench.pose();
+    assert.ok(lines.some(l => l.startsWith('Summon: here')), 'arrived: ' + JSON.stringify(P) + ' | ' + lines.filter(l => /Summon|turn/.test(l)).slice(-3).join(' | '));
+    assert.ok(!lines.some(l => l.includes('giving up')), 'did not give up');
+  });
   test('summon: blocked all round = gives up after 6 s; STOP cancels', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');
     let t = 0;

@@ -139,7 +139,7 @@ function guardScale(pts, vx, vy, w, { half = HALF + 0.07, pad = 0, stopM = GUARD
     if (Math.abs(w) > 1e-6 && Math.hypot(p.x, p.y) < h * Math.SQRT2 + turnClearM) { kw = 0; if (!turnHit) turnHit = p; }
   }
   if (gap !== null) k = Math.max(0, Math.min(1, (gap - stopM) / (slowM - stopM)));
-  return { k, kw, gap, where: hit ? SIDE(hit.x, hit.y) : null,
+  return { k, kw, gap, where: hit ? SIDE(hit.x, hit.y) : null, turnPt: turnHit,
     turnWhere: turnHit ? `${SIDE(turnHit.x, turnHit.y)}, ${Math.hypot(turnHit.x, turnHit.y).toFixed(2)} m from the centre` : null };
 }   // desk.js names, same order as BENCH_MODULES (BL = RL, BR = RR)
 
@@ -232,6 +232,27 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     return b;   // nothing clear: the wall stop holds it still
   }
 
+  // Can't turn on the spot (something next to a corner)? The point in the way, or null.
+  function turnBlocker(w) {
+    const g = guard ? guard() : null;
+    if (!g || !(g.ageS <= GUARD.staleS) || Math.abs(w) < 0.05) return null;
+    const r = guardScale(g.pts, 0, 0, w, { pad: g.pad || 0 });
+    return r.kw === 0 ? r.turnPt : null;
+  }
+  // Swerve doesn't need to turn to move: when turning is blocked, slide instead (2026-12-23 floor test: summon sat
+  // 'can't turn' next to something at the back-left corner and gave up). Toward the goal if the LiDAR can see that
+  // way (|b| <= 100 deg), else straight away from what blocks the turn, to make room to turn.
+  let lastUnstickSay = -1e9;
+  function slideInstead(t, b, want, allowToward) {
+    const p = turnBlocker(Math.sign(b) || 1);
+    if (!p) return null;
+    let v;
+    if (allowToward && Math.abs(b) <= 1.75 && want > 0) v = { vx: 0.6 * want * Math.cos(b), vy: 0.6 * want * Math.sin(b), why: 'sliding toward it instead' };
+    else { const d = Math.hypot(p.x, p.y) || 1; v = { vx: -0.12 * p.x / d, vy: -0.12 * p.y / d, why: 'shuffling away to make room' }; }
+    if (t - lastUnstickSay > 3) { lastUnstickSay = t; say(`Can't turn (something by the ${SIDE(p.x, p.y)} corner): ${v.why}.`); }
+    return v;
+  }
+
   // Summon (tap on the map): turn toward the spot, drive when facing it, go round things in the way, stop there.
   // Then follow whoever is standing at the spot (the person who tapped). Gives up if blocked for SUMMON.giveUpS.
   function driveSummon(t, f) {
@@ -271,6 +292,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     let vx = Math.abs(b) < 0.6 ? want * Math.cos(b) : 0, vy = 0;
     const d = detour(t, b);
     if (d !== null) { vx = 0.7 * want * Math.cos(d); vy = 0.7 * want * Math.sin(d); }
+    if (Math.hypot(vx, vy) < 1e-6) { const u = slideInstead(t, b, want, true); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
     const g = guarded(t, vx, vy, w);
     vx *= g.k; vy *= g.k; w *= g.kw;
     const moving = Math.hypot(vx, vy) > 0.02 || Math.abs(w) > 0.05;
@@ -557,6 +579,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
               // facing them, until the straight way is clear again.
               const d = want > 0 ? detour(t, b) : null;
               if (d !== null) { vx = 0.7 * want * Math.cos(d); vy = 0.7 * want * Math.sin(d); }
+              if (Math.hypot(vx, vy) < 1e-6 && Math.abs(w) > 0) { const u = slideInstead(t, b, want, false); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
               const g = guarded(t, vx, vy, w);
               vx *= g.k; vy *= g.k; w *= g.kw;
               const cur = mods.map(angle);
