@@ -80,6 +80,12 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **Front-left wheel wouldn't steer:** SPARK 2's absolute encoder (46/5) read exactly 0 (pos and vel, no jitter);
   the others read normally. Reseating the motor sensor cable and the encoder cable didn't help; **a new "rainbow"
   encoder cable fixed it** (raw 75 deg, normal jitter). Spot it next time: Readout raw exactly 0 that never changes.
+- **LiDAR wall stop in pi_bench (5d2b2ee):** Joystick/Cart slow from 1.0 m and stop 0.3 m before anything in the
+  direction of travel; no spinning with anything within 0.3 m of the corners; LiDAR silent 0.5 s = no driving. The
+  owner had driven into walls (the bench program had no LiDAR at all before). Bench LiDAR is on the FRONT-LEFT corner
+  of this frame: `--lidar <by-id> --yaw 180 --lidar-at 0.216,0.216`. Check on the floor: table 0.84 m ahead and a
+  wall 3.2 m behind, seen in the right directions. The 'nothing rolls' test checks had read a missing field and could
+  never fail: fixed (velocityRpm).
 - Live LiDAR view (tools/lidar_view.py) shown to the owner; the Pi's address changed to 10.3.12.134 (use maxdesk5.local).
 - **Next:** find how REVLib 2025 turns on status 46/5. Simplest proof: roboRIO back on the chain, Pi listening from
   the moment the roboRIO boots (candump), run module-test once, then unplug the roboRIO and see if 46/5 keeps coming.
