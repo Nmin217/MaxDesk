@@ -156,6 +156,51 @@ class TestReplay(unittest.TestCase):
         self.assertEqual(self.sent, [], 'not even a duty command while the roboRIO drives')
 
 
+class TestStatusesEnabled25(unittest.TestCase):
+    """2026-12-23 bench: after a power-up with no roboRIO the steering SPARKs don't send status 5 (absolute encoder)
+    until asked with Set Statuses Enabled (class 1 index 0: u16 mask, u16 on bits; REV-Specs spark-frames-2.1.0)."""
+
+    def test_frame_layout_matches_the_bench(self):
+        # the frame sent by hand on the bench that switched SPARK 2's absolute encoder on was 02050402#20002000
+        # (mask 0x20 = status 5); the helper sends the whole set it reads
+        cid, data = sc.enc_statuses_enabled(2, (5,))
+        self.assertEqual((cid, data.hex()), (0x02050402, '20002000'))
+        self.assertEqual(sc.enc_statuses_enabled(2, sc.FW25_STATUSES['turn'])[1].hex(), '27002700')
+        self.assertEqual(sc.enc_statuses_enabled(1, sc.FW25_STATUSES['drive'])[1].hex(), '07000700')
+
+    def test_fresh_power_up_gets_its_angles(self):
+        r = Rig(ids=(1, 2), fresh_power_up=True)
+        r.cfg(1, 'drive')
+        r.cfg(2, 'turn')
+        r.run(0.9)
+        self.assertNotIn('abs', r.h.devs[2].fields, 'no status 5 yet (bench behaviour)')
+        self.assertEqual(r.sim.sent, [], 'nothing sent in the first second: still listening for a roboRIO')
+        r.run(1.0)
+        self.assertIn('abs', r.h.devs[2].fields, 'asked for status 5 and got it')
+        self.assertIn('pos', r.h.devs[1].fields, 'drive encoder (status 2) too')
+        asks = [i for _, i, _ in r.sim.sent if i in (sc.arb_id(sc.API_SET_STATUSES_ENABLED, 1),
+                                                       sc.arb_id(sc.API_SET_STATUSES_ENABLED, 2))]
+        self.assertEqual(len(asks), 2, 'asked once each, then quiet once the frames come')
+
+    def test_never_asks_while_a_roborio_is_heard(self):
+        r = Rig(ids=(1, 2), fresh_power_up=True)
+        r.cfg(1, 'drive')
+        r.cfg(2, 'turn')
+        r.run(3.0, every=lambda: r.h.frame(sc.FRC_HEARTBEAT_ID, bytes(8)))
+        self.assertEqual(r.sim.sent, [], 'a roboRIO owns these SPARKs: hands off')
+
+    def test_asks_again_if_a_spark_reboots(self):
+        r = Rig(ids=(2,), fresh_power_up=True)
+        r.cfg(2, 'turn')
+        r.run(2.0)
+        self.assertIn('abs', r.h.devs[2].fields)
+        r.sim.devs[2]['on'] = {0, 1, 2}          # it rebooted: status 5 off again
+        n = len(r.sim.sent)
+        r.run(1.5)
+        self.assertGreater(len(r.sim.sent), n, 'noticed status 5 stopped and asked again')
+        self.assertTrue(5 in r.sim.devs[2]['on'])
+
+
 class TestSafety25(unittest.TestCase):
     def test_only_heartbeat_and_duty_ever_go_out(self):
         r = Rig()

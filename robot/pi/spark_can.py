@@ -118,6 +118,20 @@ def enc_status_period(dev, n, period_ms):
     return arb_id(API_STATUS[n], dev), struct.pack('<H', int(period_ms))
 
 
+# Firmware 25: "Set Statuses Enabled" (class 1, index 0; REV-Specs can-frames/spark-frames-2.1.0): u16 mask of the
+# status frames to change, then u16 on/off bits. After a power-up with no roboRIO a steering SPARK does NOT send
+# status 5 (absolute encoder) until asked (found on the bench 2026-12-23); the SPARK answers with 1/1.
+API_SET_STATUSES_ENABLED = (1 << 4) | 0
+FW25_STATUSES = {'drive': (0, 1, 2), 'turn': (0, 1, 2, 5)}
+
+
+def enc_statuses_enabled(dev, statuses):
+    bits = 0
+    for n in statuses:
+        bits |= 1 << n
+    return arb_id(API_SET_STATUSES_ENABLED, dev), struct.pack('<HH', bits, bits)
+
+
 def decode_status(can_id, data):
     """(device id, status number, fields) for a SPARK periodic status frame, else None."""
     if (can_id >> 16) != ((DEVICE_TYPE << 8) | MANUFACTURER):
@@ -207,6 +221,7 @@ ENABLE_FRESH_S = 0.1        # Node's "enabled" must be newer than this, or the h
 TARGET_FRESH_S = 0.25       # a target older than this counts as "stop"
 STATUS_OUT_S = 0.02         # status lines to Node: 50 Hz
 REASSERT_S = 1.0            # re-send status periods this often (they don't survive a SPARK reboot)
+STATUS_MISSING_S = 0.5      # firmware 25: a status frame we read not seen for this long -> ask for it again
 SILENT_REBOOT_S = 0.5       # a SPARK silent this long then back = rebooted: configure it again
 NEO_FREE_RPM = 5676.0
 NOMINAL_V = 12.0
@@ -229,6 +244,7 @@ class Device:
         self.cfg = cfg
         self.kind = cfg.get('kind', 'drive')
         self.seen = None            # last time any status arrived
+        self.status_at = {}         # status number -> last time it arrived
         self.fields = {}
         self.target = None          # rpm (drive) or rotations (turn) or ('duty', v)
         self.target_at = -1e9
@@ -259,6 +275,7 @@ class Helper:
         self.closed = False
         self.was_enabled = False
         self.roborio_at = -1e9         # last roboRIO heartbeat heard (we never hear our own frames)
+        self.started_at = now()
         self.told_roborio = False
 
     def send_frame(self, can_id, data):
@@ -315,8 +332,21 @@ class Helper:
         self.set_periods(d)
         d.configured_at = self.now()
 
+    def enable_missing_statuses(self, d):
+        """Firmware 25 only. Asks the SPARK for status frames it is not sending, and only when that is needed and
+        safe: it has been heard (it is on the bus), we have listened >= ROBORIO_GONE_S with no roboRIO heartbeat
+        (never touch a roboRIO's SPARKs), and a status we read has not arrived for STATUS_MISSING_S."""
+        t = self.now()
+        if d.seen is None or t - self.started_at < ROBORIO_GONE_S or t - self.roborio_at < ROBORIO_GONE_S:
+            return
+        want = FW25_STATUSES.get(d.kind, FW25_STATUSES['drive'])
+        if all(t - d.status_at.get(n, -1e9) < STATUS_MISSING_S for n in want):
+            return
+        self.send_frame(*enc_statuses_enabled(d.dev, want))
+
     def set_periods(self, d):
-        if self.fw25:   # firmware 25 already sends status 0 and the absolute encoder every 20 ms
+        if self.fw25:   # firmware 25: switch on the status frames we read (their default periods are fine)
+            self.enable_missing_statuses(d)
             return
         self.send_frame(*enc_status_period(d.dev, 1, 20))
         self.send_frame(*enc_status_period(d.dev, 2, 20))
@@ -342,6 +372,7 @@ class Helper:
         if d.seen is not None and t - d.seen > SILENT_REBOOT_S:
             self.configure(d)   # it went quiet and came back: probably rebooted, settings lost
         d.seen = t
+        d.status_at[n] = t
         d.fields.update(fields)
         if n == 5:
             d.abs_seq += 1
@@ -473,7 +504,7 @@ class Helper:
 class SimBus:
     """Fake SPARK MAXes answering on a pretend CAN bus. Firmware-like rules: no heartbeat for 100 ms -> output 0."""
 
-    def __init__(self, ids=(), angles=None, backwards=(), firmware=24, pos_factors=None):
+    def __init__(self, ids=(), angles=None, backwards=(), firmware=24, pos_factors=None, fresh_power_up=False):
         self.t = 0.0
         self.hb_at = -1e9
         self.fw25 = int(firmware) == 25
@@ -484,7 +515,10 @@ class SimBus:
         self.devs = {i: {'duty': 0.0, 'rpm': 0.0, 'rot': 0.0, 'angle': (angles or {}).get(i, 0.0),
                          'p5': 0.02 if self.fw25 else 0.2, 'last5': -1e9, 'last1': -1e9, 'last0': -1e9, 'last2': -1e9,
                          'backwards': i in backwards, 'params': {},
-                         'pf': pf.get(i, FW25_POS_FACTOR['drive' if i % 2 else 'turn'])} for i in ids}
+                         'pf': pf.get(i, FW25_POS_FACTOR['drive' if i % 2 else 'turn']),
+                         # firmware 25 status frames switched on. fresh_power_up = what the bench SPARKs sent after a
+                         # power-up with no roboRIO (2026-12-23): drive 0 and 1 only, steering 0, 1, 2 (no 5)
+                         'on': ({0, 1} if i % 2 else {0, 1, 2}) if fresh_power_up else {0, 1, 2, 5}} for i in ids}
         self.sent = []     # every frame the helper sent, for tests
 
     def send(self, can_id, data):
@@ -492,6 +526,14 @@ class SimBus:
         if can_id == (FRC_HEARTBEAT_ID if self.fw25 else HEARTBEAT_ID):
             if not self.fw25 or (len(data) > 4 and data[4] & 0x02):   # firmware 25: the "enabled" bit
                 self.hb_at = self.t
+            return
+        if self.fw25 and can_id == arb_id(API_SET_STATUSES_ENABLED, can_id & 0x3F) and len(data) >= 4:
+            d = self.devs.get(can_id & 0x3F)
+            if d is not None:
+                mask, bits = struct.unpack_from('<HH', data, 0)
+                for n in range(16):
+                    if mask & (1 << n):
+                        (d['on'].add if bits & (1 << n) else d['on'].discard)(n)
             return
         if self.fw25 and can_id != arb_id(API_DUTY_CYCLE, can_id & 0x3F):
             return   # firmware 25 pretend SPARKs only take duty cycle (anything else would be a helper bug)
@@ -540,16 +582,16 @@ class SimBus:
         """Firmware-25 status frames, packed like the ones in the capture."""
         def sid(n):
             return (DEVICE_TYPE << 24) | (MANUFACTURER << 16) | (STATUS25_CLASS << 10) | (n << 6) | i
-        if self.t - d['last0'] >= 0.02:
+        if 0 in d['on'] and self.t - d['last0'] >= 0.02:
             d['last0'] = self.t
             v = int(12.4 * 128) & 0x0FFF
             amps = int(min(80, 1.5 + abs(duty) * 10) * 32) & 0x0FFF
             body = struct.pack('<h', int(duty * 32767)) + bytes([v & 0xFF, (v >> 8) | ((amps & 0x0F) << 4), amps >> 4, 30, 0x20, 0])
             self.out.append((sid(0), body))
-        if self.t - d['last2'] >= 0.02:
+        if 2 in d['on'] and self.t - d['last2'] >= 0.02:
             d['last2'] = self.t
             self.out.append((sid(2), struct.pack('<ff', d['rpm'] * d['pf'] / 60.0, d['rot'] * d['pf'])))
-        if self.t - d['last5'] >= d['p5']:
+        if 5 in d['on'] and self.t - d['last5'] >= d['p5']:
             d['last5'] = self.t
             self.out.append((sid(5), struct.pack('<ff', 0.0, d['angle'])))
 
