@@ -116,6 +116,26 @@ test('floor test 2026-12-23: stuck on something still for 10 s = let go and look
   assert.equal(r.state, 'looking', 'let go after 10 s still');
 });
 
+test('floor test 2026-12-23: the robot turning does not lose you (people tracked in the room, with odometry)', () => {
+  // You walk slowly round; the robot turns 90 deg/s back and forth. Scans are in ROBOT frame, the pose says how it turned.
+  const run2 = (bf, usePose) => {
+    let r, ids = new Set();
+    for (let t = 0; t < 8; t += 0.1) {
+      const h = Math.sin(t * 1.5) * 1.2;                              // robot heading swings +-70 deg
+      const px = 2 * Math.cos(0.1 * t), py = 2 * Math.sin(0.1 * t);   // you, in the room
+      const c = Math.cos(h), sn = Math.sin(h);
+      const rel = { x: px * c + py * sn, y: -px * sn + py * c };
+      r = bf.step(legs(rel.x, rel.y), t, usePose ? { x: 0, y: 0, h } : null);
+      if (t > 1.5 && r.target) ids.add(r.target.id);
+      if (t > 1.5 && usePose) assert.ok(r.target, 'kept you at ' + t.toFixed(1) + ' s');
+    }
+    return { r, ids };
+  };
+  const { r, ids } = run2(createBenchFollow({ modules: MODS, pickMoving: false }), true);
+  assert.equal(ids.size, 1, 'one person the whole time');
+  assert.ok(Math.abs(r.dist - 2) < 0.2, 'dist ' + r.dist);
+});
+
 test('bad setup is refused', () => {
   assert.throws(() => createBenchFollow({}), /wheel spots/);
 });

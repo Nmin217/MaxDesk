@@ -32,7 +32,6 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
   let tracker = createPersonTracker({ maxRange }), targetId = null, lastSeen = -Infinity, angles = modules.map(() => 0);
   let lastPos = null;   // where the followed person was last seen
   let anchor = null;    // where the target was when it last moved; still for stillS = probably not a person: let go
-  const ORIGIN = { x: 0, y: 0 };
   let hist = new Map();   // track id -> [{t, x, y}] for the last walkS + a bit
 
   function walking(id, t) {
@@ -48,8 +47,14 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
     return net >= walkM && path <= 2 * net;
   }
 
-  function step(points, t) {
-    tracker.update(points, t, ORIGIN);
+  // pose = where the robot is in a fixed room frame (wheel odometry: {x, y, h}), so the tracker works in the ROOM and
+  // a person doesn't seem to jump when the robot turns (2026-12-23 floor test: it lost you every time it turned).
+  // Points come in robot frame; people are tracked in room frame; the answer (dist, bearing) is in robot frame.
+  function step(points, t, pose = null) {
+    const P = pose || { x: 0, y: 0, h: 0 }, c = Math.cos(P.h), sn = Math.sin(P.h);
+    const toRoom = q => ({ x: P.x + q.x * c - q.y * sn, y: P.y + q.x * sn + q.y * c });
+    const toRobot = q => { const dx = q.x - P.x, dy = q.y - P.y; return { x: dx * c + dy * sn, y: -dx * sn + dy * c }; };
+    tracker.update(pose ? points.map(toRoom) : points, t, { x: P.x, y: P.y });
     const people = tracker.tracks(t).filter(p => p.seenAgo < 0.5);
     const live = new Set();
     for (const p of people) {
@@ -83,11 +88,12 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
     } else {
       lastPos = null;
       targetId = null;
-      const cands = people.map(p => ({ p, d: Math.hypot(p.x, p.y) })).filter(c => c.d <= pickRange && (!pickMoving || walking(c.p.id, t))).sort((a, b) => a.d - b.d);
+      const cands = people.map(p => ({ p, d: Math.hypot(p.x - P.x, p.y - P.y) })).filter(c => c.d <= pickRange && (!pickMoving || walking(c.p.id, t))).sort((a, b) => a.d - b.d);
       if (cands.length) { tgt = cands[0].p; targetId = tgt.id; lastSeen = t; }
     }
     if (!tgt) return out('looking', null, people);
-    const dist = Math.hypot(tgt.x, tgt.y), bearing = Math.atan2(tgt.y, tgt.x);
+    const rel = toRobot(tgt);
+    const dist = Math.hypot(rel.x, rel.y), bearing = Math.atan2(rel.y, rel.x);
     const speed = dist > near ? Math.min(maxSpeed, gain * (dist - near)) : 0;
     let wheels;
     if (speed > 0) {
@@ -96,7 +102,7 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
       wheels = modules.map(() => ({ speed: 0, angle: wrapAngle(bearing) }));   // point at them, don't roll
     }
     angles = wheels.map(w => w.angle);
-    return { state: speed > 0 ? 'driving' : 'pointing', target: { id: tgt.id, x: tgt.x, y: tgt.y }, bearingDeg: bearing * 180 / Math.PI,
+    return { state: speed > 0 ? 'driving' : 'pointing', target: { id: tgt.id, x: rel.x, y: rel.y }, bearingDeg: bearing * 180 / Math.PI,
       dist, speed, wheels, people };
   }
 
