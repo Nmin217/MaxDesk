@@ -57,6 +57,7 @@
  */
 
 const path = require('path');
+const { lookahead } = require('../robot/pi/map_plan');
 const S = require(path.join(__dirname, '..', 'robot', 'pi', 'swerve.js'));
 
 // The four-module square frame, the same as firmware/module-test Constants.kModules. Keep the two in step.
@@ -94,7 +95,7 @@ function phoneCode() {
 }
 // Summon (tap a spot on the map): at most 5 m away, 'here' within 0.45 m, then follow whoever is within 1.2 m of the
 // spot; gives up after 6 s unable to move.
-const SUMMON = { maxM: 5, arriveM: 0.45, pickM: 1.2, giveUpS: 6 };
+const SUMMON = { maxM: 5, maxMapM: 25, arriveM: 0.45, pickM: 1.2, giveUpS: 6 };
 const FOLLOW_SPEED = { min: 0.1, max: 0.6, step: 0.05 };
 const GUARD = { stopM: 0.3, slowM: 1.0, staleS: 0.5, turnClearM: 0.12 };
 const MODE_HELP = {
@@ -180,7 +181,10 @@ const TAU = 2 * Math.PI;
 // followRoll: let the wheels roll toward the person too (otherwise Follow only turns them).
 // guard: () => ({ pts: [{x, y}] robot frame from the centre, ageS, pad }) or null = no LiDAR wall stop.
 function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, print = console.log, follow = null,
-  followRoll = false, autoFollow = false, guard = null, followReset = null, needPage = false, followPick = null, followSpeed = null }) {
+  followRoll = false, autoFollow = false, guard = null, followReset = null, needPage = false, followPick = null, followSpeed = null,
+  poseSource = null, planner = null }) {
+  // poseSource: the office-map pose (map frame) when --map is on; else the wheel odometry below is the pose.
+  // planner(from, to) -> { ok, path, note }: a route across the office map (robot/pi/map_plan.js).
   if (autoFollow && !follow) throw new Error('hands-free Follow needs the LiDAR');
   if (autoFollow && followRoll && !guard) throw new Error('hands-free rolling needs the wall stop (LiDAR)');
   const L = { ...LIMITS, ...limits };
@@ -225,9 +229,25 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   // Summon (tap on the map): turn toward the spot, drive when facing it, go round things in the way, stop there.
   // Then follow whoever is standing at the spot (the person who tapped). Gives up if blocked for SUMMON.giveUpS.
   function driveSummon(t, f) {
-    const c = Math.cos(pose.h), sn = Math.sin(pose.h), dx = summon.x - pose.x, dy = summon.y - pose.y;
-    const rx = dx * c + dy * sn, ry = -dx * sn + dy * c, dist = Math.hypot(rx, ry), b = Math.atan2(ry, rx);
+    const P = curPose(), c = Math.cos(P.h), sn = Math.sin(P.h), dx = summon.x - P.x, dy = summon.y - P.y;
+    const rx = dx * c + dy * sn, ry = -dx * sn + dy * c, dist = Math.hypot(rx, ry);
     const stopAll = () => { for (const m of mods) bus.setVelocity(m.driveId, 0); };
+    // with the office map: follow a route round walls and desks (re-planned every 2 s), aiming 0.8 m along it
+    let aim = { x: summon.x, y: summon.y };
+    if (summon.map && planner && dist >= SUMMON.arriveM) {
+      if (!summon.path || t - summon.planAt > 2) {
+        const r = planner({ x: P.x, y: P.y }, { x: summon.x, y: summon.y });
+        summon.planAt = t;
+        if (!r.ok) {
+          if (!summon.path) { stopAll(); say(`Summon: can't find a way there (${r.note}).`); summon = null; return; }
+        } else {
+          if (r.note && !summon.path) say('Summon: ' + r.note + '.');
+          summon.path = r.path;
+        }
+      }
+      aim = lookahead(summon.path, P, 0.8) || aim;
+    }
+    const ax = aim.x - P.x, ay = aim.y - P.y, b = Math.atan2(-ax * sn + ay * c, ax * c + ay * sn);
     if (dist < SUMMON.arriveM) {
       stopAll();
       let near = null;
@@ -279,7 +299,8 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   }
   if (autoFollow) mode = MODES.indexOf('Follow');
   let lastPageOk = null, keySaved = null;
-  let summon = null;   // tap-to-go: { x, y } in the room frame (odometry)
+  let summon = null;   // tap-to-go: { x, y } in the pose frame (office map with --map, else odometry)
+  const curPose = () => (poseSource && poseSource()) || pose;
   // Wheel odometry (room frame, starts at 0,0 facing +x): Follow tracks people in the room, not relative to the robot.
   const pose = { x: 0, y: 0, h: 0 }; let poseT = null;
   function odometry(t) {
@@ -415,12 +436,21 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       if (gt) {
         if (MODES[mode] !== 'Follow' || !followRoll) say('Summon works in Follow mode with rolling on.');
         else if (!guard) say('Summon needs the LiDAR (wall stop).');
-        else {
+        else if (gt.frame === 'map') {
+          // a tap on the OFFICE map: map frame, as far as the map goes; a route round walls and desks
+          if (!planner) say('Summon on the office map needs --map.');
+          else {
+            const P = curPose();
+            summon = { x: gt.x, y: gt.y, since: t, blockedSince: null, map: true, path: null, planAt: -1e9 };
+            say(`Summon: going to the spot on the office map, ${Math.hypot(gt.x - P.x, gt.y - P.y).toFixed(1)} m away. STOP or Find me again cancels.`);
+          }
+        } else {
           const d = Math.hypot(gt.x, gt.y);
-          const k = d > SUMMON.maxM ? SUMMON.maxM / d : 1, x = gt.x * k, y = gt.y * k;   // robot frame at the tap
-          const c = Math.cos(pose.h), sn = Math.sin(pose.h);
-          summon = { x: pose.x + x * c - y * sn, y: pose.y + x * sn + y * c, since: t, blockedSince: null };
-          say(`Summon: going to the spot ${Math.hypot(x, y).toFixed(1)} m away${k < 1 ? ` (${SUMMON.maxM} m at most)` : ''}. STOP or Find me again cancels.`);
+          const maxM = planner ? SUMMON.maxMapM : SUMMON.maxM;
+          const k = d > maxM ? maxM / d : 1, x = gt.x * k, y = gt.y * k;   // robot frame at the tap
+          const P = curPose(), c = Math.cos(P.h), sn = Math.sin(P.h);
+          summon = { x: P.x + x * c - y * sn, y: P.y + x * sn + y * c, since: t, blockedSince: null, map: !!planner, path: null, planAt: -1e9 };
+          say(`Summon: going to the spot ${Math.hypot(x, y).toFixed(1)} m away${k < 1 ? ` (${maxM} m at most)` : ''}. STOP or Find me again cancels.`);
         }
       }
       if (summon && (MODES[mode] !== 'Follow' || pad.stopped)) { summon = null; say('Summon cancelled.'); }
@@ -550,8 +580,9 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     status() {
       return { mode: MODES[mode], modeNum: mode + 1, modes: MODES.length, enabled, help: MODE_HELP[MODES[mode]] || '',
         followSpeed: followSpeed ? followSpeed.get() : null,
-        summon: summon ? (() => { const c = Math.cos(pose.h), sn = Math.sin(pose.h), dx = summon.x - pose.x, dy = summon.y - pose.y;
+        summon: summon ? (() => { const P = curPose(), c = Math.cos(P.h), sn = Math.sin(P.h), dx = summon.x - P.x, dy = summon.y - P.y;
           return { x: +(dx * c + dy * sn).toFixed(2), y: +(-dx * sn + dy * c).toFixed(2) }; })() : null,
+        summonMap: summon ? { x: summon.x, y: summon.y, path: summon.path } : null,
         people: (() => { const f = follow ? follow() : null; return f && f.people ? f.people : []; })(),
         targetId: (() => { const f = follow ? follow() : null; return f && f.target ? f.target.id : null; })(),
         messages: recent.slice(), wallStop: !!guard, override: overriding, handsFree: autoFollow, stopped: !!pad.stopped,
@@ -560,7 +591,8 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     get enabled() { return enabled; },
     results() { return tests ? tests.map(x => ({ name: x.m.name, step: x.step })) : []; },
     angles() { return mods.map(angle); },
-    pose() { return { ...pose }; },
+    pose() { return { ...pose }; },          // wheel odometry
+    mapPose() { return { ...curPose() }; },
   };
 }
 
@@ -594,6 +626,15 @@ function main() {
   if (used) console.log(`Wheel zeros from ${deskFile}: ` + mods.map(m => `${m.name} ${-m.zeroPointsDeg}`).join(', ') + ' (angleOffsetDeg)');
   // Follow mode's LiDAR (optional): the same person-picking as tools/bench_follow.js, fed ~10 scans a second.
   let follow = null, lidar = null, guardFn = null, followResetFn = null, poseFn = () => null, followPickFn = null, followSpeedFn = null;
+  let odomFn = () => null, slam = null, slamFix = null, slamOdom = null, plannerFn = null, saveMap = () => {}, savedTurns = -1, mapFile = null;
+  // The map pose NOW: the last LiDAR-fitted pose plus the wheels' move since that LiDAR turn (10 turns/s, 50 steps/s).
+  const mapPoseNow = () => {
+    if (!slam || !slamFix || !slamOdom) return null;
+    const O = odomFn(); if (!O) return slamFix.pose;
+    const c0 = Math.cos(slamOdom.h), s0 = Math.sin(slamOdom.h), dx = O.x - slamOdom.x, dy = O.y - slamOdom.y;
+    const fx = dx * c0 + dy * s0, fy = -dx * s0 + dy * c0, M = slamFix.pose, c = Math.cos(M.h), s = Math.sin(M.h);
+    return { x: M.x + fx * c - fy * s, y: M.y + fx * s + fy * c, h: M.h + (O.h - slamOdom.h) };
+  };
   const lidarPort = opt('--follow-lidar', '') || opt('--lidar', '');
   if (lidarPort) {
     const { createLidarBus } = require(path.join(__dirname, '..', 'robot', 'pi', 'lidar_bus.js'));
@@ -611,6 +652,27 @@ function main() {
     const bf = createBenchFollow({ modules: mods.map(m => ({ x: m.x, y: m.y })), near: +opt('--near', '1.5'),
       maxSpeed: argv.includes('--follow-auto') ? 0.25 : 0.3 });   // hands-free: a little slower
     let last = null, lastScan = null, wallPts = [], wallAt = -1e9;
+    // --map: build (and keep) the office map while it drives; the pose everything uses is then the map pose.
+    if (argv.includes('--map')) {
+      const { createSlam } = require(path.join(__dirname, '..', 'robot', 'pi', 'slam.js'));
+      const { planRoute } = require(path.join(__dirname, '..', 'robot', 'pi', 'map_plan.js'));
+      const fs = require('fs');
+      mapFile = opt('--map-file', '') || path.join(require('os').homedir(), '.maxdesk', 'office-map.json');
+      let saved = null;
+      if (!argv.includes('--map-new')) try { saved = JSON.parse(fs.readFileSync(mapFile, 'utf8')); } catch (_) { saved = null; }
+      try { slam = createSlam({ saved }); } catch (e) { console.log('Office map: the saved map could not be used (' + e.message + '): starting a new one.'); slam = createSlam(); saved = null; }
+      console.log(saved ? `Office map: carrying on with the saved map (${mapFile}). It assumes the robot was not moved while off.`
+        : 'Office map: starting a NEW map here. Drive slowly round the office; it is saved every 30 s.');
+      if (!saved && fs.existsSync(mapFile)) { fs.copyFileSync(mapFile, mapFile + '.old'); console.log('Office map: the old map is kept as ' + mapFile + '.old'); }
+      plannerFn = (from, to) => planRoute(slam, from, to);
+      saveMap = () => {
+        if (!slam || slam.turns === savedTurns) return;
+        savedTurns = slam.turns;
+        fs.mkdirSync(path.dirname(mapFile), { recursive: true });
+        fs.writeFileSync(mapFile + '.tmp', JSON.stringify(slam.toJSON())); fs.renameSync(mapFile + '.tmp', mapFile);
+      };
+      setInterval(() => { try { saveMap(); } catch (e) { console.log('Office map: save failed: ' + e.message); } }, 30000);
+    }
     // --record: every scan + pose + what Follow decided, one JSON line each, to replay a bad run on the laptop.
     const recPath = argv.includes('--record') ? opt('--record', '') || path.join(require('os').homedir(), 'maxdesk-follow', `follow-${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`) : null;
     let rec = null;
@@ -624,6 +686,11 @@ function main() {
       const pts = rays.filter(q => q[4] && Math.hypot(q[2] - q[0], q[3] - q[1]) <= 4).map(q => ({ x: q[2], y: q[3] }));
       wallPts = rays.filter(q => q[4]).map(q => ({ x: q[2] - q[0] + wallUnit.x, y: q[3] - q[1] + wallUnit.y }));
       wallAt = now();
+      const O = odomFn();
+      if (slam && O) {
+        slamFix = slam.update(rays.filter(q => q[4]).map(q => ({ x: q[2], y: q[3] })), O, now(), { x: unit.x, y: unit.y });
+        slamOdom = O;
+      }
       const P = poseFn();
       last = bf.step(pts, now(), P);
       if (rec) rec.write(JSON.stringify({ t: +now().toFixed(3), pose: P && { x: +P.x.toFixed(3), y: +P.y.toFixed(3), h: +P.h.toFixed(4) },
@@ -644,8 +711,17 @@ function main() {
   const autoS = argv.includes('--follow-auto') ? (untilStop ? Infinity : Math.min(600, Math.max(5, +opt('--follow-auto', '120') || 120))) : 0;
   if (autoS && !follow) { console.error('--follow-auto needs --follow-lidar <port>'); process.exit(2); }
 
-  const bench = createBench({ bus, pad, now, modules: mods, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, guard: guardFn, followReset: followResetFn, needPage: untilStop, followPick: followPickFn, followSpeed: followSpeedFn });
-  poseFn = () => bench.pose();
+  const bench = createBench({ bus, pad, now, modules: mods, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, guard: guardFn, followReset: followResetFn, needPage: untilStop, followPick: followPickFn, followSpeed: followSpeedFn,
+    poseSource: slam ? mapPoseNow : null, planner: plannerFn });
+  odomFn = () => bench.pose();
+  poseFn = () => (slam ? mapPoseNow() : null) || bench.pose();
+  if (slam && pad.setMapProvider) pad.setMapProvider(() => {
+    const st = bench.status(), P = bench.mapPose(), f = follow ? follow() : null;
+    return { image: slam.image(), pose: P, summon: st.summonMap, targetId: st.targetId,
+      // people come robot-relative; put them on the map
+      people: (st.people || []).map(p => ({ id: p.id, x: +(P.x + p.x * Math.cos(P.h) - p.y * Math.sin(P.h)).toFixed(2), y: +(P.y + p.x * Math.sin(P.h) + p.y * Math.cos(P.h)).toFixed(2) })),
+      fit: slamFix ? +slamFix.score.toFixed(2) : null, following: !!(f && f.target) };
+  });
   if (autoS) {
     console.log(`HANDS-FREE FOLLOW: no controller needed. ${argv.includes('--follow-roll') ? 'It TURNS AND DRIVES toward you (0.25 m/s at most, wall stop on)' : 'The wheels turn to point at you (no rolling)'}. ${untilStop ? 'NO time limit: runs only while the laptop page is open' : `Stops by itself in ${autoS} s`}. STOP button on the laptop page, or the breaker.`);
     if (!untilStop) setTimeout(() => { console.log(`Hands-free Follow: ${autoS} s up, stopping.`); quit(); }, autoS * 1000);
@@ -656,7 +732,7 @@ function main() {
     if (pad.setStatus) pad.setStatus(bench.status());
     if (lastAlive && !bus.alive) { lastAlive = false; console.error('The SPARK helper stopped: motors disabled. ' + (bus.error || '')); }
   }, 20);
-  const quit = () => { clearInterval(timer); bus.close(); pad.close(); if (lidar) lidar.close(); setTimeout(() => process.exit(0), 200); };
+  const quit = () => { try { saveMap(); } catch (_) { /* best effort */ } clearInterval(timer); bus.close(); pad.close(); if (lidar) lidar.close(); setTimeout(() => process.exit(0), 200); };
   process.on('SIGINT', quit);
   process.on('SIGTERM', quit);
 }

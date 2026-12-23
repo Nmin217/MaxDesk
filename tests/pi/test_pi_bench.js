@@ -423,6 +423,30 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     assert.deepEqual(picked, [9], 'then follows the person at the spot');
     [1, 3, 5, 7].forEach(id => near(bus.status(id).velocityRpm || 0, 0, 1, 'stopped ' + id));
   });
+  test('summon on the office map: follows the planned route round a corner, arrives', () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad');
+    let t = 0;
+    const pad = createRemotePad({ listen: false, now: () => t * 1000 });
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const lines = [];
+    let plans = 0, maxY = -1e9;
+    // the route: 2 m ahead, then 2 m left (an L round a desk); the map pose = the wheel odometry here
+    const planner = (from, to) => { plans++; return { ok: true, path: from.x > 1.7 ? [from, to] : [from, { x: 2, y: 0 }, to], note: '' }; };
+    let bench;
+    bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [] }),
+      followRoll: true, autoFollow: true, needPage: true, guard: () => ({ pts: [], ageS: 0 }), planner,
+      poseSource: () => bench && bench.pose(), followSpeed: { get: () => 0.4, set: () => {} } });
+    const step = n => { for (let i = 0; i < n; i++) { t += DT; pad.pageSeen(); bus.step && bus.step(DT); bench.step(); const P = bench.pose(); if (P.x < 1.2) maxY = Math.max(maxY, P.y); } };
+    step(10);
+    const orig = pad.takeGoto; pad.takeGoto = () => { const v = orig(); return v ? { ...v, frame: 'map' } : v; };   // a tap on the office map
+    pad.goto(2, 2);
+    step(Math.round(30 / DT));
+    const P = bench.pose();
+    assert.ok(lines.some(l => l.startsWith('Summon: here')), lines.filter(l => l.startsWith('Summon')).slice(-3).join(' | '));
+    assert.ok(Math.hypot(P.x - 2, P.y - 2) < 0.5, 'arrived: ' + JSON.stringify(P));
+    assert.ok(maxY < 0.6, 'went along the route, not straight across the corner: ' + maxY.toFixed(2));
+    assert.ok(plans >= 2, 're-planned as it went: ' + plans);
+  });
   test('summon: blocked all round = gives up after 6 s; STOP cancels', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');
     let t = 0;

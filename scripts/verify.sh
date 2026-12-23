@@ -71,6 +71,7 @@ node tests/pi/test_black_box.js > /tmp/bbx.log 2>&1 && ok "black box: 60 s ring,
 node tests/pi/test_wheel_watch.js > /tmp/ww.log 2>&1 && ok "wheel watch: per-wheel state, jams/stalls/faults logged once, saved history" || { no "wheel watch"; grep FAIL /tmp/ww.log | head -5; }
 node tests/pi/test_frames.js > /tmp/frm.log 2>&1 && ok "frames: new 43-3/8 x 30 (default) and current 48 x 30, wheels, LiDAR spots, bay" || { no "frames"; grep FAIL /tmp/frm.log | head -5; }
 node tests/pi/test_bench_follow.js > /tmp/bfo.log 2>&1 && ok "bench follow-me: wheels point at the person, roll past 1.5 m, keep the same person, lost = hold" || { no "bench follow-me"; grep FAIL /tmp/bfo.log | head -5; }
+node tests/pi/test_slam.js > /tmp/slam.log 2>&1 && ok "office map: LiDAR-fitted pose stays within 15 cm while wheels drift, saves/loads, routes round desks" || { no "office map"; grep FAIL /tmp/slam.log | head -5; }
 node tests/pi/test_lidar_align.js > /tmp/lal.log 2>&1 && ok "LiDAR mounting check: finds yaw, spot and upside-down mistakes; unsure units left alone" || { no "LiDAR mounting check"; tail -8 /tmp/lal.log; }
 node tests/pi/test_clearance.js > /tmp/clr.log 2>&1 && ok "closest gap: desk outline to nearest LiDAR point, side and corner names" || { no "closest gap"; grep FAIL /tmp/clr.log | head -5; }
 node tests/pi/test_surface_map.js > /tmp/sfm.log 2>&1 && ok "surface map: walls in 5 cm cells where the LiDARs hit" || { no "surface map"; grep FAIL /tmp/sfm.log | head -5; }

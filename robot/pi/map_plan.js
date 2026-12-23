@@ -1,0 +1,121 @@
+'use strict';
+/**
+ * Route across the office map (2026-12-23): A* on a 10 cm grid built from robot/pi/slam.js, keeping the robot's
+ * centre `radius` (0.42 m: the bench frame's half-diagonal plus a margin) away from walls. Unknown cells are allowed
+ * but cost more (better a known corridor than a guess), so a summon can still head into an unmapped part.
+ *
+ *   planRoute(slam, from {x, y}, to {x, y}, { radius }) -> { ok, path: [{x, y}], note }
+ *       path = a few corner points from `from` to `to` (line-of-sight shortened), map frame.
+ *   lookahead(path, at {x, y}, m) -> the point `m` metres along the path past the closest point to `at`
+ */
+function planRoute(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3, maxCells = 250000 } = {}) {
+  const im = slam.image(0);
+  if (!im.w) return { ok: false, path: [], note: 'no map yet' };
+  // planning area: the map plus 1 m, and both ends
+  const x0 = Math.min(im.x0, from.x, to.x) - 1, y0 = Math.min(im.y0, from.y, to.y) - 1;
+  const x1 = Math.max(im.x0 + im.w * im.cell, from.x, to.x) + 1, y1 = Math.max(im.y0 + im.h * im.cell, from.y, to.y) + 1;
+  const W = Math.ceil((x1 - x0) / cell), H = Math.ceil((y1 - y0) / cell);
+  if (W * H > maxCells) return { ok: false, path: [], note: 'map too big to plan on' };
+  const cx = i => x0 + (i + 0.5) * cell, cy = j => y0 + (j + 0.5) * cell;
+
+  // walls (from the 5 cm map) onto the 10 cm grid, then grow them by the robot's radius
+  const wall = new Uint8Array(W * H), unk = new Uint8Array(W * H);
+  for (let j = 0; j < im.h; j++) for (let i = 0; i < im.w; i++) {
+    const c = im.cells[j * im.w + i];
+    const a = Math.floor((im.x0 + (i + 0.5) * im.cell - x0) / cell), b = Math.floor((im.y0 + (j + 0.5) * im.cell - y0) / cell);
+    if (a < 0 || b < 0 || a >= W || b >= H) continue;
+    if (c === '2') wall[b * W + a] = 1;
+  }
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (!slam.known(cx(i), cy(j))) unk[j * W + i] = 1;
+  const R = Math.ceil(radius / cell), blocked = new Uint8Array(W * H);
+  const disk = [];
+  for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) if (Math.hypot(di, dj) * cell <= radius) disk.push([di, dj]);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (wall[j * W + i]) {
+    for (const [di, dj] of disk) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < W && b < H) blocked[b * W + a] = 1; }
+  }
+  const gi = p => Math.max(0, Math.min(W - 1, Math.floor((p.x - x0) / cell))), gj = p => Math.max(0, Math.min(H - 1, Math.floor((p.y - y0) / cell)));
+  const s = gj(from) * W + gi(from), g0 = gj(to) * W + gi(to);
+  // the robot may start "in" a grown wall (it is near one): it is there, so that spot is free
+  const start = s;
+  { const si = s % W, sj = (s - si) / W, r = Math.ceil((radius + 0.1) / cell);
+    for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      const a = si + di, b = sj + dj;
+      if (a >= 0 && b >= 0 && a < W && b < H && Math.hypot(di, dj) * cell <= radius + 0.1 && !wall[b * W + a]) blocked[b * W + a] = 0;
+    } }
+  let goal = g0;
+  if (blocked[goal]) {   // the spot is too close to a wall: the nearest free cell within 1 m
+    let best = -1, bd = Infinity;
+    const gi0 = goal % W, gj0 = (goal - gi0) / W, r = Math.ceil(1 / cell);
+    for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      const a = gi0 + di, b = gj0 + dj;
+      if (a < 0 || b < 0 || a >= W || b >= H || blocked[b * W + a]) continue;
+      const d = Math.hypot(di, dj); if (d < bd) { bd = d; best = b * W + a; }
+    }
+    if (best < 0) return { ok: false, path: [], note: 'the spot is inside a wall or desk' };
+    goal = best;
+  }
+
+  // A* (8-connected), binary heap
+  const gs = new Float32Array(W * H).fill(Infinity), came = new Int32Array(W * H).fill(-1), done = new Uint8Array(W * H);
+  const heap = [];
+  const hf = k => { const i = k % W, j = (k - i) / W, gi1 = goal % W, gj1 = (goal - gi1) / W; return Math.hypot(i - gi1, j - gj1); };
+  const push = (k, f) => { heap.push([f, k]); let n = heap.length - 1; while (n > 0) { const p = (n - 1) >> 1; if (heap[p][0] <= heap[n][0]) break; [heap[p], heap[n]] = [heap[n], heap[p]]; n = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let n = 0; for (;;) { const l = 2 * n + 1, r = l + 1; let m = n; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === n) break; [heap[m], heap[n]] = [heap[n], heap[m]]; n = m; } } return top; };
+  gs[start] = 0; push(start, hf(start));
+  const steps = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+  while (heap.length) {
+    const [, k] = pop();
+    if (done[k]) continue; done[k] = 1;
+    if (k === goal) break;
+    const i = k % W, j = (k - i) / W;
+    for (const [di, dj, c] of steps) {
+      const a = i + di, b = j + dj;
+      if (a < 0 || b < 0 || a >= W || b >= H) continue;
+      const n = b * W + a;
+      if (blocked[n]) continue;
+      const g = gs[k] + c * (unk[n] ? unknownCost : 1);
+      if (g < gs[n]) { gs[n] = g; came[n] = k; push(n, g + hf(n)); }
+    }
+  }
+  if (!done[goal]) return { ok: false, path: [], note: 'no way through on the map' };
+  const cells = [];
+  for (let k = goal; k !== -1; k = came[k]) cells.push(k);
+  cells.reverse();
+  const pts = cells.map(k => ({ x: cx(k % W), y: cy((k - k % W) / W) }));
+  // shorten: keep a point only when the straight line to the next kept one would cross a blocked cell
+  const clear = (p, q) => {
+    const n = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / (cell / 2));
+    for (let m = 0; m <= n; m++) { const x = p.x + (q.x - p.x) * m / Math.max(1, n), y = p.y + (q.y - p.y) * m / Math.max(1, n); if (blocked[gj({ x, y }) * W + gi({ x, y })]) return false; }
+    return true;
+  };
+  const out = [{ x: from.x, y: from.y }];
+  let a = 0;
+  while (a < pts.length - 1) {
+    let b = pts.length - 1;
+    while (b > a + 1 && !clear(pts[a], pts[b])) b--;
+    out.push(pts[b]); a = b;
+  }
+  if (goal === g0) out[out.length - 1] = { x: to.x, y: to.y };
+  return { ok: true, path: out, note: goal === g0 ? '' : 'the spot is close to a wall: going as near as fits' };
+}
+
+function lookahead(path, at, m) {
+  if (!path.length) return null;
+  // closest segment
+  let best = 0, bd = Infinity, bt = 0;
+  for (let k = 0; k < path.length - 1; k++) {
+    const p = path[k], q = path[k + 1], dx = q.x - p.x, dy = q.y - p.y, L2 = dx * dx + dy * dy || 1e-9;
+    const t = Math.max(0, Math.min(1, ((at.x - p.x) * dx + (at.y - p.y) * dy) / L2));
+    const d = Math.hypot(p.x + t * dx - at.x, p.y + t * dy - at.y);
+    if (d < bd) { bd = d; best = k; bt = t; }
+  }
+  let k = best, t = bt, left = m;
+  while (k < path.length - 1) {
+    const p = path[k], q = path[k + 1], L = Math.hypot(q.x - p.x, q.y - p.y), rest = L * (1 - t);
+    if (rest >= left) { const f = t + left / Math.max(L, 1e-9); return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f }; }
+    left -= rest; k++; t = 0;
+  }
+  return { ...path[path.length - 1] };
+}
+
+module.exports = { planRoute, lookahead };
