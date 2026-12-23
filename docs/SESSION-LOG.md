@@ -86,6 +86,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   of this frame: `--lidar <by-id> --yaw 180 --lidar-at 0.216,0.216`. Check on the floor: table 0.84 m ahead and a
   wall 3.2 m behind, seen in the right directions. The 'nothing rolls' test checks had read a missing field and could
   never fail: fixed (velocityRpm).
+- **Floor testing, late evening:** ramps/plates seen as walls (PUSH override + slide buttons added), Places, Drive speed
+  up to full, slide-instead-of-turn, stuck detection for things the LiDAR can't see (gym weights), map picture
+  compressed after arrow keys stuttered. Commits 4619278..08b259f; 08b259f not yet running on the Pi.
 - **Office map + summon (evening):** hands-free Follow (`--follow-auto until-stop`, only while a page is open), phone
   page with a code, arrow keys / Tab on the page, Follow fixes from replays of recorded runs (room-frame tracking with
   odometry, instant re-take, turn toward where you went, go round things), speed buttons, people map with tap-to-follow,

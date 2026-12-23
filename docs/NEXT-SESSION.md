@@ -28,7 +28,21 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   ~/.maxdesk/office-map.json every 30 s. It assumes the robot was NOT moved while off (no relocalisation yet);
   `--map-new` starts over (old map kept as .old). `node tools/slam_replay.js run.jsonl` draws a recording's map.
 
-**Next:** drive round the office slowly to build the map; try summon across it. Then: relocalise on a saved map
+**Later the same evening (all pushed, last 08b259f):**
+- Page: hold-to-drive phone buttons incl. Slide left/right (A/D keys), PUSH toggle (wall stop off, half speed: ramps,
+  tight spots; Shift+arrows), Drive speed up to full 4.46 m/s for hand driving (eased 2 m/s^2, wall stop brakes
+  earlier with speed; tested in sim only), Places ("+ Save where the robot is", "Go to: <name>", places.json).
+- Summon/Follow: slide instead of turning when a corner blocks the turn; notice pushing-but-not-moving (low weights
+  the LiDAR can't see), say so, back off, mark the spot 15 min, go round (detour keeps to one side).
+- **08b259f (map picture sent rarely + compressed) is on the Pi but was NOT running yet**: the next start uses it.
+  It fixes arrow keys stuttering ('controller lost: released' every ~1 s) while the office map grows.
+- Owner drove round to map the office, then stopped for the day; the Pi went off the network before I could stop
+  pi-bench (map saves every 30 s). Check ~/.maxdesk/office-map.json on the next start.
+- Floor findings: small ramps / plates read as walls (low LiDAR on a corner) -> mount it higher, centred. Gym weights
+  ~5 cm high are invisible to it. Second LiDAR arriving: plan = back-right corner facing back, merge both scans.
+  WiFi phone location ruled out (only 2 APs heard). UWB still optional.
+
+**Next:** start pi-bench with --map, check the saved map/places; try summon to a Place across the office. Then: relocalise on a saved map
 (where am I?), named spots ("my desk"), CAN wire + USB cables tied down (a bump broke the CAN wire once today),
 belly pan, LiDAR on a centre post (behind-the-robot blind spot). UWB "come to me" stays optional (not on the BOM).
 
