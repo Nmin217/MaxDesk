@@ -86,6 +86,13 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   of this frame: `--lidar <by-id> --yaw 180 --lidar-at 0.216,0.216`. Check on the floor: table 0.84 m ahead and a
   wall 3.2 m behind, seen in the right directions. The 'nothing rolls' test checks had read a missing field and could
   never fail: fixed (velocityRpm).
+- **Office map + summon (evening):** hands-free Follow (`--follow-auto until-stop`, only while a page is open), phone
+  page with a code, arrow keys / Tab on the page, Follow fixes from replays of recorded runs (room-frame tracking with
+  odometry, instant re-take, turn toward where you went, go round things), speed buttons, people map with tap-to-follow,
+  SUMMON (tap a spot), and the office map (`--map`: robot/pi/slam.js scan matching + map_plan.js A* routes). Replay
+  of run8 (13.5 m, 448 deg): crisp map; wheels alone drifted ~40 deg. On the Pi: ~20% CPU. Owner asked why UWB
+  wasn't on the parts list: it is in PLAN.md as optional "come to me" but was never added to the BOM sheet; owner
+  said not yet. 52929de.
 - **First floor driving (laptop controller, wall stop):** drove into a whiteboard stand: the LiDAR had been turned to
   face FORWARD but pi_bench still had --yaw 180, so the room was mirrored (the board ahead looked like 'behind').
   Now `--yaw 0 --lidar-at 0.216,0.216` (LiDAR on the front-left corner, low on the module). Added LB+RB = override

@@ -7,6 +7,31 @@ and the full history is in `docs/HANDOFF.md`.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
 
+## 2026-12-23 (evening): floor driving, hands-free Follow, phone page, summon, OFFICE MAP
+
+**How it runs now** (on the Pi, as a transient unit; stop `maxdesk-dryrun` first):
+`sudo systemd-run --unit=pi-bench --uid=maxdesk --working-directory=/home/maxdesk/MaxDesk /usr/bin/node tools/pi_bench.js
+--firmware 25 --pad web --phone --lidar /dev/serial/by-id/usb-Silicon_Labs_CP2102N_..._6ccbe658db6ff0119c8f94301045c30f-if00-port0
+--yaw 0 --lidar-at 0.216,0.216 --follow-roll --follow-auto until-stop --map --record ~/maxdesk-follow/runN.jsonl`
+- LiDAR now faces FORWARD, front-left corner, plugged straight into a Pi USB port (the hub dropped out under motor
+  noise). **If the LiDAR is moved or turned, --yaw / --lidar-at must change** (wrong yaw = mirrored room = it drove
+  into a whiteboard).
+- Laptop: `ssh -N -L 8792:127.0.0.1:8792 maxdesk@maxdesk5.local` then http://localhost:8792. Phone (same WiFi):
+  http://10.3.29.182:8792 + the 6-digit code shown on the laptop page (kept in ~/.maxdesk/phone-code); STOP needs no code.
+- Page: STOP/Resume (Space), Tab = mode, arrow keys drive (Cart, gentle), Slower/Faster (Follow 0.1-0.6 m/s),
+  people map (click your dot = follow you), SUMMON then tap (near view: spot within 5 m; Office map view: anywhere
+  on the map, route round desks), LB+RB on a controller = wall-stop override at half speed.
+- Hands-free (`--follow-auto until-stop`): runs only while a page (laptop or phone) is open; Follow only.
+- Follow: people tracked in the room frame (odometry/map pose), re-taken at once after a tracker split, turns toward
+  where you went, slides round things in the way, lets go of a target still for 30 s.
+- **Office map** (`--map`, robot/pi/slam.js + map_plan.js): LiDAR scan matching on wheel odometry, saved to
+  ~/.maxdesk/office-map.json every 30 s. It assumes the robot was NOT moved while off (no relocalisation yet);
+  `--map-new` starts over (old map kept as .old). `node tools/slam_replay.js run.jsonl` draws a recording's map.
+
+**Next:** drive round the office slowly to build the map; try summon across it. Then: relocalise on a saved map
+(where am I?), named spots ("my desk"), CAN wire + USB cables tied down (a bump broke the CAN wire once today),
+belly pan, LiDAR on a centre post (behind-the-robot blind spot). UWB "come to me" stays optional (not on the BOM).
+
 ## 2026-12-23: the Pi drives the robot (no roboRIO); next = belly pan + first floor drive
 
 **Where it stands:**
