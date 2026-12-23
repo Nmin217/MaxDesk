@@ -437,7 +437,15 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
           if (followRoll) {
             // Rolling: TURN to face the person, drive forward only when roughly facing them (2026-12-23: sliding
             // sideways at an angle looked wrong). Speed from bench_follow (0 within 1.5 m). The wall stop applies.
-            if (!(f && f.target)) { for (const m of mods) bus.setVelocity(m.driveId, 0); }
+            if (!(f && f.target) && f && f.state === 'lost' && Number.isFinite(f.lostBearingDeg)) {
+              // Lost you for a moment: turn on the spot toward where you went (no driving), to see you again.
+              const b = f.lostBearingDeg * Math.PI / 180;
+              let w = Math.abs(b) < 0.1 ? 0 : Math.max(-1, Math.min(1, 1.5 * b)) * L.cartTurnScale * maxOmega;
+              w *= guarded(t, 0, 0, w).kw;
+              const cur = mods.map(angle);
+              const states = kin.toModuleStates(0, 0, w, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
+              mods.forEach((m, i) => w ? setState(m, states[i].speed, states[i].angle) : bus.setVelocity(m.driveId, 0));
+            } else if (!(f && f.target)) { for (const m of mods) bus.setVelocity(m.driveId, 0); }
             else {
               const b = f.bearingDeg * Math.PI / 180;
               let w = Math.max(-1, Math.min(1, 1.5 * b)) * L.cartTurnScale * maxOmega;

@@ -26,11 +26,12 @@ const { createPersonTracker } = require('./person_tracker');
 const { createKinematics, wrapAngle } = require('./swerve');
 
 function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pickRange = 3, lostS = 1, maxRange = 6,
-  pickMoving = true, walkS = 1, walkM = 0.3, jumpM = 0.25, reacquireS = 3, reacquireM = 0.8, stillS = 10, stillM = 0.25 } = {}) {
+  pickMoving = true, walkS = 1, walkM = 0.3, jumpM = 0.25, reacquireS = 3, reacquireM = 1.0, stillS = 30, stillM = 0.25 } = {}) {
   if (!Array.isArray(modules) || modules.length < 2) throw new Error('bench follow: need the wheel spots (modules)');
   const kin = createKinematics(modules);
   let tracker = createPersonTracker({ maxRange }), targetId = null, lastSeen = -Infinity, angles = modules.map(() => 0);
   let lastPos = null;   // where the followed person was last seen
+  let lastVel = { x: 0, y: 0 };   // and how they were moving (room frame, m/s)
   let anchor = null;
   let pickReq = null, manual = false;   // the laptop page: 'that dot is me'
   let relFn = q => q;                   // room -> robot frame, for the people list    // where the target was when it last moved; still for stillS = probably not a person: let go
@@ -77,6 +78,8 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
     if (!tgt && targetId === null) manual = false;
     if (tgt) {
       lastSeen = t; lastPos = { x: tgt.x, y: tgt.y };
+      const sp = Math.hypot(tgt.vx || 0, tgt.vy || 0), k = sp > 1.5 ? 1.5 / sp : 1;
+      lastVel = { x: (tgt.vx || 0) * k, y: (tgt.vy || 0) * k };
       if (!anchor || anchor.id !== tgt.id || Math.hypot(tgt.x - anchor.x, tgt.y - anchor.y) > stillM) anchor = { id: tgt.id, x: tgt.x, y: tgt.y, t };
       else if (pickMoving && !manual && t - anchor.t > stillS) {
         // 2026-12-23 floor test: it swapped onto chair/table legs and sat on them. Let go; a real person is re-picked
@@ -85,15 +88,15 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
         return out('looking', null, people);
       }
     }
-    else if (targetId !== null && t - lastSeen < lostS) {
-      // briefly hidden (behind a chair leg, out of the scan): hold still, wait for them
-      return out('lost', null, people);
-    } else if (lastPos && t - lastSeen < lostS + reacquireS) {
-      // Lost a while: take only someone where they were (them, back in view), never whoever else is nearest.
-      const back = people.map(p => ({ p, d: Math.hypot(p.x - lastPos.x, p.y - lastPos.y) })).filter(c => c.d <= reacquireM)
-        .sort((a, b) => a.d - b.d);
-      if (!back.length) return out('lost', null, people);
-      tgt = back[0].p; targetId = tgt.id; lastSeen = t; lastPos = { x: tgt.x, y: tgt.y };
+    else if (lastPos && t - lastSeen < lostS + reacquireS) {
+      // Lost (2026-12-23 replay: mostly the tracker splitting you into a 'new' person right where you were): take
+      // back straight away anyone where you were or where you were heading, never whoever else is nearest. Meanwhile
+      // say which way you went, so the robot turns that way (the LiDAR sees you again; behind it is hard to see).
+      const dt = Math.min(1, t - lastSeen), pred = { x: lastPos.x + lastVel.x * dt, y: lastPos.y + lastVel.y * dt };
+      const back = people.map(p => ({ p, d: Math.min(Math.hypot(p.x - lastPos.x, p.y - lastPos.y), Math.hypot(p.x - pred.x, p.y - pred.y)) }))
+        .filter(c => c.d <= reacquireM).sort((a, b) => a.d - b.d);
+      if (!back.length) { const o = out('lost', null, people); const q = relFn(pred); o.lostBearingDeg = Math.atan2(q.y, q.x) * 180 / Math.PI; return o; }
+      tgt = back[0].p; targetId = tgt.id; lastSeen = t; lastPos = { x: tgt.x, y: tgt.y }; anchor = null;
     } else {
       lastPos = null;
       targetId = null;

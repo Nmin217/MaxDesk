@@ -106,14 +106,32 @@ test('real bench, empty room: two still things whose outlines merge and split ar
   assert.equal(r.state, 'looking', `picked a hopping blob: ${JSON.stringify(r.target)}`);
 });
 
-test('floor test 2026-12-23: stuck on something still for 10 s = let go and look for someone walking', () => {
+test('floor test 2026-12-23: stuck on something still for 30 s = let go and look for someone walking', () => {
   const bf = createBenchFollow({ modules: MODS });
   let r = run(bf, 3, t => [[1.5 + 0.4 * t, -0.5 + 0.3 * t]]);   // walks: picked
   assert.ok(r.target, 'picked the walker');
-  r = run(bf, 9, () => [[2.7, 0.4]], 3);                          // then stands still 9 s: kept
-  assert.ok(r.target, 'kept while still < 10 s');
-  r = run(bf, 3, () => [[2.7, 0.4]], 12);
-  assert.equal(r.state, 'looking', 'let go after 10 s still');
+  r = run(bf, 28, () => [[2.7, 0.4]], 3);                         // then stands still 28 s (waiting for the robot): kept
+  assert.ok(r.target, 'kept while still < 30 s');
+  r = run(bf, 4, () => [[2.7, 0.4]], 31);
+  assert.equal(r.state, 'looking', 'let go after 30 s still');
+});
+
+test('replay 2026-12-23: the tracker splits you into a new person where you are: taken back at once, no 1 s stop', () => {
+  const bf = createBenchFollow({ modules: MODS, pickMoving: false });
+  let r = run(bf, 1.5, t => [[2.0 + 0.2 * t, 0]]);
+  const id0 = r.target.id;
+  // you vanish for 0.3 s and come back 0.3 m on, as a new track
+  r = run(bf, 0.3, () => [], 1.5);
+  r = run(bf, 0.6, t => [[2.6 + 0.2 * (t - 1.8), 0]], 1.8);
+  assert.ok(r.target, 'following again within 0.6 s');
+});
+
+test('lost: says which way you went, so the robot turns that way', () => {
+  const bf = createBenchFollow({ modules: MODS, pickMoving: false });
+  run(bf, 1.5, t => [[0.5 - 0.6 * t, -1.2]]);          // walking past the right side toward the back
+  const r = run(bf, 0.6, () => [], 1.5);
+  assert.equal(r.state, 'lost');
+  assert.ok(r.lostBearingDeg < -100, 'behind on the right: ' + r.lostBearingDeg);
 });
 
 test('floor test 2026-12-23: the robot turning does not lose you (people tracked in the room, with odometry)', () => {
