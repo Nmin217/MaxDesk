@@ -84,6 +84,14 @@ const MODES = ['Readout', 'Self test', 'Joystick', 'Cart', 'Follow'];
 const DESK_NAMES = ['FL', 'FR', 'RL', 'RR'];
 // Follow speed from the page (Slower / Faster): 0.05 m/s steps. The most is 0.6 m/s for now (walking is ~1.2):
 // the wall stop slows from 1 m and stops 0.3 m short, which needs a slow robot.
+// The phone page's code stays the same across restarts (~/.maxdesk/phone-code), so the phone doesn't ask again.
+function phoneCode() {
+  const fs = require('fs'), p = path.join(require('os').homedir(), '.maxdesk', 'phone-code');
+  try { const c = fs.readFileSync(p, 'utf8').trim(); if (/^\d{6}$/.test(c)) return c; } catch (_) { /* make one */ }
+  const c = String(require('crypto').randomInt(0, 1e6)).padStart(6, '0');
+  fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, c + '\n', { mode: 0o600 });
+  return c;
+}
 const FOLLOW_SPEED = { min: 0.1, max: 0.6, step: 0.05 };
 const GUARD = { stopM: 0.3, slowM: 1.0, staleS: 0.5, turnClearM: 0.12 };
 const MODE_HELP = {
@@ -480,7 +488,8 @@ function main() {
   if (argv.includes('--save-zero')) return saveZero({ bus, now, user, deskFile, fs });
   // --pad web: the controller is plugged into a laptop, whose browser sends it here (robot/pi/remote_pad.js).
   const pad = opt('--pad', '') === 'web'
-    ? require(path.join(__dirname, '..', 'robot', 'pi', 'remote_pad.js')).createRemotePad({ port: +opt('--web-port', '8792'), log: m => console.log(m), lan: argv.includes('--phone') })
+    ? require(path.join(__dirname, '..', 'robot', 'pi', 'remote_pad.js')).createRemotePad({ port: +opt('--web-port', '8792'), log: m => console.log(m), lan: argv.includes('--phone'),
+        code: argv.includes('--phone') ? phoneCode() : null })
     : createXbox({ device: opt('--pad', '/dev/input/js0'), log: m => console.log(m) });
   console.log(`MaxDesk Pi bench ${sim ? '(PRETEND SPARKs)' : `(CAN: ${opt('--iface', 'can0')})`}, SPARK firmware ${firmware}` +
     `${firmware === 25 ? ' (EXPERIMENTAL)' : ''}. FRAME ON BLOCKS.`);
