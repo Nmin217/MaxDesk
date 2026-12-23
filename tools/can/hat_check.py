@@ -229,6 +229,10 @@ def main(argv):
         if not link['up'] or link['bitrate'] != 1000000:
             print('  Run with --setup to fix it.')
             return 1
+    elif not os.path.exists(NETWORK_FILE):
+        # up now (set by hand, e.g. after a loopback test) but nothing brings it up at boot (found 2026-12-23)
+        print(f'  --   {iface} is up now, but {NETWORK_FILE} is missing, so it will be DOWN after a reboot.')
+        print(f'       Fix: sudo ip link set {iface} down, then run this with --setup.')
     else:
         print(f'  OK   up, 1 Mbit/s, classic; state {link["state"]}')
 

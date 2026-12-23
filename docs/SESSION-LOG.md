@@ -3,6 +3,22 @@
 One entry per day worked. Every chat reads the newest entry at the start and adds to today's entry as it works
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
+## 2026-12-23: CAN HAT on the Pi 5
+
+- **CAN HAT and USB hub arrived.** HAT = Waveshare 2-CH CAN FD HAT, isolated (MCP2518FD x2, NSi8242). From the owner's
+  photo: 40.000 MHz crystals, VIO jumpers on 3V3, CAN_0 = SPI0 CE0, INT GPIO 25 (not a safety pin).
+- USB hub (VIA Labs USB 3 hub) seen; the C1 on hub port 4 kept its by-id name, and the desk app reconnected by itself.
+  Pi powered from the laptop for this: 4.92-4.96 V, never throttled (use the real supply for motor tests).
+- `hat_check.py --setup --int 25 --osc 40000000`: added `dtparam=spi=on` and
+  `dtoverlay=mcp251xfd,spi0-0,oscillator=40000000,interrupt=25` (old file kept as config.txt.bak-before-can).
+  After reboot: "MCP2518FD ... o:40.00MHz ... successfully initialized", can0 there.
+- Loopback (no motors): 50 frames sent, all back, 0 errors. can0 now comes up at 1 Mbit/s at every boot
+  (/etc/systemd/network/80-can0.network). Nothing on the bus yet (SPARKs not wired), as expected.
+- hat_check now warns when can0 is up by hand but would be down after a reboot (it skipped that file after the
+  loopback test).
+- **Next:** wire CAN_0 H/L to the SPARK chain (roboRIO off the chain, 120 ohm on at the HAT end), battery on, frame on
+  blocks, `python3 tools/can/hat_check.py`: SPARKs 1-8 should answer. Then the zero-motion enable test.
+
 ## 2026-12-19
 
 - CAN HAT and USB hub **not here yet** (were due 18 Dec): CAN day waits. Owner checked the corners (caps/bolts): fine.
