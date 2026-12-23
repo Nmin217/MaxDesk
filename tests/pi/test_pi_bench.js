@@ -191,5 +191,46 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
   pad.close();
 });
 
+// ---- wheel zero saved in desk.json (2026-12-23) ----
+{
+  const { modulesWithZeros, withSavedZeros, circularMean } = require('../../tools/pi_bench');
+  test('no desk.json modules: the jig-zero pattern stays (FL 90, FR 0, BL 180, BR -90)', () => {
+    const { mods, used } = modulesWithZeros({});
+    assert.equal(used, false);
+    assert.deepEqual(mods.map(m => m.zeroPointsDeg), [90, 0, 180, -90]);
+  });
+  test('save-zero: the bench readings (wheels straight by hand) become angleOffsetDeg, matched by turnId', () => {
+    const rad = d => d * Math.PI / 180;
+    // 2026-12-23 bench: raw 267 / 5 / 177 / 94 deg with every wheel straight forward
+    const next = withSavedZeros({ port: 8787 }, { 2: rad(267), 4: rad(5), 6: rad(177), 8: rad(94) });
+    assert.equal(next.port, 8787, 'other settings kept');
+    assert.deepEqual(next.modules.map(m => [m.name, m.turnId, m.angleOffsetDeg]),
+      [['FL', 2, -93], ['FR', 4, 5], ['RL', 6, 177], ['RR', 8, 94]]);
+    const { mods, used } = modulesWithZeros(next);
+    assert.ok(used);
+    assert.deepEqual(mods.map(m => m.zeroPointsDeg), [93, -5, -177, -94]);
+  });
+  test('the saved zero makes the straight-ahead wheel read 0 in the bench (robot angle)', () => {
+    const rad = d => d * Math.PI / 180;
+    const { mods } = modulesWithZeros(withSavedZeros({}, { 2: rad(267), 4: rad(5), 6: rad(177), 8: rad(94) }));
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    [[2, 267], [4, 5], [6, 177], [8, 94]].forEach(([id, d]) => bus.setAngle(id, rad(d)));
+    const lines = [];
+    let t = 0;
+    const bench = createBench({ bus, pad: fakePad(), modules: mods, now: () => t, print: l => lines.push(l) });
+    for (let i = 0; i < 80; i++) { t += DT; bus.step && bus.step(DT); bench.step(); }
+    const last = lines.filter(l => l.startsWith('Angles:')).pop();
+    assert.ok(last, 'printed angles');
+    const robot = [...last.matchAll(/robot\s+(\d+)/g)].map(m => wrapDeg(+m[1]));
+    robot.forEach(d => near(d, 0, 1, last));
+  });
+  test('existing module entries keep their other fields; circular mean across 0/360', () => {
+    const next = withSavedZeros({ modules: [{ name: 'FL', driveId: 1, turnId: 2, x: 0.3 }] }, { 2: 0.1 });
+    assert.equal(next.modules[0].x, 0.3);
+    near(next.modules[0].angleOffsetDeg, 5.7, 0.1);
+    near(circularMean([-0.01, 0.01, 2 * Math.PI - 0.02]), -0.0067, 0.001);
+  });
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

@@ -25,6 +25,14 @@
  *                     A/B/X/Y snap all wheels to 0/90/180/270 (A = all straight forward: the alignment check).
  *   Cart              hold RB: real swerve. Left stick drives, right stick turns.
  * Ctrl+C quits (the SPARKs stop by themselves within 0.1 s).
+ *
+ * Wheel zero, finer than the jig (2026-12-23: the jig zero left wheels 3-5 deg off straight, and the jig won't fit
+ * with the module covers on):
+ *   node tools/pi_bench.js --firmware 25 --save-zero
+ *   Point every wheel straight forward by hand first (bevel gears all on the left, seen from the back; a straight
+ *   edge along each wheel, parallel to the frame rail). Nothing moves: it reads the 4 steering encoders for 2 s and
+ *   saves each as "angleOffsetDeg" in ~/.maxdesk/desk.json (the old file kept as desk.json.bak-<time>). The desk
+ *   app (desk.js) and this bench program both use those offsets from then on.
  */
 
 const path = require('path');
@@ -52,6 +60,43 @@ const LIMITS = {
   turnCurrentA: 20
 };
 const MODES = ['Readout', 'Self test', 'Joystick', 'Cart'];
+const DESK_NAMES = ['FL', 'FR', 'RL', 'RR'];   // desk.js names, same order as BENCH_MODULES (BL = RL, BR = RR)
+
+// desk.json "modules" angleOffsetDeg (= encoder reading when the wheel points forward) -> the bench's zeroPointsDeg
+// (= which way the wheel points when the encoder reads 0): the same number with the sign flipped.
+function modulesWithZeros(user, base = BENCH_MODULES) {
+  const list = (user && Array.isArray(user.modules)) ? user.modules : [];
+  let used = false;
+  const mods = base.map((m, i) => {
+    const o = list.find(x => x && x.turnId === m.turnId) || list[i];
+    if (!o || !Number.isFinite(o.angleOffsetDeg)) return { ...m };
+    used = true;
+    return { ...m, zeroPointsDeg: -o.angleOffsetDeg };
+  });
+  return { mods, used };
+}
+
+// Mean of angles (radians) that may straddle 0 / 360.
+function circularMean(angles) {
+  const c = angles.reduce((a, x) => a + Math.cos(x), 0), s = angles.reduce((a, x) => a + Math.sin(x), 0);
+  return Math.atan2(s, c);
+}
+
+// The desk.json object with each module's angleOffsetDeg set from the readings {turnId: radians}.
+function withSavedZeros(user, readings, base = BENCH_MODULES) {
+  const out = { ...(user || {}) };
+  const list = Array.isArray(out.modules) ? out.modules.map(m => ({ ...m })) : [];
+  base.forEach((m, i) => {
+    const r = readings[m.turnId];
+    if (!Number.isFinite(r)) return;
+    let o = list.find(x => x && x.turnId === m.turnId) || list[i];
+    if (!o) { o = {}; list[i] = o; }
+    Object.assign(o, { name: o.name || DESK_NAMES[i], driveId: o.driveId || m.driveId, turnId: m.turnId,
+      angleOffsetDeg: Math.round(S.wrapAngle(r) * 1800 / Math.PI) / 10 });
+  });
+  out.modules = list;
+  return out;
+}
 const STALE_MS = 250;
 const TAU = 2 * Math.PI;
 
@@ -239,6 +284,12 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
 
 function main() {
   const argv = process.argv.slice(2);
+  const fs = require('fs'), os = require('os');
+  const dataDir = process.env.MAXDESK_DATA_DIR || path.join(os.homedir(), '.maxdesk');
+  const deskFile = path.join(dataDir, 'desk.json');
+  let user = {};
+  try { if (fs.existsSync(deskFile)) user = JSON.parse(fs.readFileSync(deskFile, 'utf8')); }
+  catch (e) { console.error(`${deskFile} is not valid JSON (${e.message}): fix it first`); process.exit(2); }
   const opt = (name, dflt) => { const i = argv.indexOf(name); return i >= 0 && argv[i + 1] ? argv[i + 1] : dflt; };
   const sim = argv.includes('--sim');
   const { createSparkBus } = require(path.join(__dirname, '..', 'robot', 'pi', 'spark_bus.js'));
@@ -248,11 +299,14 @@ function main() {
   const firmware = +opt('--firmware', '24');
   if (firmware !== 24 && firmware !== 25) { console.error('--firmware must be 24 or 25'); process.exit(2); }
   const bus = createSparkBus({ iface: opt('--iface', 'can0'), sim, firmware, log: m => console.error(m) });
+  if (argv.includes('--save-zero')) return saveZero({ bus, now, user, deskFile, fs });
   const pad = createXbox({ device: opt('--pad', '/dev/input/js0'), log: m => console.log(m) });
   console.log(`MaxDesk Pi bench ${sim ? '(PRETEND SPARKs)' : `(CAN: ${opt('--iface', 'can0')})`}, SPARK firmware ${firmware}` +
     `${firmware === 25 ? ' (EXPERIMENTAL)' : ''}. FRAME ON BLOCKS.`);
   console.log('Start/Back = mode (RB released), hold RB = run. Mode 1/4: Readout. Ctrl+C quits.');
-  const bench = createBench({ bus, pad, now });
+  const { mods, used } = modulesWithZeros(user);
+  if (used) console.log(`Wheel zeros from ${deskFile}: ` + mods.map(m => `${m.name} ${-m.zeroPointsDeg}`).join(', ') + ' (angleOffsetDeg)');
+  const bench = createBench({ bus, pad, now, modules: mods });
   let lastAlive = true;
   const timer = setInterval(() => {
     bench.step();
@@ -263,6 +317,41 @@ function main() {
   process.on('SIGTERM', quit);
 }
 
+// --save-zero: read the 4 steering encoders for 2 s (nothing is enabled, nothing moves) and save them.
+function saveZero({ bus, now, user, deskFile, fs }) {
+  for (const m of BENCH_MODULES) bus.configure(m.turnId, { kind: 'turn', currentLimitA: LIMITS.turnCurrentA, idleMode: 'brake' });
+  console.log('Wheel zero: every wheel pointing straight forward, bevel gears on the left? Reading the encoders (nothing moves)...');
+  const samples = Object.fromEntries(BENCH_MODULES.map(m => [m.turnId, []]));
+  let firstAll = null;
+  const timer = setInterval(() => {
+    const t = now();
+    for (const m of BENCH_MODULES) {
+      const s = bus.status(m.turnId);
+      if (s && s.ageMs < STALE_MS && Number.isFinite(s.absRot)) samples[m.turnId].push(s.absRot * TAU);
+    }
+    if (firstAll === null && BENCH_MODULES.every(m => samples[m.turnId].length)) firstAll = t;
+    if ((firstAll !== null && t - firstAll >= 2) || t > 8) {
+      clearInterval(timer);
+      const missing = BENCH_MODULES.filter(m => samples[m.turnId].length < 20).map(m => `${m.name} (SPARK ${m.turnId})`);
+      if (missing.length) { console.error('No steady reading from: ' + missing.join(', ') + '. Nothing saved.'); return finish(1); }
+      const spread = BENCH_MODULES.map(m => { const a = samples[m.turnId], c = circularMean(a);
+        return Math.max(...a.map(x => Math.abs(S.wrapAngle(x - c)))) * 180 / Math.PI; });
+      if (Math.max(...spread) > 1) { console.error('A wheel moved while reading (spread ' + spread.map(x => x.toFixed(1)).join(', ') + ' deg). Nothing saved.'); return finish(1); }
+      const readings = Object.fromEntries(BENCH_MODULES.map(m => [m.turnId, circularMean(samples[m.turnId])]));
+      const next = withSavedZeros(user, readings);
+      if (fs.existsSync(deskFile)) fs.copyFileSync(deskFile, `${deskFile}.bak-${Date.now()}`);
+      fs.mkdirSync(path.dirname(deskFile), { recursive: true });
+      fs.writeFileSync(deskFile, JSON.stringify(next, null, 2) + '\n');
+      const old = modulesWithZeros(user).mods;
+      next.modules.forEach((o, i) => console.log(`  ${BENCH_MODULES[i].name}: angleOffsetDeg ${o.angleOffsetDeg}` +
+        ` (was ${-old[i].zeroPointsDeg}, change ${(S.wrapAngle((o.angleOffsetDeg + old[i].zeroPointsDeg) * Math.PI / 180) * 180 / Math.PI).toFixed(1)} deg)`));
+      console.log(`Saved in ${deskFile}. Restart the desk app (sudo systemctl restart maxdesk-dryrun) to use them.`);
+      finish(0);
+    }
+  }, 20);
+  function finish(code) { bus.close(); setTimeout(() => process.exit(code), 200); }
+}
+
 if (require.main === module) main();
 
-module.exports = { createBench, BENCH_MODULES, LIMITS, MODES };
+module.exports = { createBench, BENCH_MODULES, LIMITS, MODES, modulesWithZeros, withSavedZeros, circularMean };
