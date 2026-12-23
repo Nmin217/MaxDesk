@@ -34,6 +34,14 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   driving, the SPARKs stop by themselves (no heartbeat), but the desk app should also notice can0 going silent.
 - Retried fw24-style status-5 period (class 6 idx 5, 20 ms) on SPARK 2: it is echoed on the bus, but 46/5 still
   does not come. Not that.
+- **FOUND the switch (294f975):** REV-Specs `can-frames/spark-frames-2.1.0` lists class 1 index 0 = "Set Statuses
+  Enabled" (u16 mask, u16 on bits). `cansend can0 02050402#20002000` turned SPARK 2's status 5 on (0.0 rad). The
+  roboRIO's 0200FFFF only touched status 1. spark_can.py (fw25) now asks for missing statuses itself (drive 0,1,2;
+  steer 0,1,2,5), only after 1 s with no roboRIO heard, and again if a SPARK reboots. Pi tests all pass on the Pi.
+- **Readout works with no roboRIO.** Wheels pointed forward by hand, bevel gears to the left (seen from the back):
+  robot 357 / 5 / 357 / 4 deg (raw 267 / 5 / 177 / 94). The jig zero is intact; the 3-5 deg is hand alignment.
+  Kept the standard offsets (FL -90, FR 0, RL 180, RR 90 in desk.js; pi_bench zeroPointsDeg 90/0/180/-90).
+  The owner can't fit the jig with the module covers on; not needed.
 - **Next:** find how REVLib 2025 turns on status 46/5. Simplest proof: roboRIO back on the chain, Pi listening from
   the moment the roboRIO boots (candump), run module-test once, then unplug the roboRIO and see if 46/5 keeps coming.
   Fallback: steer from the motor encoder (46/2, already sent) after one absolute read.
