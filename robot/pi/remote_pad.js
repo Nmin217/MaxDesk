@@ -96,7 +96,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
       }
       if (++badTries >= 5) { lockedUntil = now() + 60000; badTries = 0; log('Phone page: 5 wrong codes, locked for 60 s.'); }
     }
-    res.writeHead(req.url.startsWith('/status') || req.url === '/map' || req.method === 'POST' ? 403 : 200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    res.writeHead(req.url.startsWith('/status') || req.url.startsWith('/map') || req.method === 'POST' ? 403 : 200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     res.end(CODE_PAGE(m ? (now() < lockedUntil ? 'Too many wrong codes: wait a minute.' : 'Wrong code, try again.') : ''));
     return false;
   }
@@ -113,9 +113,12 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
         res.end(JSON.stringify(st));
       } else if (req.method === 'POST' && (req.url === '/next' || req.url === '/prev')) {
         modeStep = req.url === '/next' ? 1 : -1; res.writeHead(204); res.end();
-      } else if (req.method === 'GET' && req.url === '/map') {   // the office map (--map): drawn by the page
+      } else if (req.method === 'GET' && (req.url === '/map' || req.url.startsWith('/map?'))) {   // the office map (--map)
+        // ?have=<imageKey>: the page already has that picture, so send only the robot/people/route (small: the big
+        // picture on every poll held up the arrow-key messages enough to trip the 0.3 s dead-man, 2026-12-23)
         res.writeHead(mapProvider ? 200 : 404, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-        let m = null; try { m = mapProvider ? mapProvider() : null; } catch (_) { m = null; }
+        const have = +new URL(req.url, 'http://x').searchParams.get('have') || 0;
+        let m = null; try { m = mapProvider ? mapProvider({ have }) : null; } catch (_) { m = null; }
         res.end(JSON.stringify(m || {}));
       } else if (req.method === 'POST' && req.url.startsWith('/place/')) {   // named spots: save / go / del
         const q = new URL(req.url, 'http://x'), act = q.pathname.slice(7), name = (q.searchParams.get('name') || '').trim().slice(0, 30);
@@ -242,9 +245,12 @@ function drawPlaces(){const L=(M&&M.places)||[],k=JSON.stringify(L);$('places').
 $('psave').onclick=()=>{const n=prompt('Name for the spot where the robot is now (e.g. My desk):');if(n&&n.trim())fetch('/place/save?name='+encodeURIComponent(n.trim()),{method:'POST'}).then(()=>{plKey='';pollMap()})};
 $('pdel').onclick=()=>{const n=prompt('Name of the place to remove:');if(n&&n.trim())fetch('/place/del?name='+encodeURIComponent(n.trim()),{method:'POST'}).then(()=>{plKey='';pollMap()})};
 $('view').onclick=()=>{office=!office;$('view').textContent=office?'Near me':'Office map';drawMap()};
-async function pollMap(){try{const r=await fetch('/map',{cache:'no-store'});if(!r.ok)return;M=await r.json();$('view').style.display='';drawPlaces();
- if(M.image&&M.image.w){const k=M.image.w+'x'+M.image.h+':'+M.image.cells.length+':'+M.image.cells.slice(0,64)+M.image.cells.slice(-64)+M.image.x0;
-  if(k!==mapKey){mapKey=k;const c=document.createElement('canvas');c.width=M.image.w;c.height=M.image.h;const g=c.getContext('2d'),d=g.createImageData(M.image.w,M.image.h);
+let IM=null;
+async function pollMap(){try{const r=await fetch('/map?have='+(mapKey||0),{cache:'no-store'});if(!r.ok)return;const m=await r.json();
+ if(m.image&&m.image.rle!==undefined){let cells='';for(const run of m.image.rle.split(',')){if(run)cells+=run[0].repeat(+run.slice(1))}m.image.cells=cells}
+ if(m.image)IM=m.image;M=m;M.image=IM;$('view').style.display='';drawPlaces();
+ if(M.image&&M.image.w){const k=m.imageKey;
+  if(m.image&&k!==mapKey){mapKey=k;const c=document.createElement('canvas');c.width=M.image.w;c.height=M.image.h;const g=c.getContext('2d'),d=g.createImageData(M.image.w,M.image.h);
    for(let j=0;j<M.image.h;j++)for(let i=0;i<M.image.w;i++){const v=M.image.cells[j*M.image.w+i],o=((M.image.h-1-j)*M.image.w+i)*4;
     const col=v==='2'?[230,230,230]:v==='1'?[60,60,60]:[27,27,27];d.data[o]=col[0];d.data[o+1]=col[1];d.data[o+2]=col[2];d.data[o+3]=255}
    g.putImageData(d,0,0);mapImg=c}}

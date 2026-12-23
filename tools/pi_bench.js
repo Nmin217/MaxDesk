@@ -823,9 +823,18 @@ function main() {
     poseSource: slam ? mapPoseNow : null, planner: plannerFn });
   odomFn = () => bench.pose();
   poseFn = () => (slam ? mapPoseNow() : null) || bench.pose();
-  if (slam && pad.setMapProvider) pad.setMapProvider(() => {
-    const st = bench.status(), P = bench.mapPose(), f = follow ? follow() : null;
-    return { image: slam.image(), pose: P, summon: st.summonMap, targetId: st.targetId,
+  // the map picture: rebuilt at most every 5 s, run-length coded (~300 KB -> a few tens), sent only when new
+  let mapPic = { key: 0, at: -1e9, image: null };
+  const mapPicture = () => {
+    if (now() - mapPic.at < 5 && mapPic.image) return mapPic;
+    const im = slam.image(); let rle = '', i = 0;
+    while (i < im.cells.length) { const ch = im.cells[i]; let j = i; while (j < im.cells.length && im.cells[j] === ch) j++; rle += ch + (j - i) + ','; i = j; }
+    mapPic = { key: mapPic.key + 1, at: now(), image: { cell: im.cell, x0: im.x0, y0: im.y0, w: im.w, h: im.h, rle } };
+    return mapPic;
+  };
+  if (slam && pad.setMapProvider) pad.setMapProvider(({ have = 0 } = {}) => {
+    const st = bench.status(), P = bench.mapPose(), f = follow ? follow() : null, pic = mapPicture();
+    return { imageKey: pic.key, image: have === pic.key ? null : pic.image, pose: P, summon: st.summonMap, targetId: st.targetId,
       // people come robot-relative; put them on the map
       people: (st.people || []).map(p => ({ id: p.id, x: +(P.x + p.x * Math.cos(P.h) - p.y * Math.sin(P.h)).toFixed(2), y: +(P.y + p.x * Math.sin(P.h) + p.y * Math.cos(P.h)).toFixed(2) })),
       fit: slamFix ? +slamFix.score.toFixed(2) : null, following: !!(f && f.target), places: placeList() };
