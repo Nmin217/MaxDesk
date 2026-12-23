@@ -47,6 +47,12 @@ class TestRoomMap(unittest.TestCase):
         self.assertTrue(s.startswith('<svg') and s.endswith('</svg>'))
         self.assertIn('0° mark', s)
 
+    def test_turned_picture_has_the_labels(self):
+        steady, other, n = lr.build_map([wall_turn()] * 4)
+        s = lr.svg(steady, other, n, up_deg=270, labels=[(0, 1.5, 'tool chest')])
+        self.assertIn('tool chest', s)
+        self.assertIn('match the photo', s)
+
 
 if __name__ == '__main__':
     unittest.main()

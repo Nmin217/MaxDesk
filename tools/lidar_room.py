@@ -5,6 +5,8 @@ hold next to a photo of the real room. For checking the LiDAR's picture of the r
     python3 tools/lidar_room.py                      15 s, the first LiDAR found, picture in ~/maxdesk-room/
     python3 tools/lidar_room.py --seconds 30 --port /dev/serial/by-id/...
     python3 tools/lidar_room.py --sim                a pretend LiDAR (no hardware)
+    python3 tools/lidar_room.py --from-json ~/maxdesk-room/room-....json --up-deg 270 \
+        --label "0,1.5,tool chest"                   redraw a recording turned to match a photo, with labels
 
 Nothing moves. Stop the desk program first (sudo systemctl stop maxdesk-dryrun): only one program can read a LiDAR.
 Writes room-<time>.svg (open it in any browser) and room-<time>.json (every point, for later).
@@ -74,7 +76,13 @@ def wall_distances(steady_cells, cell=CELL_M, half_width_deg=8.0):
     return out
 
 
-def svg(steady_cells, other_cells, n_turns, cell=CELL_M, title=''):
+def svg(steady_cells, other_cells, n_turns, cell=CELL_M, title='', up_deg=0.0, labels=()):
+    """up_deg: the LiDAR angle drawn straight up (turn the map to match a photo). labels: (deg, m, text) in LiDAR
+    angles, written on the map."""
+    cu, su = math.cos(math.radians(up_deg)), math.sin(math.radians(up_deg))
+
+    def turn(x, y):
+        return x * cu - y * su, y * cu + x * su
     pts = list(steady_cells) + list(other_cells)
     # Shown out to where 93 % of the steady spots are (one stray far reflection shouldn't shrink the room to a dot).
     # (A few spots far beyond, e.g. through a doorway, are left off the edge.)
@@ -100,15 +108,26 @@ def svg(steady_cells, other_cells, n_turns, cell=CELL_M, title=''):
         for (i, j), s in cells.items():
             if abs(i * cell) > R or abs(j * cell) > R:
                 continue
-            x, y = cx + i * cell * k, cy - j * cell * k
+            tx, ty = turn(i * cell, j * cell)
+            x, y = cx + tx * k, cy - ty * k
             op = 0.35 + 0.65 * min(1.0, s) if colour == '#0b3d91' else 0.25 + 0.5 * s
             o.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{dot:.1f}" fill="{colour}" fill-opacity="{op:.2f}"/>')
     o.append(f'<circle cx="{cx}" cy="{cy}" r="7" fill="#d1242f"/>')
-    o.append(f'<line x1="{cx}" y1="{cy}" x2="{cx}" y2="{cy - 40}" stroke="#d1242f" stroke-width="3"/>')
-    o.append(f'<polygon points="{cx - 7},{cy - 36} {cx + 7},{cy - 36} {cx},{cy - 50}" fill="#d1242f"/>')
-    o.append(f'<text x="{cx}" y="22" font-size="15" text-anchor="middle" fill="#d1242f">LiDAR 0° mark this way</text>')
-    o.append(f'<text x="{W - 14}" y="{cy - 6}" font-size="14" text-anchor="end" fill="#57606a">its right</text>')
-    o.append(f'<text x="14" y="{cy - 6}" font-size="14" fill="#57606a">its left</text>')
+    o.append(f'<g transform="rotate({-up_deg:.1f} {cx} {cy})">'
+             f'<line x1="{cx}" y1="{cy}" x2="{cx}" y2="{cy - 40}" stroke="#d1242f" stroke-width="3"/>'
+             f'<polygon points="{cx - 7},{cy - 36} {cx + 7},{cy - 36} {cx},{cy - 50}" fill="#d1242f"/></g>')
+    if up_deg % 360 == 0:
+        o.append(f'<text x="{cx}" y="22" font-size="15" text-anchor="middle" fill="#d1242f">LiDAR 0° mark this way</text>')
+        o.append(f'<text x="{W - 14}" y="{cy - 6}" font-size="14" text-anchor="end" fill="#57606a">its right</text>')
+        o.append(f'<text x="14" y="{cy - 6}" font-size="14" fill="#57606a">its left</text>')
+    else:
+        o.append(f'<text x="{cx}" y="22" font-size="15" text-anchor="middle" fill="#d1242f">Turned to match the photo '
+                 f'(red arrow = LiDAR 0° mark)</text>')
+    for deg, m, text in labels:
+        lx, ly = turn(*xy(deg, m))
+        x, y = cx + lx * k, cy - ly * k
+        o.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="15" font-weight="bold" text-anchor="middle" '
+                 f'fill="#bf3989" stroke="#ffffff" stroke-width="4" paint-order="stroke">{text}</text>')
     by = W + 20
     o.append(f'<line x1="30" y1="{by}" x2="{30 + k:.1f}" y2="{by}" stroke="#24292f" stroke-width="3"/>')
     o.append(f'<text x="30" y="{by + 18}" font-size="13" fill="#24292f">1 m</text>')
@@ -160,7 +179,23 @@ def main(argv=None):
     ap.add_argument('--baud', type=int, default=460800)
     ap.add_argument('--sim', action='store_true')
     ap.add_argument('--out', default=os.path.join(os.path.expanduser('~'), 'maxdesk-room'))
+    ap.add_argument('--from-json', default=None, help='redraw an earlier recording instead of recording')
+    ap.add_argument('--up-deg', type=float, default=0.0, help='LiDAR angle to draw straight up (match a photo)')
+    ap.add_argument('--label', action='append', default=[], help='"deg,metres,text" written on the map')
     a = ap.parse_args(argv)
+    labels = []
+    for l in a.label:
+        deg, m, text = l.split(',', 2)
+        labels.append((float(deg), float(m), text))
+    if a.from_json:
+        with open(a.from_json, encoding='utf-8') as f:
+            rec = json.load(f)
+        steady, other, n = build_map(rec['turns'])
+        out = os.path.splitext(a.from_json)[0] + ('-turned' if a.up_deg else '') + '.svg'
+        with open(out, 'w', encoding='utf-8') as f:
+            f.write(svg(steady, other, n, title=rec.get('when', '').replace('_', ' '), up_deg=a.up_deg, labels=labels))
+        print('Picture: ' + out)
+        return 0
     port = 'sim' if a.sim else (a.port or find_port())
     if not port:
         print('No LiDAR found (/dev/ttyUSB*). Plugged in?')
