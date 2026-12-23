@@ -54,7 +54,10 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
   let server = null;
   if (listen) {
     server = http.createServer((req, res) => {
-      if (req.method === 'POST' && req.url === '/pad') {
+      if (req.method === 'GET' && req.url === '/status') {   // the page asks this even with no controller
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+        res.end(JSON.stringify(status || {}));
+      } else if (req.method === 'POST' && req.url === '/pad') {
         let body = '';
         req.on('data', c => { body += c; if (body.length > 4096) req.destroy(); });
         req.on('end', () => {
@@ -94,8 +97,12 @@ function show(st){if(!st||!st.mode)return;$('mode').textContent='Mode '+st.modeN
  $('en').textContent=st.enabled?'ENABLED: wheels can move':'Disabled (hold RB to run; Start / Back = change mode with RB released)';$('en').style.color=st.enabled?'#ff8a2a':'#aaa';
  $('help').textContent=st.help+(st.wallStop?'  Wall stop is ON.':'');$('msgs').textContent=(st.messages||[]).slice(-3).join('\n');
  $('wh').textContent='Wheels: '+(st.wheels||[]).map(w=>w.name+' '+(w.deg===null?'--':w.deg+'°')).join('   ')}
+let piOk=false;
+async function poll(){try{const r=await fetch('/status',{cache:'no-store'});if(!r.ok)throw 0;piOk=true;show(await r.json())}
+ catch(e){piOk=false;$('mode').textContent='Mode: ? (no link to the Pi)';$('en').textContent='Is the ssh window still running? If it stopped, run the ssh command again, then refresh this page.';$('en').style.color='#ff6b6b'}}
+setInterval(poll,500);poll();
 async function tick(){const g=[...navigator.getGamepads()].find(p=>p&&p.connected);
- if(!g){s.textContent='No controller seen: plug it into this computer and press a button.';s.className='bad';rb.className='rb';return}
+ if(!g){s.textContent=piOk?'Pi link OK. Controller not seen yet: click on this page, then press A on the controller.':'No link to the Pi and no controller seen.';s.className='bad';rb.className='rb';return}
  const msg={buttons:{},axes:{}};B.forEach((n,i)=>msg.buttons[n]=!!(g.buttons[i]&&g.buttons[i].pressed));A.forEach((n,i)=>msg.axes[n]=g.axes[i]||0);
  rb.className='rb'+(msg.buttons.rb?' on':'');d.textContent='left stick '+msg.axes.lx.toFixed(2)+', '+msg.axes.ly.toFixed(2)+'   right stick '+msg.axes.rx.toFixed(2);
  try{const r=await fetch('/pad',{method:'POST',body:JSON.stringify(msg)});if(!r.ok)throw 0;fails=0;try{show(await r.json())}catch(_){}s.textContent='Connected to the Pi: '+g.id.slice(0,40);s.className='ok'}
