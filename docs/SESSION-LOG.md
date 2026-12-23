@@ -28,6 +28,12 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   REVLib's 1/0 query (0200FFFF) -> the SPARK answers 1/1 0002002300 (steer) but nothing changes; the fw24-style
   status-5 period (class 6 idx 5, 20 ms) -> no answer seen because the bus went quiet (robot power off).
   Parameters module-test sets: drive 2,6,52-55,59-61,112,113,127; steer adds 9,13-15,19,20,139-141,149-151,196,197.
+- **The "bus went quiet" was the HAT, not the robot:** at 534 s the driver logged `mcp251xfd ... CRC read error`
+  (SPI between Pi and HAT) and stopped; the LiDAR also re-connected at 638 s. Something got bumped while the board
+  was handled. `ip link set can0 down` + `up` brought it straight back (1796 frames / 2 s). If it happens while
+  driving, the SPARKs stop by themselves (no heartbeat), but the desk app should also notice can0 going silent.
+- Retried fw24-style status-5 period (class 6 idx 5, 20 ms) on SPARK 2: it is echoed on the bus, but 46/5 still
+  does not come. Not that.
 - **Next:** find how REVLib 2025 turns on status 46/5. Simplest proof: roboRIO back on the chain, Pi listening from
   the moment the roboRIO boots (candump), run module-test once, then unplug the roboRIO and see if 46/5 keeps coming.
   Fallback: steer from the motor encoder (46/2, already sent) after one absolute read.
