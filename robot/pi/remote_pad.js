@@ -19,7 +19,7 @@ const AXES = ['lx', 'ly', 'rx', 'ry'];
 
 function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now = () => Date.now(), listen = true,
   log = () => {} } = {}) {
-  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0;
+  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null;
   const edges = new Set();
   let wasConnected = false;
 
@@ -52,6 +52,8 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     get stopped() { return stopped; },
     takeModeStep() { const v = modeStep; modeStep = 0; return v; },   // Tab / Shift+Tab on the page (once)
     modeKey(d) { modeStep = d; },
+    takePick() { const v = pickReq; pickReq = null; return v; },   // the page's map: 'that dot is me' (once)
+    pick(id) { pickReq = id; },
     takeLook() { const v = lookReq; lookReq = false; return v; },   // the page's 'Find me again' button (once)
     look() { lookReq = true; },
     pageSeen() { pageAt = now(); },                               // (tests) as if the page asked
@@ -70,6 +72,10 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
         res.end(JSON.stringify(status || {}));
       } else if (req.method === 'POST' && (req.url === '/next' || req.url === '/prev')) {
         modeStep = req.url === '/next' ? 1 : -1; res.writeHead(204); res.end();
+      } else if (req.method === 'POST' && req.url.startsWith('/pick?id=')) {
+        const id = parseInt(req.url.slice(9), 10);
+        if (Number.isFinite(id)) pickReq = id;
+        res.writeHead(204); res.end();
       } else if (req.method === 'POST' && req.url === '/look') {
         lookReq = true; res.writeHead(204); res.end();
       } else if (req.method === 'POST' && (req.url === '/stop' || req.url === '/resume')) {
@@ -107,6 +113,8 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
 <button id="resume" style="font-size:18px;padding:10px 20px;margin-left:12px;border-radius:10px;cursor:pointer">Resume</button>
 <div id="mode" style="font-size:34px;font-weight:700;margin-top:14px">Mode: ?</div><div id="en" style="font-size:22px;margin:6px 0"></div>
 <div id="help" style="font-size:20px;color:#9ecbff;margin:8px 0"></div><div id="rb" class="rb">RB (hold to drive)</div>
+ <div style="margin-top:12px"><canvas id="map" width="420" height="420" style="background:#1b1b1b;border-radius:10px;cursor:crosshair"></canvas>
+<div style="color:#9ecbff;font-size:16px">People the LiDAR sees (robot in the middle, its front at the top). <b>Click the dot that is you</b> to follow you. Green = the one it follows.</div></div>
 <div id="msgs" style="margin-top:14px;font-size:17px;color:#ffd27a;white-space:pre-line"></div><div id="wh" style="margin-top:8px;color:#aaa"></div>
 <p><small>Keep this tab in front: if it's hidden, the computer sleeps or the connection drops, the Pi lets go of RB by
 itself within 0.3 s and the motors stop. Start / Back change the mode (with RB released).</small></p><pre id="d"></pre>
@@ -114,10 +122,20 @@ itself within 0.3 s and the motors stop. Start / Back change the mode (with RB r
 const B=['a','b','x','y','lb','rb','lt','rt','back','start','ls','rs'],A=['lx','ly','rx','ry'];
 const s=document.getElementById('s'),rb=document.getElementById('rb'),d=document.getElementById('d');let fails=0;
 const $=id=>document.getElementById(id);
-function show(st){if(!st||!st.mode)return;$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
+function show(st){if(!st||!st.mode)return;people=st.people||[];tid=st.targetId;drawMap();$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
  $('en').textContent=st.stopped?'STOPPED from this page: press Resume to allow moving again':st.enabled?'ENABLED: wheels can move':'Disabled (hold RB to run; Start / Back = change mode with RB released)';$('en').style.color=st.enabled?'#ff8a2a':'#aaa';
  $('help').textContent=st.help+(st.wallStop?(st.override?'':'  Wall stop is ON.'):'');if(st.override){$('en').textContent='OVERRIDE: wall stop OFF, half speed (let go of LB to end)';$('en').style.color='#ff3b3b'}$('msgs').textContent=(st.messages||[]).slice(-3).join('\\n');
  $('wh').textContent='Wheels: '+(st.wheels||[]).map(w=>w.name+' '+(w.deg===null?'--':w.deg+'°')).join('   ')}
+const MAP=$('map'),MX=MAP.getContext('2d'),SC=70;let people=[],tid=null;
+const toPx=p=>[210-p.y*SC,210-p.x*SC];
+function drawMap(){MX.clearRect(0,0,420,420);MX.strokeStyle='#333';for(let r=1;r<=3;r++){MX.beginPath();MX.arc(210,210,r*SC,0,7);MX.stroke()}
+ MX.fillStyle='#666';MX.font='12px system-ui';for(let r=1;r<=3;r++)MX.fillText(r+' m',214,210-r*SC-3);
+ MX.fillStyle='#ff8a2a';MX.fillRect(210-15,210-15,30,30);MX.fillStyle='#000';MX.fillRect(210-4,210-15,8,6);
+ for(const p of people){const [x,y]=toPx(p);MX.beginPath();MX.arc(x,y,p.id===tid?13:10,0,7);MX.fillStyle=p.id===tid?'#3ddc84':'#9ecbff';MX.fill();
+  MX.fillStyle='#000';MX.font='bold 11px system-ui';MX.textAlign='center';MX.fillText(p.id,x,y+4);MX.textAlign='start'}}
+MAP.onclick=e=>{const b=MAP.getBoundingClientRect(),cx=(e.clientX-b.left)*420/b.width,cy=(e.clientY-b.top)*420/b.height;
+ let best=null,bd=30;for(const p of people){const [x,y]=toPx(p),dd=Math.hypot(x-cx,y-cy);if(dd<bd){bd=dd;best=p}}
+ if(best)fetch('/pick?id='+best.id,{method:'POST'})};
 let piOk=false;
 async function poll(){try{const r=await fetch('/status',{cache:'no-store'});if(!r.ok)throw 0;piOk=true;show(await r.json())}
  catch(e){piOk=false;$('mode').textContent='Mode: ? (no link to the Pi)';$('en').textContent='Is the ssh window still running? If it stopped, run the ssh command again, then refresh this page.';$('en').style.color='#ff6b6b'}}

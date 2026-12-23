@@ -31,7 +31,9 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
   const kin = createKinematics(modules);
   let tracker = createPersonTracker({ maxRange }), targetId = null, lastSeen = -Infinity, angles = modules.map(() => 0);
   let lastPos = null;   // where the followed person was last seen
-  let anchor = null;    // where the target was when it last moved; still for stillS = probably not a person: let go
+  let anchor = null;
+  let pickReq = null, manual = false;   // the laptop page: 'that dot is me'
+  let relFn = q => q;                   // room -> robot frame, for the people list    // where the target was when it last moved; still for stillS = probably not a person: let go
   let hist = new Map();   // track id -> [{t, x, y}] for the last walkS + a bit
 
   function walking(id, t) {
@@ -54,6 +56,7 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
     const P = pose || { x: 0, y: 0, h: 0 }, c = Math.cos(P.h), sn = Math.sin(P.h);
     const toRoom = q => ({ x: P.x + q.x * c - q.y * sn, y: P.y + q.x * sn + q.y * c });
     const toRobot = q => { const dx = q.x - P.x, dy = q.y - P.y; return { x: dx * c + dy * sn, y: -dx * sn + dy * c }; };
+    relFn = toRobot;
     tracker.update(pose ? points.map(toRoom) : points, t, { x: P.x, y: P.y });
     const people = tracker.tracks(t).filter(p => p.seenAgo < 0.5);
     const live = new Set();
@@ -65,11 +68,17 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
       hist.set(p.id, h);
     }
     for (const id of hist.keys()) if (!live.has(id)) hist.delete(id);
+    if (pickReq !== null) {
+      const want = people.find(p => p.id === pickReq);
+      if (want) { targetId = want.id; manual = true; anchor = null; lastSeen = t; lastPos = { x: want.x, y: want.y }; }
+      pickReq = null;
+    }
     let tgt = people.find(p => p.id === targetId) || null;
+    if (!tgt && targetId === null) manual = false;
     if (tgt) {
       lastSeen = t; lastPos = { x: tgt.x, y: tgt.y };
       if (!anchor || anchor.id !== tgt.id || Math.hypot(tgt.x - anchor.x, tgt.y - anchor.y) > stillM) anchor = { id: tgt.id, x: tgt.x, y: tgt.y, t };
-      else if (pickMoving && t - anchor.t > stillS) {
+      else if (pickMoving && !manual && t - anchor.t > stillS) {
         // 2026-12-23 floor test: it swapped onto chair/table legs and sat on them. Let go; a real person is re-picked
         // as soon as they walk.
         targetId = null; lastPos = null; anchor = null;
@@ -103,18 +112,21 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
     }
     angles = wheels.map(w => w.angle);
     return { state: speed > 0 ? 'driving' : 'pointing', target: { id: tgt.id, x: rel.x, y: rel.y }, bearingDeg: bearing * 180 / Math.PI,
-      dist, speed, wheels, people };
+      dist, speed, wheels, people: seen(people), manual };
   }
 
+  // people for the laptop map: robot frame, metres (+x forward, +y left)
+  const seen = people => people.map(p => { const q = relFn(p); return { id: p.id, x: +q.x.toFixed(2), y: +q.y.toFixed(2) }; });
   function out(state, target, people) {
     const wheels = angles.map(a => ({ speed: 0, angle: a }));
-    return { state, target, bearingDeg: null, dist: null, speed: 0, wheels, people };
+    return { state, target, bearingDeg: null, dist: null, speed: 0, wheels, people: seen(people), manual };
   }
 
   return {
     step,
     get targetId() { return targetId; },
-    reset() { tracker = createPersonTracker({ maxRange }); targetId = null; lastSeen = -Infinity; hist = new Map(); lastPos = null; anchor = null; }
+    pick(id) { pickReq = id; },   // follow this person (from the laptop map) from the next scan
+    reset() { tracker = createPersonTracker({ maxRange }); targetId = null; lastSeen = -Infinity; hist = new Map(); lastPos = null; anchor = null; manual = false; pickReq = null; }
   };
 }
 

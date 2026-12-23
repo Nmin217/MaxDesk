@@ -136,6 +136,18 @@ test('floor test 2026-12-23: the robot turning does not lose you (people tracked
   assert.ok(Math.abs(r.dist - 2) < 0.2, 'dist ' + r.dist);
 });
 
+test('laptop map: picking a dot follows that person, even standing still, and not the nearer one', () => {
+  const bf = createBenchFollow({ modules: MODS });
+  let r = run(bf, 2, () => [[1.2, 0.5], [2.5, -1.0]]);   // two still people: nobody picked (not walking)
+  assert.equal(r.target, null);
+  const far = r.people.find(p => p.x > 2);
+  assert.ok(far, 'people listed for the map: ' + JSON.stringify(r.people));
+  bf.pick(far.id);
+  r = run(bf, 14, () => [[1.2, 0.5], [2.5, -1.0]], 2);    // still for 14 s: kept (picked by hand)
+  assert.ok(r.target && r.target.id === far.id, 'follows the picked one');
+  assert.ok(angDiff(r.bearingDeg, -22) < 6, 'bearing ' + r.bearingDeg);
+});
+
 test('bad setup is refused', () => {
   assert.throws(() => createBenchFollow({}), /wheel spots/);
 });
