@@ -74,6 +74,12 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   --follow-auto 180`: picked the owner within seconds and kept the same person (#1) the whole walk, 0.5-2 m all
   round; wheel angles within ~3 deg of the person's bearing (e.g. 128 deg -> wheels 128, -34 -> 327). Owner confirmed
   the wheels pointed AT them (mount low_fl, yaw 180 is right).
+- **Laptop controller (f72c0a6):** `pi_bench --pad web` + `ssh -N -L 8792:127.0.0.1:8792 maxdesk@maxdesk5.local` +
+  http://localhost:8792 (Gamepad API). 0.3 s deadman. Seen: a hidden/background tab sends once a second, so it
+  connects/drops every second: keep the tab in front.
+- **Front-left wheel wouldn't steer:** SPARK 2's absolute encoder (46/5) read exactly 0 (pos and vel, no jitter);
+  the others read normally. Reseating the motor sensor cable and the encoder cable didn't help; **a new "rainbow"
+  encoder cable fixed it** (raw 75 deg, normal jitter). Spot it next time: Readout raw exactly 0 that never changes.
 - Live LiDAR view (tools/lidar_view.py) shown to the owner; the Pi's address changed to 10.3.12.134 (use maxdesk5.local).
 - **Next:** find how REVLib 2025 turns on status 46/5. Simplest proof: roboRIO back on the chain, Pi listening from
   the moment the roboRIO boots (candump), run module-test once, then unplug the roboRIO and see if 46/5 keeps coming.
