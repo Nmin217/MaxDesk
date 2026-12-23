@@ -256,6 +256,24 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     r.bench.angles().forEach(a => near(wrapDeg(a * 180 / Math.PI), -135, 3));
     assert.ok(r.lines.some(l => l.startsWith('Following #3')));
   });
+  test('Follow: holding RB forgets the old target; rolling toward you obeys the wall stop', () => {
+    let resets = 0, t = 0, pts = [];
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const pad = fakePad(), lines = [];
+    const f = person(0, 2.5);   // straight ahead, rolling 0.3 m/s
+    const bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => f, followRoll: true,
+      followReset: () => resets++, guard: () => ({ pts, ageS: 0 }) });
+    const run = s2 => { for (let i = 0; i < Math.round(s2 / DT); i++) { t += DT; bus.step && bus.step(DT); bench.step(); } };
+    while (bench.mode !== 'Follow') { pad.press('start'); run(DT); }
+    pad.buttons.rb = true; run(2);
+    assert.equal(resets, 1, 'enabling Follow looks for someone new');
+    assert.ok([1, 3, 5, 7].some(id => Math.abs(bus.status(id).velocityRpm || 0) > 50), 'rolls toward you');
+    pts = Array.from({ length: 41 }, (_, i) => ({ x: 0.286 + 0.2, y: -1 + i * 0.05 }));   // a wall 0.2 m ahead
+    run(1.5);
+    [1, 3, 5, 7].forEach(id => near(bus.status(id).velocityRpm || 0, 0, 1, 'wall stop in Follow ' + id));
+    pad.press('y'); run(DT);
+    assert.equal(resets, 2, 'Y = look again');
+  });
   test('Follow: nobody picked = the wheels stay put; let go of RB = disabled', () => {
     const r = mk(() => ({ state: 'looking', target: null, wheels: [] }));
     const before = r.bench.angles();
