@@ -26,11 +26,12 @@ const { createPersonTracker } = require('./person_tracker');
 const { createKinematics, wrapAngle } = require('./swerve');
 
 function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pickRange = 3, lostS = 1, maxRange = 6,
-  pickMoving = true, walkS = 1, walkM = 0.3, jumpM = 0.25, reacquireS = 3, reacquireM = 0.8 } = {}) {
+  pickMoving = true, walkS = 1, walkM = 0.3, jumpM = 0.25, reacquireS = 3, reacquireM = 0.8, stillS = 10, stillM = 0.25 } = {}) {
   if (!Array.isArray(modules) || modules.length < 2) throw new Error('bench follow: need the wheel spots (modules)');
   const kin = createKinematics(modules);
   let tracker = createPersonTracker({ maxRange }), targetId = null, lastSeen = -Infinity, angles = modules.map(() => 0);
   let lastPos = null;   // where the followed person was last seen
+  let anchor = null;    // where the target was when it last moved; still for stillS = probably not a person: let go
   const ORIGIN = { x: 0, y: 0 };
   let hist = new Map();   // track id -> [{t, x, y}] for the last walkS + a bit
 
@@ -60,7 +61,16 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
     }
     for (const id of hist.keys()) if (!live.has(id)) hist.delete(id);
     let tgt = people.find(p => p.id === targetId) || null;
-    if (tgt) { lastSeen = t; lastPos = { x: tgt.x, y: tgt.y }; }
+    if (tgt) {
+      lastSeen = t; lastPos = { x: tgt.x, y: tgt.y };
+      if (!anchor || anchor.id !== tgt.id || Math.hypot(tgt.x - anchor.x, tgt.y - anchor.y) > stillM) anchor = { id: tgt.id, x: tgt.x, y: tgt.y, t };
+      else if (pickMoving && t - anchor.t > stillS) {
+        // 2026-12-23 floor test: it swapped onto chair/table legs and sat on them. Let go; a real person is re-picked
+        // as soon as they walk.
+        targetId = null; lastPos = null; anchor = null;
+        return out('looking', null, people);
+      }
+    }
     else if (targetId !== null && t - lastSeen < lostS) {
       // briefly hidden (behind a chair leg, out of the scan): hold still, wait for them
       return out('lost', null, people);
@@ -98,7 +108,7 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
   return {
     step,
     get targetId() { return targetId; },
-    reset() { tracker = createPersonTracker({ maxRange }); targetId = null; lastSeen = -Infinity; hist = new Map(); lastPos = null; }
+    reset() { tracker = createPersonTracker({ maxRange }); targetId = null; lastSeen = -Infinity; hist = new Map(); lastPos = null; anchor = null; }
   };
 }
 

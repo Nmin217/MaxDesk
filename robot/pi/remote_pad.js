@@ -19,7 +19,7 @@ const AXES = ['lx', 'ly', 'rx', 'ry'];
 
 function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now = () => Date.now(), listen = true,
   log = () => {} } = {}) {
-  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity;
+  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false;
   const edges = new Set();
   let wasConnected = false;
 
@@ -49,6 +49,8 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     feed,
     setStatus(s) { status = s; },
     get stopped() { return stopped; },
+    takeLook() { const v = lookReq; lookReq = false; return v; },   // the page's 'Find me again' button (once)
+    look() { lookReq = true; },
     pageSeen() { pageAt = now(); },                               // (tests) as if the page asked
     get pageAlive() { return now() - pageAt <= 2000; },           // the page polls every 0.5 s   // the page's STOP button: nothing moves until Resume
     stop() { stopped = true; log('STOP pressed on the laptop page.'); },
@@ -63,6 +65,8 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
       if (req.method === 'GET' && req.url === '/status') {   // the page asks this even with no controller
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         res.end(JSON.stringify(status || {}));
+      } else if (req.method === 'POST' && req.url === '/look') {
+        lookReq = true; res.writeHead(204); res.end();
       } else if (req.method === 'POST' && (req.url === '/stop' || req.url === '/resume')) {
         if (req.url === '/stop') pad.stop(); else pad.resume();
         res.writeHead(204); res.end();
@@ -94,6 +98,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
 <h2>MaxDesk: drive with the controller on this computer</h2>
 <div id="s">Press any button on the controller…</div>
 <button id="stop" style="font-size:30px;font-weight:700;padding:14px 40px;background:#d1242f;color:#fff;border:0;border-radius:12px;cursor:pointer">STOP</button>
+ <button id="look" style="font-size:18px;padding:10px 20px;margin-left:12px;border-radius:10px;cursor:pointer">Find me again</button>
 <button id="resume" style="font-size:18px;padding:10px 20px;margin-left:12px;border-radius:10px;cursor:pointer">Resume</button>
 <div id="mode" style="font-size:34px;font-weight:700;margin-top:14px">Mode: ?</div><div id="en" style="font-size:22px;margin:6px 0"></div>
 <div id="help" style="font-size:20px;color:#9ecbff;margin:8px 0"></div><div id="rb" class="rb">RB (hold to drive)</div>
@@ -113,6 +118,7 @@ async function poll(){try{const r=await fetch('/status',{cache:'no-store'});if(!
  catch(e){piOk=false;$('mode').textContent='Mode: ? (no link to the Pi)';$('en').textContent='Is the ssh window still running? If it stopped, run the ssh command again, then refresh this page.';$('en').style.color='#ff6b6b'}}
 setInterval(poll,500);poll();
 document.getElementById('stop').onclick=()=>fetch('/stop',{method:'POST'});
+document.getElementById('look').onclick=()=>fetch('/look',{method:'POST'});
 document.getElementById('resume').onclick=()=>fetch('/resume',{method:'POST'});
 document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();fetch('/stop',{method:'POST'})}});
 async function tick(){const g=[...navigator.getGamepads()].find(p=>p&&p.connected);

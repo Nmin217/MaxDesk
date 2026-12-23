@@ -367,7 +367,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
           if (t - lastFollowSay > 3) { lastFollowSay = t; say('Follow needs the LiDAR: start with --follow-lidar <port>.'); }
           for (const m of mods) bus.setVelocity(m.driveId, 0);
         } else {
-          if (pad.pressed('y') && followReset) { followReset(); followAngles = null; say('Follow: forgot the target, looking again.'); }
+          if (((pad.takeLook && pad.takeLook()) || pad.pressed('y')) && followReset) { followReset(); followAngles = null; say('Follow: forgot the target, looking again.'); }
           if (f && f.target && Array.isArray(f.wheels)) followAngles = f.wheels.map(w => w.angle);
           if (followRoll) {
             // Rolling: TURN to face the person, drive forward only when roughly facing them (2026-12-23: sliding

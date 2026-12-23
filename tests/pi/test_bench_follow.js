@@ -106,6 +106,16 @@ test('real bench, empty room: two still things whose outlines merge and split ar
   assert.equal(r.state, 'looking', `picked a hopping blob: ${JSON.stringify(r.target)}`);
 });
 
+test('floor test 2026-12-23: stuck on something still for 10 s = let go and look for someone walking', () => {
+  const bf = createBenchFollow({ modules: MODS });
+  let r = run(bf, 3, t => [[1.5 + 0.4 * t, -0.5 + 0.3 * t]]);   // walks: picked
+  assert.ok(r.target, 'picked the walker');
+  r = run(bf, 9, () => [[2.7, 0.4]], 3);                          // then stands still 9 s: kept
+  assert.ok(r.target, 'kept while still < 10 s');
+  r = run(bf, 3, () => [[2.7, 0.4]], 12);
+  assert.equal(r.state, 'looking', 'let go after 10 s still');
+});
+
 test('bad setup is refused', () => {
   assert.throws(() => createBenchFollow({}), /wheel spots/);
 });
