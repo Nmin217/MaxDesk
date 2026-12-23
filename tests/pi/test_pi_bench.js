@@ -244,7 +244,7 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     while (bench.mode !== 'Follow') { pad.press('start'); run(DT); }
     return { bus, pad, bench, run, lines };
   };
-  const person = (deg, dist = 2) => ({ state: 'driving', target: { id: 3 }, dist, bearingDeg: deg,
+  const person = (deg, dist = 2) => ({ state: 'driving', target: { id: 3 }, dist, bearingDeg: deg, speed: 0.3,
     wheels: [0, 1, 2, 3].map(() => ({ angle: deg * Math.PI / 180, speed: 0.3 })) });
   test('Follow: holding RB, every wheel turns to point at you; turning only, nothing rolls', () => {
     let f = person(90);
@@ -274,6 +274,34 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     pad.press('y'); run(DT);
     assert.equal(resets, 2, 'Y = look again');
   });
+  test('Follow rolling: turns to FACE you first, drives forward only when facing (not sideways at an angle)', () => {
+    let t = 0, f = person(90, 2.5);   // you, 90 deg to the left
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const pad = fakePad();
+    const bench = createBench({ bus, pad, now: () => t, print: () => {}, follow: () => f, followRoll: true, guard: () => ({ pts: [], ageS: 0 }) });
+    const run = s2 => { for (let i = 0; i < Math.round(s2 / DT); i++) { t += DT; bus.step && bus.step(DT); bench.step(); } };
+    while (bench.mode !== 'Follow') { pad.press('start'); run(DT); }
+    pad.buttons.rb = true; run(1.5);
+    // turning on the spot: the wheels sit on the diagonals (+-45 / +-135), not all pointing left
+    const a = bench.angles().map(x => ((x * 180 / Math.PI) % 180 + 180) % 180);
+    assert.ok(a.some(x => Math.abs(x - 45) < 12) && a.some(x => Math.abs(x - 135) < 12), 'turn pattern: ' + a.map(Math.round));
+    f = person(0, 2.5); run(1.5);     // now facing you: drive straight forward
+    bench.angles().forEach(x => { const d = Math.abs(wrapDeg(x * 180 / Math.PI)); assert.ok(d < 8 || d > 172, 'straight: ' + d); });
+    assert.ok([1, 3, 5, 7].some(id => Math.abs(bus.status(id).velocityRpm || 0) > 50), 'drives');
+  });
+  test('the laptop page STOP button disables until Resume', () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad');
+    let t = 0;
+    const pad = createRemotePad({ listen: false, now: () => t * 1000 });
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const bench = createBench({ bus, pad, now: () => t, print: () => {}, follow: () => person(0, 2.5), followRoll: true,
+      autoFollow: true, guard: () => ({ pts: [], ageS: 0 }) });
+    const run = s2 => { for (let i = 0; i < Math.round(s2 / DT); i++) { t += DT; bus.step && bus.step(DT); bench.step(); } };
+    run(1); assert.equal(bench.enabled, true, 'hands-free');
+    pad.stop(); run(0.2); assert.equal(bench.enabled, false, 'STOP');
+    assert.equal(bench.status().stopped, true);
+    pad.resume(); run(0.2); assert.equal(bench.enabled, true, 'Resume');
+  });
   test('Follow: nobody picked = the wheels stay put; let go of RB = disabled', () => {
     const r = mk(() => ({ state: 'looking', target: null, wheels: [] }));
     const before = r.bench.angles();
@@ -292,7 +320,7 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     assert.equal(bench.enabled, true);
     bench.angles().forEach(a => near(wrapDeg(a * 180 / Math.PI), 45, 3));
     [1, 3, 5, 7].forEach(id => near(bus.status(id).velocityRpm || 0, 0, 1, 'drive ' + id));
-    assert.throws(() => createBench({ bus, pad, now: () => t, follow: () => null, followRoll: true, autoFollow: true }), /turns only/);
+    assert.throws(() => createBench({ bus, pad, now: () => t, follow: () => null, followRoll: true, autoFollow: true }), /wall stop/);
     assert.throws(() => createBench({ bus, pad, now: () => t, autoFollow: true }), /LiDAR/);
   });
   test('Follow without a LiDAR says how to start it and moves nothing', () => {

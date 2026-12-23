@@ -16,7 +16,9 @@
  * bench (2026-12-19) a bag 1 m away was taken for "you", and in an empty room two things 2 m out whose outlines merge
  * and split looked like a blob hopping 0.5 m back and forth (tracker speed and "moved" both fooled). It keeps that
  * person's track ID, so once picked you may stand still. pickMoving: false = pick still people too (tests).
- * Lost for `lostS` (1 s): wheels stop and it looks again (nearest person). Nobody: wheels stop, keep their angle.
+ * Lost for `lostS` (1 s): wheels stop. Then for `reacquireS` (3 s) it only takes someone within `reacquireM` (0.8 m)
+ * of where the person was last seen (walking or not: that's them coming back into view; 2026-12-23 floor test: it
+ * jumped to whoever else was nearest). After that it looks again (nearest walking person). Nobody: wheels stop.
  * Speed: 0 within `near`, then grows 0.5 m/s per metre past it, up to `maxSpeed` (0.3 m/s on the bench). The wheels
  * always point at the person (pure sideways/forward drive, no turning of the frame), so you can see them track you.
  */
@@ -24,10 +26,11 @@ const { createPersonTracker } = require('./person_tracker');
 const { createKinematics, wrapAngle } = require('./swerve');
 
 function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pickRange = 3, lostS = 1, maxRange = 6,
-  pickMoving = true, walkS = 1, walkM = 0.3, jumpM = 0.25 } = {}) {
+  pickMoving = true, walkS = 1, walkM = 0.3, jumpM = 0.25, reacquireS = 3, reacquireM = 0.8 } = {}) {
   if (!Array.isArray(modules) || modules.length < 2) throw new Error('bench follow: need the wheel spots (modules)');
   const kin = createKinematics(modules);
   let tracker = createPersonTracker({ maxRange }), targetId = null, lastSeen = -Infinity, angles = modules.map(() => 0);
+  let lastPos = null;   // where the followed person was last seen
   const ORIGIN = { x: 0, y: 0 };
   let hist = new Map();   // track id -> [{t, x, y}] for the last walkS + a bit
 
@@ -57,11 +60,18 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
     }
     for (const id of hist.keys()) if (!live.has(id)) hist.delete(id);
     let tgt = people.find(p => p.id === targetId) || null;
-    if (tgt) lastSeen = t;
+    if (tgt) { lastSeen = t; lastPos = { x: tgt.x, y: tgt.y }; }
     else if (targetId !== null && t - lastSeen < lostS) {
       // briefly hidden (behind a chair leg, out of the scan): hold still, wait for them
       return out('lost', null, people);
+    } else if (lastPos && t - lastSeen < lostS + reacquireS) {
+      // Lost a while: take only someone where they were (them, back in view), never whoever else is nearest.
+      const back = people.map(p => ({ p, d: Math.hypot(p.x - lastPos.x, p.y - lastPos.y) })).filter(c => c.d <= reacquireM)
+        .sort((a, b) => a.d - b.d);
+      if (!back.length) return out('lost', null, people);
+      tgt = back[0].p; targetId = tgt.id; lastSeen = t; lastPos = { x: tgt.x, y: tgt.y };
     } else {
+      lastPos = null;
       targetId = null;
       const cands = people.map(p => ({ p, d: Math.hypot(p.x, p.y) })).filter(c => c.d <= pickRange && (!pickMoving || walking(c.p.id, t))).sort((a, b) => a.d - b.d);
       if (cands.length) { tgt = cands[0].p; targetId = tgt.id; lastSeen = t; }
@@ -88,7 +98,7 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
   return {
     step,
     get targetId() { return targetId; },
-    reset() { tracker = createPersonTracker({ maxRange }); targetId = null; lastSeen = -Infinity; hist = new Map(); }
+    reset() { tracker = createPersonTracker({ maxRange }); targetId = null; lastSeen = -Infinity; hist = new Map(); lastPos = null; }
   };
 }
 

@@ -74,7 +74,18 @@ test('target hidden briefly: holds still; gone for good: picks the next nearest 
   let r = run(bf, 1.0, () => [[0, -2.8]], 1);
   assert.equal(r.state, 'lost'); assert.ok(r.wheels.every(w => w.speed === 0));
   r = run(bf, 1.5, () => [[0, -2.8]], 2);
-  assert.ok(angDiff(r.bearingDeg, -90) < 6, `switched to the one on the right (farther, so not picked first): ${r.bearingDeg}`);
+  assert.equal(r.state, 'lost', 'for 3 s more it only takes someone where they were, not the other person');
+  r = run(bf, 3, () => [[0, -2.8]], 3.5);
+  assert.ok(angDiff(r.bearingDeg, -90) < 6, `then switched to the one on the right: ${r.bearingDeg}`);
+});
+
+test('floor test 2026-12-23: lost for a moment, it waits for YOU where you were, not the nearest other person', () => {
+  const bf = createBenchFollow({ modules: MODS, pickMoving: false });
+  run(bf, 1, () => [[2.0, 0.5]]);                              // following you
+  let r = run(bf, 2.5, () => [[1.2, -1.0]], 1);                // you vanish; someone else is nearer
+  assert.equal(r.state, 'lost', 'does not jump to the other person');
+  r = run(bf, 1, () => [[1.2, -1.0], [2.2, 0.6]], 3.5);        // you come back near where you were
+  assert.ok(Math.hypot(r.target.x - 2.2, r.target.y - 0.6) < 0.3, `back on you: ${JSON.stringify(r.target)}`);
 });
 
 test('real bench: a still bag is never picked, the person walking past is', () => {

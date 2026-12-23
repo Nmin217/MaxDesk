@@ -19,7 +19,7 @@ const AXES = ['lx', 'ly', 'rx', 'ry'];
 
 function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now = () => Date.now(), listen = true,
   log = () => {} } = {}) {
-  let state = null, at = -Infinity, prev = {}, status = null;
+  let state = null, at = -Infinity, prev = {}, status = null, stopped = false;
   const edges = new Set();
   let wasConnected = false;
 
@@ -47,7 +47,10 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     button(n) { return pad.connected && !!state.b[n]; },
     pressed(n) { if (!pad.connected) return false; const w = edges.has(n); edges.delete(n); return w; },
     feed,
-    setStatus(s) { status = s; },   // shown on the laptop page (pi_bench: mode, enabled, messages)
+    setStatus(s) { status = s; },
+    get stopped() { return stopped; },   // the page's STOP button: nothing moves until Resume
+    stop() { stopped = true; log('STOP pressed on the laptop page.'); },
+    resume() { stopped = false; log('Resumed from the laptop page.'); },   // shown on the laptop page (pi_bench: mode, enabled, messages)
     close() { if (server) server.close(); }
   };
 
@@ -57,6 +60,9 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
       if (req.method === 'GET' && req.url === '/status') {   // the page asks this even with no controller
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         res.end(JSON.stringify(status || {}));
+      } else if (req.method === 'POST' && (req.url === '/stop' || req.url === '/resume')) {
+        if (req.url === '/stop') pad.stop(); else pad.resume();
+        res.writeHead(204); res.end();
       } else if (req.method === 'POST' && req.url === '/pad') {
         let body = '';
         req.on('data', c => { body += c; if (body.length > 4096) req.destroy(); });
@@ -84,6 +90,8 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
 .rb.on{background:#ff8a2a;color:#000}small{color:#aaa}</style></head><body>
 <h2>MaxDesk: drive with the controller on this computer</h2>
 <div id="s">Press any button on the controller…</div>
+<button id="stop" style="font-size:30px;font-weight:700;padding:14px 40px;background:#d1242f;color:#fff;border:0;border-radius:12px;cursor:pointer">STOP</button>
+<button id="resume" style="font-size:18px;padding:10px 20px;margin-left:12px;border-radius:10px;cursor:pointer">Resume</button>
 <div id="mode" style="font-size:34px;font-weight:700;margin-top:14px">Mode: ?</div><div id="en" style="font-size:22px;margin:6px 0"></div>
 <div id="help" style="font-size:20px;color:#9ecbff;margin:8px 0"></div><div id="rb" class="rb">RB (hold to drive)</div>
 <div id="msgs" style="margin-top:14px;font-size:17px;color:#ffd27a;white-space:pre-line"></div><div id="wh" style="margin-top:8px;color:#aaa"></div>
@@ -94,13 +102,16 @@ const B=['a','b','x','y','lb','rb','lt','rt','back','start','ls','rs'],A=['lx','
 const s=document.getElementById('s'),rb=document.getElementById('rb'),d=document.getElementById('d');let fails=0;
 const $=id=>document.getElementById(id);
 function show(st){if(!st||!st.mode)return;$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
- $('en').textContent=st.enabled?'ENABLED: wheels can move':'Disabled (hold RB to run; Start / Back = change mode with RB released)';$('en').style.color=st.enabled?'#ff8a2a':'#aaa';
+ $('en').textContent=st.stopped?'STOPPED from this page: press Resume to allow moving again':st.enabled?'ENABLED: wheels can move':'Disabled (hold RB to run; Start / Back = change mode with RB released)';$('en').style.color=st.enabled?'#ff8a2a':'#aaa';
  $('help').textContent=st.help+(st.wallStop?(st.override?'':'  Wall stop is ON.'):'');if(st.override){$('en').textContent='OVERRIDE: wall stop OFF, half speed (let go of LB to end)';$('en').style.color='#ff3b3b'}$('msgs').textContent=(st.messages||[]).slice(-3).join('\\n');
  $('wh').textContent='Wheels: '+(st.wheels||[]).map(w=>w.name+' '+(w.deg===null?'--':w.deg+'°')).join('   ')}
 let piOk=false;
 async function poll(){try{const r=await fetch('/status',{cache:'no-store'});if(!r.ok)throw 0;piOk=true;show(await r.json())}
  catch(e){piOk=false;$('mode').textContent='Mode: ? (no link to the Pi)';$('en').textContent='Is the ssh window still running? If it stopped, run the ssh command again, then refresh this page.';$('en').style.color='#ff6b6b'}}
 setInterval(poll,500);poll();
+document.getElementById('stop').onclick=()=>fetch('/stop',{method:'POST'});
+document.getElementById('resume').onclick=()=>fetch('/resume',{method:'POST'});
+document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();fetch('/stop',{method:'POST'})}});
 async function tick(){const g=[...navigator.getGamepads()].find(p=>p&&p.connected);
  if(!g){s.textContent=piOk?'Pi link OK. Controller not seen yet: click on this page, then press A on the controller.':'No link to the Pi and no controller seen.';s.className='bad';rb.className='rb';return}
  const msg={buttons:{},axes:{}};B.forEach((n,i)=>msg.buttons[n]=!!(g.buttons[i]&&g.buttons[i].pressed));A.forEach((n,i)=>msg.axes[n]=g.axes[i]||0);

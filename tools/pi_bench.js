@@ -30,7 +30,8 @@
  *                       node tools/pi_bench.js --firmware 25 --follow-lidar /dev/serial/by-id/... --mount low_fl --yaw 180
  *                     (--mount / --yaw as in tools/bench_follow.js; stop the desk app first: one program per LiDAR.)
  *                     Hands-free, no controller: add --follow-auto 120 = starts straight in Follow, enabled with no RB,
- *                     TURNING ONLY (--follow-roll refused), and switches itself off after that many seconds (600 max).
+ *                     and switches itself off after that many seconds (600 max). With --follow-roll it turns to face
+ *                     you and drives (0.25 m/s at most, wall stop on); the laptop page (--pad web) has a STOP button.
  *                     Stop it any time with Ctrl+C / systemctl stop, or the breaker. Hands away from the wheels.
  * Ctrl+C quits (the SPARKs stop by themselves within 0.1 s).
  *
@@ -166,7 +167,8 @@ const TAU = 2 * Math.PI;
 // guard: () => ({ pts: [{x, y}] robot frame from the centre, ageS, pad }) or null = no LiDAR wall stop.
 function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, print = console.log, follow = null,
   followRoll = false, autoFollow = false, guard = null, followReset = null }) {
-  if (autoFollow && (!follow || followRoll)) throw new Error('hands-free Follow needs the LiDAR and turns only (no --follow-roll)');
+  if (autoFollow && !follow) throw new Error('hands-free Follow needs the LiDAR');
+  if (autoFollow && followRoll && !guard) throw new Error('hands-free rolling needs the wall stop (LiDAR)');
   const L = { ...LIMITS, ...limits };
   const mods = modules.map(m => ({ ...m, zero: (m.zeroPointsDeg || 0) * Math.PI / 180 }));
   const kin = S.createKinematics(mods.map(m => ({ x: m.x, y: m.y })));
@@ -320,7 +322,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         say(`Mode ${mode + 1}/${MODES.length}: ${MODES[mode]}. Hold RB to run it. (Start = next, Back = previous)`);
       } else if ((nextP || prevP) && rb) say('Let go of RB first to change the mode.');
 
-      const want = (rb || autoFollow) && MODES[mode] !== 'Readout' && bus.alive !== false;
+      const want = (rb || autoFollow) && !pad.stopped && MODES[mode] !== 'Readout' && bus.alive !== false;
       if (want && !enabled) {
         const miss = missing();
         if (miss.length && MODES[mode] !== 'Self test') {
@@ -364,18 +366,25 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         } else {
           if (pad.pressed('y') && followReset) { followReset(); followAngles = null; say('Follow: forgot the target, looking again.'); }
           if (f && f.target && Array.isArray(f.wheels)) followAngles = f.wheels.map(w => w.angle);
-          // Rolling toward the person obeys the wall stop too (all wheels share one direction in bench follow).
-          let gk = 1;
-          if (followRoll && f && f.target && f.wheels[0] && f.wheels[0].speed > 0) {
-            const a0 = f.wheels[0].angle, v0 = f.wheels[0].speed;
-            gk = guarded(t, Math.cos(a0) * v0, Math.sin(a0) * v0, 0).k;
-          }
-          mods.forEach((m, i) => {
+          if (followRoll) {
+            // Rolling: TURN to face the person, drive forward only when roughly facing them (2026-12-23: sliding
+            // sideways at an angle looked wrong). Speed from bench_follow (0 within 1.5 m). The wall stop applies.
+            if (!(f && f.target)) { for (const m of mods) bus.setVelocity(m.driveId, 0); }
+            else {
+              const b = f.bearingDeg * Math.PI / 180;
+              let w = Math.max(-1, Math.min(1, 1.5 * b)) * L.cartTurnScale * maxOmega;
+              if (Math.abs(b) < 0.05) w = 0;                       // close enough: don't wobble
+              let v = Math.abs(b) < 0.6 && Number.isFinite(f.speed) ? Math.min(f.speed, maxSpeed) * Math.cos(b) : 0;
+              const g = guarded(t, v, 0, w);
+              v *= g.k; w *= g.kw;
+              const cur = mods.map(angle);
+              const states = kin.toModuleStates(v, 0, w, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
+              mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
+            }
+          } else mods.forEach((m, i) => {
             const a = followAngles ? followAngles[i] : null;
-            const sp = followRoll && f && f.target && f.wheels[i] ? Math.min(f.wheels[i].speed, maxSpeed) * gk : 0;
             if (a === null || a === undefined) { bus.setVelocity(m.driveId, 0); return; }   // nobody yet: stay put
-            if (sp > 0) setState(m, sp, a);
-            else { steer(m, a); bus.setVelocity(m.driveId, 0); }   // point straight at you (no flip): turning only
+            steer(m, a); bus.setVelocity(m.driveId, 0);   // point straight at you (no flip): turning only
           });
           if (t - lastFollowSay > 1) {
             lastFollowSay = t;
@@ -402,7 +411,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     // For the laptop page: what mode, enabled or not, what the sticks do, the last few messages, the wheel angles.
     status() {
       return { mode: MODES[mode], modeNum: mode + 1, modes: MODES.length, enabled, help: MODE_HELP[MODES[mode]] || '',
-        messages: recent.slice(), wallStop: !!guard, override: overriding, handsFree: autoFollow,
+        messages: recent.slice(), wallStop: !!guard, override: overriding, handsFree: autoFollow, stopped: !!pad.stopped,
         wheels: mods.map(m => ({ name: m.name, deg: Number.isFinite(angle(m)) ? Math.round(((angle(m) * 180 / Math.PI) % 360 + 360) % 360) : null })) };
     },
     get enabled() { return enabled; },
@@ -454,7 +463,8 @@ function main() {
     const unit = { name: 'bench', port: lidarPort, layer: 'low', x: at ? at[0] : mount.x, y: at ? at[1] : mount.y,
       yaw: +opt('--yaw', '0') * Math.PI / 180, upsideDown: false };
     lidar = createLidarBus({ units: [unit], sim: lidarPort === 'sim', log: m => console.log(m) });
-    const bf = createBenchFollow({ modules: mods.map(m => ({ x: m.x, y: m.y })), near: +opt('--near', '1.5') });
+    const bf = createBenchFollow({ modules: mods.map(m => ({ x: m.x, y: m.y })), near: +opt('--near', '1.5'),
+      maxSpeed: argv.includes('--follow-auto') ? 0.25 : 0.3 });   // hands-free: a little slower
     let last = null, lastScan = null, wallPts = [], wallAt = -1e9;
     // Wall stop: the LiDAR's place on THIS frame (--lidar-at); unknown = the centre plus 0.3 m all round.
     const wallUnit = { ...unit, x: at ? at[0] : 0, y: at ? at[1] : 0 }, wallPad = at ? 0 : 0.3;
@@ -476,10 +486,10 @@ function main() {
   }
   const autoS = argv.includes('--follow-auto') ? Math.min(600, Math.max(5, +opt('--follow-auto', '120') || 120)) : 0;
   if (autoS && !follow) { console.error('--follow-auto needs --follow-lidar <port>'); process.exit(2); }
-  if (autoS && argv.includes('--follow-roll')) { console.error('--follow-auto turns the wheels only: no --follow-roll'); process.exit(2); }
+
   const bench = createBench({ bus, pad, now, modules: mods, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, guard: guardFn, followReset: followResetFn });
   if (autoS) {
-    console.log(`HANDS-FREE FOLLOW: the wheels turn to point at you (no rolling), no controller needed. Stops by itself in ${autoS} s.`);
+    console.log(`HANDS-FREE FOLLOW: no controller needed. ${argv.includes('--follow-roll') ? 'It TURNS AND DRIVES toward you (0.25 m/s at most, wall stop on)' : 'The wheels turn to point at you (no rolling)'}. Stops by itself in ${autoS} s. STOP button on the laptop page, or the breaker.`);
     setTimeout(() => { console.log(`Hands-free Follow: ${autoS} s up, stopping.`); quit(); }, autoS * 1000);
   }
   let lastAlive = true;
