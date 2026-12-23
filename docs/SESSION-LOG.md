@@ -68,6 +68,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   behind, 3.03 m left. SVG map in Downloads/MaxDesk-main/recordings/room-2026-12-23_132217.svg (not on GitHub); the
   owner is to compare it with a photo of the room. Fix: a spot counts as hit if it or a next-door 3 cm spot was (far
   walls were drawn as 'only sometimes'), and the view zooms to 93 % of the steady spots.
+- **Follow mode on the REAL wheels (f0f19db):** pi_bench mode 5 "Follow" steers every wheel at the person
+  bench_follow picks (hold RB; turning only unless --follow-roll). The owner asked for no controller: --follow-auto N
+  = hands-free, turning only, stops itself after N s. Ran 180 s with `--follow-lidar <C1 by-id> --mount low_fl --yaw 180
+  --follow-auto 180`: picked the owner within seconds and kept the same person (#1) the whole walk, 0.5-2 m all
+  round; wheel angles within ~3 deg of the person's bearing (e.g. 128 deg -> wheels 128, -34 -> 327).
 - Live LiDAR view (tools/lidar_view.py) shown to the owner; the Pi's address changed to 10.3.12.134 (use maxdesk5.local).
 - **Next:** find how REVLib 2025 turns on status 46/5. Simplest proof: roboRIO back on the chain, Pi listening from
   the moment the roboRIO boots (candump), run module-test once, then unplug the roboRIO and see if 46/5 keeps coming.
