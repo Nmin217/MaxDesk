@@ -39,6 +39,8 @@
  * is added to every distance for safety). Driving slows from 1.0 m and stops 0.3 m before anything in the way;
  * turning on the spot stops if anything is within 0.3 m of the corners. LiDAR silent for 0.5 s = no driving.
  * Only what the LiDAR's slice sees: low things under it (a foot, a cable) are NOT seen.
+ * MANUAL OVERRIDE: hold LB as well as RB = drive with the wall stop off (and with no LiDAR data), at HALF speed, to
+ * get out of a tight spot. Let go of LB and the wall stop is back.
  *
  * Controller plugged into the LAPTOP instead (2026-12-23): add --pad web. Then on the laptop run
  *   ssh -N -L 8792:127.0.0.1:8792 maxdesk@maxdesk5.local     and open http://localhost:8792 in Chrome or Edge.
@@ -83,8 +85,8 @@ const GUARD = { stopM: 0.3, slowM: 1.0, staleS: 0.5, turnClearM: 0.12 };
 const MODE_HELP = {
   'Readout': 'Never moves. Shows each wheel\'s angle.',
   'Self test': 'Hold RB: checks every wheel (steers, then drives slowly).',
-  'Joystick': 'Hold RB. Left stick: drive, all wheels the same way (no turning). A/B/X/Y: wheels to 0/90/180/270.',
-  'Cart': 'Hold RB. Left stick: drive. Right stick left/right: TURN on the spot.',
+  'Joystick': 'Hold RB. Left stick: drive, all wheels the same way (no turning). A/B/X/Y: wheels to 0/90/180/270. LB+RB: override the wall stop (half speed).',
+  'Cart': 'Hold RB. Left stick: drive. Right stick left/right: TURN on the spot. LB+RB: override the wall stop (half speed).',
   'Follow': 'Hold RB: the wheels point at the person the LiDAR follows (walk past within 3 m).'
 };
 const SIDE = (x, y) => {   // which way a point is from the frame centre, in words
@@ -179,8 +181,12 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   let mode = 0, enabled = false, holdAngle = 0, lastPrint = -1e9, lastWarn = '', lastFollowSay = -1e9;
   let followAngles = null, lastGuardSay = -1e9;
   // The wall stop: scale a move, say why once a second when it holds back.
+  let overriding = false;
   function guarded(t, vx, vy, w) {
     if (!guard) return { k: 1, kw: 1 };
+    const ov = pad.connected && pad.button('lb');
+    if (ov !== overriding) { overriding = ov; say(ov ? 'WALL STOP OVERRIDDEN (LB held): half speed, nothing stops you.' : 'Wall stop back on.'); }
+    if (ov) return { k: 0.5, kw: 0.5 };
     const g = guard();
     if (!g || !(g.ageS <= GUARD.staleS)) {
       if (t - lastGuardSay > 1) { lastGuardSay = t; say('Wall stop: no LiDAR data, not moving.'); }
@@ -388,7 +394,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     // For the laptop page: what mode, enabled or not, what the sticks do, the last few messages, the wheel angles.
     status() {
       return { mode: MODES[mode], modeNum: mode + 1, modes: MODES.length, enabled, help: MODE_HELP[MODES[mode]] || '',
-        messages: recent.slice(), wallStop: !!guard, handsFree: autoFollow,
+        messages: recent.slice(), wallStop: !!guard, override: overriding, handsFree: autoFollow,
         wheels: mods.map(m => ({ name: m.name, deg: Number.isFinite(angle(m)) ? Math.round(((angle(m) * 180 / Math.PI) % 360 + 360) % 360) : null })) };
     },
     get enabled() { return enabled; },

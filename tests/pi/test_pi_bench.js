@@ -387,6 +387,12 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     age = 2; run(1.5);
     [1, 3, 5, 7].forEach(id => near(bus.status(id).velocityRpm || 0, 0, 1, 'stale LiDAR ' + id));
     assert.ok(lines.some(l => l.includes('no LiDAR data')));
+    pad.buttons.lb = true; run(2);                         // OVERRIDE: drives with no LiDAR data, at half speed
+    assert.ok([1, 3, 5, 7].some(id => Math.abs(bus.status(id).velocityRpm || 0) > 50), 'override drives');
+    assert.ok(lines.some(l => l.startsWith('WALL STOP OVERRIDDEN')));
+    assert.equal(bench.status().override, true);
+    pad.buttons.lb = false; run(1.5);
+    [1, 3, 5, 7].forEach(id => near(bus.status(id).velocityRpm || 0, 0, 1, 'override off ' + id));
   });
 }
 
