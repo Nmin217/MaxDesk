@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-12-18)
+# MaxDesk: summary for the next session (latest: 2026-12-23)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,33 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## 2026-12-23: the Pi drives the robot (no roboRIO); next = belly pan + first floor drive
+
+**Where it stands:**
+- **CAN HAT working** (Waveshare 2-CH CAN FD, can0 at 1 Mbit/s from boot). All 8 SPARKs (fw 25) + PDH answer. The Pi
+  switches on the missing steering-angle status itself (spark_can.py, "Set Statuses Enabled"): no roboRIO needed.
+- **Bench program** `tools/pi_bench.js --firmware 25` (Xbox controller, hold RB): Self test PASS on all 4, Joystick and
+  Cart drive; **Follow** mode = wheels point at the person the LiDAR follows (owner confirmed: pointed AT them).
+  Hands-free: `--follow-lidar <C1 by-id> --mount low_fl --yaw 180 --follow-auto 180` (turning only, stops itself).
+  Run it as `sudo systemd-run --unit=pi-bench --uid=maxdesk --working-directory=/home/maxdesk/MaxDesk /usr/bin/node
+  tools/pi_bench.js ...`; stop with `sudo systemctl stop pi-bench` (it can hang on stop: then kill -9 its node pid).
+- **Wheel zeros** fine-tuned by hand (`--save-zero`) into ~/.maxdesk/desk.json (FL -88, FR -1.1, RL 179.8, RR 89.1):
+  the desk app and pi_bench both use them. Wheels drive straight.
+- **Load test:** driving + the full desk app together: Pi 5 at 10 % CPU, heartbeat every 10 ms, never late. Plenty of room.
+- **USB hub** now powered from the PDH (VIN 7-36 V, the roboRIO's old small channel, 10 A fuse); A-to-A = data only.
+  One dropout burst left on a LiDAR start: reseat / swap the A-to-A cable. The Pi runs from the robot battery:
+  `sudo shutdown now` BEFORE the breaker (SD card).
+- **Room map:** `tools/lidar_room.py` (desk still) gives an SVG map; matched the owner's photo (tool chest at 1.5 m,
+  cage mesh as dashed lines). `--from-json ... --up-deg 270 --label "0,1.2,tool chest"` turns/labels it.
+
+**Next:**
+1. Plywood belly pan (1/2 in if the battery sits on it, >= 1 in clear of the wheels, battery strapped, breaker
+   reachable, LiDAR view clear), then the first floor drive: Joystick mode, short straight runs, then gentle turns.
+2. On the floor: Follow with `--follow-roll` (holding RB), then mapping the real room while driving (the desk app's
+   own map, real wheels); a "test room / real room" choice in the app.
+3. The desk app should notice can0 going silent; fix pi_bench hanging on SIGTERM.
+4. Measure the chair's gas column (bay watch `columnMax`).
 
 ## Bench follow-me (19 Dec): next steps
 
