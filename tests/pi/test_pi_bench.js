@@ -469,6 +469,31 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     assert.ok(lines.some(l => l.startsWith('Summon: here')), 'arrived: ' + JSON.stringify(P) + ' | ' + lines.filter(l => /Summon|turn/.test(l)).slice(-3).join(' | '));
     assert.ok(!lines.some(l => l.includes('giving up')), 'did not give up');
   });
+  test("summon: low weights the LiDAR can't see: notices it isn't moving, says so, backs off, goes round, arrives", () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad');
+    let t = 0;
+    const pad = createRemotePad({ listen: false, now: () => t * 1000 });
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const lines = [];
+    let bench, jams = 0, jammed = false, freeUntil = -1;
+    bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [] }),
+      followRoll: true, autoFollow: true, needPage: true, guard: () => ({ pts: [], ageS: 0 }), followSpeed: { get: () => 0.4, set: () => {} } });
+    // invisible weights: a 0.5 m wide stack whose near edge is at x = 1.5 (the frame front reaches it at x = 1.21)
+    const inBlock = P => P.x > 1.5 - 0.29 && P.x < 2.0 + 0.29 && Math.abs(P.y) < 0.25 + 0.29;
+    const step = n => { for (let i = 0; i < n; i++) {
+      t += DT; pad.pageSeen();
+      const P = bench.pose(), n = lines.filter(l => l.includes("can't see is in the way")).length;
+      if (n > jams) { jams = n; freeUntil = t + 1.5; }   // it backs off: let the wheels turn while it does
+      const j = inBlock(P) && t > freeUntil;
+      if (j !== jammed) { jammed = j; [1, 3, 5, 7].forEach(id => bus.setFault(id, 'jammed', j)); }
+      bus.step && bus.step(DT); bench.step(); } };
+    step(10);
+    pad.goto(3.0, 0);
+    step(Math.round(40 / DT));
+    const P = bench.pose();
+    assert.ok(lines.some(l => l.includes("Something I can't see is in the way")), 'said it');
+    assert.ok(lines.some(l => l.startsWith('Summon: here')), 'arrived: ' + JSON.stringify(P) + ' | ' + lines.filter(l => /Summon|see|round/.test(l)).slice(-4).join(' | '));
+  });
   test('summon: blocked all round = gives up after 6 s; STOP cancels', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');
     let t = 0;

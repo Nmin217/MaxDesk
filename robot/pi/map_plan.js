@@ -8,7 +8,8 @@
  *       path = a few corner points from `from` to `to` (line-of-sight shortened), map frame.
  *   lookahead(path, at {x, y}, m) -> the point `m` metres along the path past the closest point to `at`
  */
-function planRoute(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3, maxCells = 250000 } = {}) {
+function planRoute(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3, maxCells = 250000, extra = null } = {}) {
+  // extra: [{x, y}] more walls (things the LiDAR can't see that the robot bumped into)
   const im = slam.image(0);
   if (!im.w) return { ok: false, path: [], note: 'no map yet' };
   // planning area: the map plus 1 m, and both ends
@@ -25,6 +26,10 @@ function planRoute(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3,
     const a = Math.floor((im.x0 + (i + 0.5) * im.cell - x0) / cell), b = Math.floor((im.y0 + (j + 0.5) * im.cell - y0) / cell);
     if (a < 0 || b < 0 || a >= W || b >= H) continue;
     if (c === '2') wall[b * W + a] = 1;
+  }
+  for (const p of extra || []) {
+    const a = Math.floor((p.x - x0) / cell), b = Math.floor((p.y - y0) / cell);
+    if (a >= 0 && b >= 0 && a < W && b < H) wall[b * W + a] = 1;
   }
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (!slam.known(cx(i), cy(j))) unk[j * W + i] = 1;
   const R = Math.ceil(radius / cell), blocked = new Uint8Array(W * H);

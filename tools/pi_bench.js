@@ -102,6 +102,8 @@ const FOLLOW_SPEED = { min: 0.1, max: 0.6, step: 0.05 };
 // on top), and the wall stop starts braking far enough ahead for that: stop distance = v^2 / (2 a) + v * lagS.
 const DRIVE_SPEED = { steps: [0.67, 1.0, 1.5, 2.0, 3.0, 4.46], accelMS2: 2.0, lagS: 0.2, turnMaxRadS: 3.0 };
 const GUARD = { stopM: 0.3, slowM: 1.0, staleS: 0.5, turnClearM: 0.12 };
+// Stuck on something the LiDAR can't see: told to move >= minCmdMS for windowS but moved < movedFrac of that.
+const STALL = { windowS: 1.2, minCmdMS: 0.1, movedFrac: 0.25, backS: 1.4, rememberS: 900 };
 const MODE_HELP = {
   'Readout': 'Never moves. Shows each wheel\'s angle.',
   'Self test': 'Hold RB: checks every wheel (steers, then drives slowly).',
@@ -190,6 +192,18 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   // poseSource: the office-map pose (map frame) when --map is on; else the wheel odometry below is the pose.
   // planner(from, to) -> { ok, path, note }: a route across the office map (robot/pi/map_plan.js).
   if (autoFollow && !follow) throw new Error('hands-free Follow needs the LiDAR');
+  // Things the LiDAR can't see (2026-12-23: gym weights ~5 cm high; it pushed into them until stopped by hand). If the
+  // robot is told to move but hardly moves, something low is in the way: stop, say so, back off, remember the spot
+  // (as LiDAR-like points the wall stop, the detour and the route planner all avoid) and try another way.
+  const hidden = [];   // { x, y, until } in the pose frame
+  const guardRaw = guard;
+  if (guardRaw) guard = () => {
+    const g = guardRaw(); if (!g || !hidden.length) return g;
+    const tt = now(); for (let i = hidden.length - 1; i >= 0; i--) if (hidden[i].until < tt) hidden.splice(i, 1);
+    const P = curPose(), c = Math.cos(P.h), sn = Math.sin(P.h);
+    return { ...g, pts: g.pts.concat(hidden.map(h => { const X = h.x - P.x, Y = h.y - P.y; return { x: X * c + Y * sn, y: -X * sn + Y * c }; })) };
+  };
+  let moveLog = [], backoff = null, stalls = [];
   if (autoFollow && followRoll && !guard) throw new Error('hands-free rolling needs the wall stop (LiDAR)');
   const L = { ...LIMITS, ...limits };
   const mods = modules.map(m => ({ ...m, zero: (m.zeroPointsDeg || 0) * Math.PI / 180 }));
@@ -217,14 +231,16 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     if (!g || !(g.ageS <= GUARD.staleS) || (pad.connected && pad.button('lb'))) { detourSide = 0; return null; }
     const clear = (a, need) => guardScale(g.pts, Math.cos(a), Math.sin(a), 0, { pad: g.pad || 0 }).k >= need;
     if (clear(b, detourSide ? 0.8 : 0.5)) { if (detourSide) say('Follow: way is clear again.'); detourSide = 0; return null; }
-    const sides = detourSide ? [detourSide, -detourSide] : [1, -1];
-    for (let off = 15; off <= 90; off += 15) {
-      for (const sd of sides) {
-        const a = b + sd * off * Math.PI / 180;
-        if (clear(a, 0.5)) {
-          if (sd !== detourSide || t - lastDetourSay > 3) { lastDetourSay = t; say(`Follow: something in the way, going round it (${sd > 0 ? 'left' : 'right'}).`); }
-          detourSide = sd; return a;
-        }
+    // first time: the side with the smallest swerve; after that keep to that side (any angle up to 90) and only
+    // switch when it is blocked at every angle (else it dithers left/right in front of the thing)
+    const order = [];
+    if (detourSide) { for (const sd of [detourSide, -detourSide]) for (let off = 15; off <= 90; off += 15) order.push([off, sd]); }
+    else for (let off = 15; off <= 90; off += 15) for (const sd of [1, -1]) order.push([off, sd]);
+    for (const [off, sd] of order) {
+      const a = b + sd * off * Math.PI / 180;
+      if (clear(a, 0.5)) {
+        if (sd !== detourSide || t - lastDetourSay > 3) { lastDetourSay = t; say(`Follow: something in the way, going round it (${sd > 0 ? 'left' : 'right'}).`); }
+        detourSide = sd; return a;
       }
     }
     if (t - lastDetourSay > 2) { lastDetourSay = t; say('Follow: blocked, no way round: waiting.'); }
@@ -239,6 +255,44 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     const r = guardScale(g.pts, 0, 0, w, { pad: g.pad || 0 });
     return r.kw === 0 ? r.turnPt : null;
   }
+  // Call with the robot-frame velocity about to be sent. Returns true when it took over (backing off) this step.
+  function stallCheck(t, vx, vy) {
+    const P = curPose();
+    if (backoff) {
+      if (t > backoff.until) { backoff = null; moveLog = []; return false; }
+      let bx = 0.25 * Math.cos(backoff.dir), by = 0.25 * Math.sin(backoff.dir);
+      // straight back the way it came: only what the LiDAR really sees can stop that (not the spot just marked)
+      const gr = guardRaw ? guardRaw() : null;
+      const k = gr && gr.ageS <= GUARD.staleS ? guardScale(gr.pts, bx, by, 0, { pad: gr.pad || 0 }).k : 0;
+      bx *= k; by *= k;
+      const cur = mods.map(angle);
+      const states = kin.toModuleStates(bx, by, 0, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
+      mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
+      return true;
+    }
+    moveLog.push({ t, x: P.x, y: P.y, h: P.h, v: Math.hypot(vx, vy), a: Math.atan2(vy, vx) });
+    while (moveLog.length && moveLog[0].t < t - STALL.windowS) moveLog.shift();
+    if (moveLog.length < 5 || t - moveLog[0].t < STALL.windowS * 0.9) return false;
+    const vMean = moveLog.reduce((a, e) => a + e.v, 0) / moveLog.length;
+    if (vMean < STALL.minCmdMS || moveLog.some(e => e.v < STALL.minCmdMS * 0.5)) return false;
+    // the same way the whole time (a new direction = the wheels are still swinging round, not stuck)
+    const a0 = moveLog[0].a;
+    if (moveLog.some(e => Math.abs(Math.atan2(Math.sin(e.a - a0), Math.cos(e.a - a0))) > 0.35)) return false;
+    const moved = Math.hypot(P.x - moveLog[0].x, P.y - moveLog[0].y), expect = vMean * (t - moveLog[0].t);
+    if (moved > STALL.movedFrac * expect) return false;
+    // stuck: mark a short wall just ahead in the direction it was pushing (room frame), back off the other way
+    const a = moveLog[moveLog.length - 1].a, ga = P.h + a, ex = HALF + 0.12;
+    const cx = P.x + ex * Math.cos(ga), cy = P.y + ex * Math.sin(ga);
+    for (let k = -7; k <= 7; k++) hidden.push({ x: cx - k * 0.07 * Math.sin(ga), y: cy + k * 0.07 * Math.cos(ga), until: t + STALL.rememberS });
+    while (hidden.length > 400) hidden.shift();
+    stalls = stalls.filter(s0 => s0 > t - 30); stalls.push(t);
+    say(`Something I can't see is in the way (${SIDE(Math.cos(a), Math.sin(a))}, low?): backing off and trying another way.`);
+    backoff = { until: t + STALL.backS, dir: a + Math.PI };
+    if (summon) summon.path = null;   // re-plan round it
+    moveLog = [];
+    return true;
+  }
+
   // Swerve doesn't need to turn to move: when turning is blocked, slide instead (2026-12-23 floor test: summon sat
   // 'can't turn' next to something at the back-left corner and gave up). Toward the goal if the LiDAR can see that
   // way (|b| <= 100 deg), else straight away from what blocks the turn, to make room to turn.
@@ -263,7 +317,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     let aim = { x: summon.x, y: summon.y };
     if (summon.map && planner && dist >= SUMMON.arriveM) {
       if (!summon.path || t - summon.planAt > 2) {
-        const r = planner({ x: P.x, y: P.y }, { x: summon.x, y: summon.y });
+        const r = planner({ x: P.x, y: P.y }, { x: summon.x, y: summon.y }, hidden);
         summon.planAt = t;
         if (!r.ok) {
           if (!summon.path) { stopAll(); say(`Summon: can't find a way there (${r.note}).`); summon = null; return; }
@@ -300,6 +354,11 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     else if (summon.blockedSince === null) summon.blockedSince = t;
     else if (t - summon.blockedSince > SUMMON.giveUpS) { stopAll(); say(`Summon: blocked for ${SUMMON.giveUpS} s, giving up.`); summon = null; return; }
     if (t - lastFollowSay > 1) { lastFollowSay = t; say(`Summon: ${dist.toFixed(1)} m to go.`); }
+    if (stallCheck(t, vx, vy)) {
+      if (stalls.length >= 4) { stopAll(); backoff = null; say("Summon: kept bumping into things I can't see: giving up. Clear the way or drive it by hand."); summon = null; }
+      else summon.blockedSince = null;
+      return;
+    }
     const cur = mods.map(angle);
     const states = kin.toModuleStates(vx, vy, w, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
     mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
@@ -582,9 +641,11 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
               if (Math.hypot(vx, vy) < 1e-6 && Math.abs(w) > 0) { const u = slideInstead(t, b, want, false); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
               const g = guarded(t, vx, vy, w);
               vx *= g.k; vy *= g.k; w *= g.kw;
-              const cur = mods.map(angle);
-              const states = kin.toModuleStates(vx, vy, w, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
-              mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
+              if (!stallCheck(t, vx, vy)) {
+                const cur = mods.map(angle);
+                const states = kin.toModuleStates(vx, vy, w, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
+                mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
+              }
             }
           } else mods.forEach((m, i) => {
             const a = followAngles ? followAngles[i] : null;
@@ -711,7 +772,7 @@ function main() {
       if (!saved && fs.existsSync(mapFile)) { fs.copyFileSync(mapFile, mapFile + '.old'); console.log('Office map: the old map is kept as ' + mapFile + '.old'); }
       const pf = path.join(path.dirname(mapFile), 'places.json');   // places belong to a map: a new map starts with none
       if (!saved && fs.existsSync(pf)) { fs.renameSync(pf, pf + '.old'); console.log('Places: the old places are kept as ' + pf + '.old'); }
-      plannerFn = (from, to) => planRoute(slam, from, to);
+      plannerFn = (from, to, extra) => planRoute(slam, from, to, { extra });
       saveMap = () => {
         if (!slam || slam.turns === savedTurns) return;
         savedTurns = slam.turns;
