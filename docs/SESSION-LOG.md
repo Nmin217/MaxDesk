@@ -16,6 +16,21 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   (/etc/systemd/network/80-can0.network). Nothing on the bus yet (SPARKs not wired), as expected.
 - hat_check now warns when can0 is up by hand but would be down after a reboot (it skipped that file after the
   loopback test).
+- **Wired to the SPARK chain** (CAN_0 H yellow, L green, G empty, 120R ON; roboRIO off the chain). At first SPARKs
+  2 and 8 were silent: two loose 12 V connectors, found and fixed by the owner. Then **all 8 SPARKs + PDH (id 8)
+  answer, 0 bus errors.**
+- **Zero-motion enable test PASSED** (`tools/can/fw25_enable_test.py`): 7182/7182 frames sent, all SPARKs 0 duty 0 A,
+  0 errors; the owner saw the lights go blinking -> solid during ENABLED -> blinking after. **Firmware-25 SPARKs
+  accept the Pi's heartbeat with no roboRIO** (the big unknown). Nothing moved.
+- **Readout shows no angles ("--"):** after a power-up with no roboRIO, steering SPARKs send 46/0, 46/1, 46/2 but
+  NOT 46/5 (absolute encoder); drive SPARKs send only 46/0, 46/1. In the 25 Nov capture 46/5 was already on from
+  the start (set up before the capture began), so the capture doesn't show what switches it on. Tried (no motion):
+  REVLib's 1/0 query (0200FFFF) -> the SPARK answers 1/1 0002002300 (steer) but nothing changes; the fw24-style
+  status-5 period (class 6 idx 5, 20 ms) -> no answer seen because the bus went quiet (robot power off).
+  Parameters module-test sets: drive 2,6,52-55,59-61,112,113,127; steer adds 9,13-15,19,20,139-141,149-151,196,197.
+- **Next:** find how REVLib 2025 turns on status 46/5. Simplest proof: roboRIO back on the chain, Pi listening from
+  the moment the roboRIO boots (candump), run module-test once, then unplug the roboRIO and see if 46/5 keeps coming.
+  Fallback: steer from the motor encoder (46/2, already sent) after one absolute read.
 - **Next:** wire CAN_0 H/L to the SPARK chain (roboRIO off the chain, 120 ohm on at the HAT end), battery on, frame on
   blocks, `python3 tools/can/hat_check.py`: SPARKs 1-8 should answer. Then the zero-motion enable test.
 
