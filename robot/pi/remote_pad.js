@@ -19,7 +19,7 @@ const AXES = ['lx', 'ly', 'rx', 'ry'];
 
 function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now = () => Date.now(), listen = true,
   log = () => {} } = {}) {
-  let state = null, at = -Infinity, prev = {};
+  let state = null, at = -Infinity, prev = {}, status = null;
   const edges = new Set();
   let wasConnected = false;
 
@@ -47,6 +47,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     button(n) { return pad.connected && !!state.b[n]; },
     pressed(n) { if (!pad.connected) return false; const w = edges.has(n); edges.delete(n); return w; },
     feed,
+    setStatus(s) { status = s; },   // shown on the laptop page (pi_bench: mode, enabled, messages)
     close() { if (server) server.close(); }
   };
 
@@ -59,7 +60,9 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
         req.on('end', () => {
           let ok = false;
           try { ok = feed(JSON.parse(body)); } catch (_) { ok = false; }
-          res.writeHead(ok ? 204 : 400); res.end();
+          if (!ok) { res.writeHead(400); res.end(); return; }
+          res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+          res.end(JSON.stringify(status || {}));
         });
       } else {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
@@ -77,17 +80,25 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
 #s{font-size:26px;margin:10px 0}.ok{color:#3ddc84}.bad{color:#ff6b6b}.rb{display:inline-block;padding:8px 14px;border-radius:8px;background:#333;margin-top:10px}
 .rb.on{background:#ff8a2a;color:#000}small{color:#aaa}</style></head><body>
 <h2>MaxDesk: drive with the controller on this computer</h2>
-<div id="s">Press any button on the controller…</div><div id="rb" class="rb">RB (hold to drive)</div>
+<div id="s">Press any button on the controller…</div>
+<div id="mode" style="font-size:34px;font-weight:700;margin-top:14px">Mode: ?</div><div id="en" style="font-size:22px;margin:6px 0"></div>
+<div id="help" style="font-size:20px;color:#9ecbff;margin:8px 0"></div><div id="rb" class="rb">RB (hold to drive)</div>
+<div id="msgs" style="margin-top:14px;font-size:17px;color:#ffd27a;white-space:pre-line"></div><div id="wh" style="margin-top:8px;color:#aaa"></div>
 <p><small>Keep this tab in front: if it's hidden, the computer sleeps or the connection drops, the Pi lets go of RB by
 itself within 0.3 s and the motors stop. Start / Back change the mode (with RB released).</small></p><pre id="d"></pre>
 <script>
 const B=['a','b','x','y','lb','rb','lt','rt','back','start','ls','rs'],A=['lx','ly','rx','ry'];
 const s=document.getElementById('s'),rb=document.getElementById('rb'),d=document.getElementById('d');let fails=0;
+const $=id=>document.getElementById(id);
+function show(st){if(!st||!st.mode)return;$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
+ $('en').textContent=st.enabled?'ENABLED: wheels can move':'Disabled (hold RB to run; Start / Back = change mode with RB released)';$('en').style.color=st.enabled?'#ff8a2a':'#aaa';
+ $('help').textContent=st.help+(st.wallStop?'  Wall stop is ON.':'');$('msgs').textContent=(st.messages||[]).slice(-3).join('\n');
+ $('wh').textContent='Wheels: '+(st.wheels||[]).map(w=>w.name+' '+(w.deg===null?'--':w.deg+'°')).join('   ')}
 async function tick(){const g=[...navigator.getGamepads()].find(p=>p&&p.connected);
  if(!g){s.textContent='No controller seen: plug it into this computer and press a button.';s.className='bad';rb.className='rb';return}
  const msg={buttons:{},axes:{}};B.forEach((n,i)=>msg.buttons[n]=!!(g.buttons[i]&&g.buttons[i].pressed));A.forEach((n,i)=>msg.axes[n]=g.axes[i]||0);
  rb.className='rb'+(msg.buttons.rb?' on':'');d.textContent='left stick '+msg.axes.lx.toFixed(2)+', '+msg.axes.ly.toFixed(2)+'   right stick '+msg.axes.rx.toFixed(2);
- try{const r=await fetch('/pad',{method:'POST',body:JSON.stringify(msg)});if(!r.ok)throw 0;fails=0;s.textContent='Connected to the Pi: '+g.id.slice(0,40);s.className='ok'}
+ try{const r=await fetch('/pad',{method:'POST',body:JSON.stringify(msg)});if(!r.ok)throw 0;fails=0;try{show(await r.json())}catch(_){}s.textContent='Connected to the Pi: '+g.id.slice(0,40);s.className='ok'}
  catch(e){fails++;s.textContent='No connection to the Pi (is the ssh tunnel running?)';s.className='bad'}}
 setInterval(tick,20);
 </script></body></html>`;

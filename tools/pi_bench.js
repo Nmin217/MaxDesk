@@ -79,7 +79,18 @@ const LIMITS = {
 };
 const MODES = ['Readout', 'Self test', 'Joystick', 'Cart', 'Follow'];
 const DESK_NAMES = ['FL', 'FR', 'RL', 'RR'];
-const GUARD = { stopM: 0.3, slowM: 1.0, staleS: 0.5, turnClearM: 0.3 };
+const GUARD = { stopM: 0.3, slowM: 1.0, staleS: 0.5, turnClearM: 0.12 };
+const MODE_HELP = {
+  'Readout': 'Never moves. Shows each wheel\'s angle.',
+  'Self test': 'Hold RB: checks every wheel (steers, then drives slowly).',
+  'Joystick': 'Hold RB. Left stick: drive, all wheels the same way (no turning). A/B/X/Y: wheels to 0/90/180/270.',
+  'Cart': 'Hold RB. Left stick: drive. Right stick left/right: TURN on the spot.',
+  'Follow': 'Hold RB: the wheels point at the person the LiDAR follows (walk past within 3 m).'
+};
+const SIDE = (x, y) => {   // which way a point is from the frame centre, in words
+  const a = Math.atan2(y, x) * 180 / Math.PI;
+  return ['front', 'front-left', 'left', 'back-left', 'back', 'back-right', 'right', 'front-right'][((Math.round(a / 45) % 8) + 8) % 8];
+};
 
 // How much of a move is allowed given the LiDAR points (robot frame, x forward, y left, m, from the frame centre):
 // { k: 0..1 for driving (vx, vy), kw: 0 or 1 for turning, gap: nearest thing in the way (m) or null }.
@@ -87,20 +98,27 @@ const GUARD = { stopM: 0.3, slowM: 1.0, staleS: 0.5, turnClearM: 0.3 };
 function guardScale(pts, vx, vy, w, { half = HALF + 0.07, pad = 0, stopM = GUARD.stopM, slowM = GUARD.slowM,
   turnClearM = GUARD.turnClearM } = {}) {
   const h = half + pad;
-  let gap = null, k = 1, kw = 1;
+  let gap = null, k = 1, kw = 1, hit = null, turnHit = null;
   const v = Math.hypot(vx, vy);
+  const ux = v > 1e-6 ? vx / v : 0, uy = v > 1e-6 ? vy / v : 0;
+  // How far the square frame [-h, h]^2 can slide along u before it touches p (null = never).
+  const slide = p => {
+    let lo = -Infinity, hi = Infinity;
+    for (const [c, u] of [[p.x, ux], [p.y, uy]]) {
+      if (Math.abs(u) < 1e-9) { if (Math.abs(c) > h) return null; continue; }
+      const a = (c - h) / u, b = (c + h) / u;
+      lo = Math.max(lo, Math.min(a, b)); hi = Math.min(hi, Math.max(a, b));
+    }
+    return lo <= hi && hi >= 0 ? Math.max(0, lo) : null;
+  };
   for (const p of pts) {
     if (Math.abs(p.x) <= h && Math.abs(p.y) <= h) continue;   // on the robot itself
-    if (v > 1e-6) {
-      const ux = vx / v, uy = vy / v;
-      const along = p.x * ux + p.y * uy, side = Math.abs(p.x * uy - p.y * ux);
-      const reach = h * (Math.abs(ux) + Math.abs(uy));          // the frame's edge in that direction
-      if (along > 0 && side <= h * Math.SQRT2 + 0.05) { const g = along - reach; if (gap === null || g < gap) gap = g; }
-    }
-    if (Math.abs(w) > 1e-6 && Math.hypot(p.x, p.y) < h * Math.SQRT2 + turnClearM) kw = 0;
+    if (v > 1e-6) { const g = slide(p); if (g !== null && (gap === null || g < gap)) { gap = g; hit = p; } }
+    if (Math.abs(w) > 1e-6 && Math.hypot(p.x, p.y) < h * Math.SQRT2 + turnClearM) { kw = 0; if (!turnHit) turnHit = p; }
   }
   if (gap !== null) k = Math.max(0, Math.min(1, (gap - stopM) / (slowM - stopM)));
-  return { k, kw, gap };
+  return { k, kw, gap, where: hit ? SIDE(hit.x, hit.y) : null,
+    turnWhere: turnHit ? `${SIDE(turnHit.x, turnHit.y)}, ${Math.hypot(turnHit.x, turnHit.y).toFixed(2)} m from the centre` : null };
 }   // desk.js names, same order as BENCH_MODULES (BL = RL, BR = RR)
 
 // desk.json "modules" angleOffsetDeg (= encoder reading when the wheel points forward) -> the bench's zeroPointsDeg
@@ -172,8 +190,8 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     if ((r.k < 1 && Math.hypot(vx, vy) > 1e-6) || (r.kw === 0 && Math.abs(w) > 1e-6)) {
       if (t - lastGuardSay > 1) {
         lastGuardSay = t;
-        say(r.kw === 0 && Math.abs(w) > 1e-6 && (r.k >= 1 || Math.hypot(vx, vy) < 1e-6) ? 'Wall stop: too close to something to turn.'
-          : `Wall stop: something ${r.gap.toFixed(2)} m in the way${r.k === 0 ? ', stopped' : ', slowing'}.`);
+        say(r.kw === 0 && Math.abs(w) > 1e-6 && (r.k >= 1 || Math.hypot(vx, vy) < 1e-6) ? `Wall stop: can't turn, something too close (${r.turnWhere}).`
+          : `Wall stop: something ${r.gap.toFixed(2)} m in the way (${r.where})${r.k === 0 ? ', stopped' : ', slowing'}.`);
       }
     }
     return r;
@@ -181,7 +199,8 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   if (autoFollow) mode = MODES.indexOf('Follow');
   let tests = null;
 
-  const say = msg => print(msg);
+  const recent = [];
+  const say = msg => { print(msg); if (!msg.startsWith('Angles:')) { recent.push(msg); if (recent.length > 4) recent.shift(); } };
   const raw = m => { const s = bus.status(m.turnId); return s && s.ageMs < STALE_MS && Number.isFinite(s.absRot) ? s.absRot * TAU : NaN; };
   const angle = m => { const r = raw(m); return Number.isFinite(r) ? S.wrapAngle(r + m.zero) : NaN; };
   const drivePos = m => { const s = bus.status(m.driveId); return s && s.ageMs < STALE_MS ? s.positionRot : NaN; };
@@ -366,6 +385,12 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       return { enabled, mode: MODES[mode] };
     },
     get mode() { return MODES[mode]; },
+    // For the laptop page: what mode, enabled or not, what the sticks do, the last few messages, the wheel angles.
+    status() {
+      return { mode: MODES[mode], modeNum: mode + 1, modes: MODES.length, enabled, help: MODE_HELP[MODES[mode]] || '',
+        messages: recent.slice(), wallStop: !!guard, handsFree: autoFollow,
+        wheels: mods.map(m => ({ name: m.name, deg: Number.isFinite(angle(m)) ? Math.round(((angle(m) * 180 / Math.PI) % 360 + 360) % 360) : null })) };
+    },
     get enabled() { return enabled; },
     results() { return tests ? tests.map(x => ({ name: x.m.name, step: x.step })) : []; },
     angles() { return mods.map(angle); }
@@ -445,6 +470,7 @@ function main() {
   let lastAlive = true;
   const timer = setInterval(() => {
     bench.step();
+    if (pad.setStatus) pad.setStatus(bench.status());
     if (lastAlive && !bus.alive) { lastAlive = false; console.error('The SPARK helper stopped: motors disabled. ' + (bus.error || '')); }
   }, 20);
   const quit = () => { clearInterval(timer); bus.close(); pad.close(); if (lidar) lidar.close(); setTimeout(() => process.exit(0), 200); };

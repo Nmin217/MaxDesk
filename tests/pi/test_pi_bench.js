@@ -341,10 +341,30 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     near(guardScale(at(0.25), 1, 0, 0).k, 0, 1e-9);
     near(guardScale(at(0.25), -1, 0, 0).k, 1, 1e-9, 'backing away is fine');
     near(guardScale(at(0.25), 0, 1, 0).k, 1, 1e-9, 'sideways along it is fine');
-    near(guardScale(at(0.5), 0, 0, 1).kw, 1, 1e-9, 'turning: the wall is clear of the corners');
+    near(guardScale(at(0.25), 0, 0, 1).kw, 1, 1e-9, 'turning: the wall is clear of the corners');
     near(guardScale(at(0.05), 0, 0, 1).kw, 0, 1e-9, 'turning: a corner would hit it');
     near(guardScale(at(0.55), 1, 0, 0, { pad: 0.3 }).k, 0, 1e-9, 'unknown LiDAR place: 0.3 m more margin');
     near(guardScale(wall(-0.2, 0.1, 0.2, 0.1), 1, 0, 0).k, 1, 1e-9, 'points on the robot itself are ignored');
+  });
+  test('wall stop: things beside the frame are not "in the way" when driving straight past them; diagonal counts the corner', () => {
+    const half = 0.286;
+    const beside = [{ x: 0, y: half + 0.1 }, { x: 0.2, y: half + 0.05 }];   // a person standing at the left side
+    near(guardScale(beside, 1, 0, 0).k, 1, 1e-9, 'forward past them');
+    near(guardScale(beside, 0, 1, 0).k, 0, 1e-9, 'driving left into them stops');
+    const corner = [{ x: half + 0.5, y: half + 0.5 }];
+    const g = guardScale(corner, 1, 1, 0).gap;
+    near(g, 0.5 * Math.SQRT2, 0.01, 'diagonal: the corner reaches it first');
+    assert.equal(guardScale(corner, 1, 0, 0).gap, null, 'straight forward misses it');
+  });
+  test('status for the laptop page: mode, enabled, what the sticks do, messages', () => {
+    const r = rig();
+    let st = r.bench.status();
+    assert.equal(st.mode, 'Readout'); assert.equal(st.modeNum, 1); assert.equal(st.enabled, false);
+    while (r.bench.mode !== 'Cart') { r.pad.press('start'); r.run(DT); }
+    st = r.bench.status();
+    assert.equal(st.mode, 'Cart'); assert.match(st.help, /Right stick/);
+    assert.ok(st.messages.some(m => m.startsWith('Mode 4/5: Cart')));
+    assert.equal(st.wheels.length, 4);
   });
   test('wall stop in Joystick: drives toward a wall, stops before it; no LiDAR data = no driving', () => {
     let t = 0, pts = wall(0.286 + 0.2, -2, 0.286 + 0.2, 2), age = 0;
@@ -355,7 +375,7 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     while (bench.mode !== 'Joystick') { pad.press('start'); run(DT); }
     pad.buttons.rb = true; pad.axes.ly = -1; run(1);      // full stick forward
     [1, 3, 5, 7].forEach(id => near(bus.status(id).velocityRpm || 0, 0, 1, 'drive ' + id));
-    assert.ok(lines.some(l => l.startsWith('Wall stop: something 0.20 m in the way, stopped')), lines.join('\n'));
+    assert.ok(lines.some(l => l.startsWith('Wall stop: something 0.20 m in the way (front), stopped')), lines.join('\n'));
     pts = []; run(2);
     assert.ok([1, 3, 5, 7].some(id => Math.abs(bus.status(id).velocityRpm || 0) > 50), 'clear: drives');
     age = 2; run(1.5);
