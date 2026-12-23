@@ -97,6 +97,10 @@ function phoneCode() {
 // spot; gives up after 6 s unable to move.
 const SUMMON = { maxM: 5, maxMapM: 25, arriveM: 0.45, pickM: 1.2, giveUpS: 6 };
 const FOLLOW_SPEED = { min: 0.1, max: 0.6, step: 0.05 };
+// Driving by hand (Cart: controller, arrow keys, page buttons): top speed from the page's Drive slower / faster.
+// Steps in m/s; the last is the wheels' full speed. It speeds up and slows down at most accelMS2 (no jolts with a desk
+// on top), and the wall stop starts braking far enough ahead for that: stop distance = v^2 / (2 a) + v * lagS.
+const DRIVE_SPEED = { steps: [0.67, 1.0, 1.5, 2.0, 3.0, 4.46], accelMS2: 2.0, lagS: 0.2, turnMaxRadS: 3.0 };
 const GUARD = { stopM: 0.3, slowM: 1.0, staleS: 0.5, turnClearM: 0.12 };
 const MODE_HELP = {
   'Readout': 'Never moves. Shows each wheel\'s angle.',
@@ -191,6 +195,8 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   const mods = modules.map(m => ({ ...m, zero: (m.zeroPointsDeg || 0) * Math.PI / 180 }));
   const kin = S.createKinematics(mods.map(m => ({ x: m.x, y: m.y })));
   const maxSpeed = L.maxDrivePercent * S.WHEEL_FREE_SPEED;
+  let driveStep = 0, cartV = { x: 0, y: 0, w: 0 }, cartT = null;   // hand-driving top speed + the eased command
+  const driveTop = () => Math.min(S.WHEEL_FREE_SPEED, DRIVE_SPEED.steps[driveStep]);
   const maxOmega = maxSpeed / Math.max(0.05, ...mods.map(m => Math.hypot(m.x, m.y)));
   const maxDuty = Math.min(1, L.maxDrivePercent * 1.2);   // helper-side cap, a little above the speed cap for the loop
   for (const m of mods) {
@@ -277,17 +283,20 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
   }
 
-  function guarded(t, vx, vy, w) {
+  function guarded(t, vx, vy, w, top = maxSpeed, vNow = 0) {
     if (!guard) return { k: 1, kw: 1 };
     const ov = pad.connected && pad.button('lb');
     if (ov !== overriding) { overriding = ov; say(ov ? 'WALL STOP OVERRIDDEN (LB held): half speed, nothing stops you.' : 'Wall stop back on.'); }
-    if (ov) return { k: 0.5, kw: 0.5 };
+    if (ov) { const k = 0.5 * maxSpeed / top; return { k, kw: k }; }   // half the normal speed, however fast Drive speed is
     const g = guard();
     if (!g || !(g.ageS <= GUARD.staleS)) {
       if (t - lastGuardSay > 1) { lastGuardSay = t; say('Wall stop: no LiDAR data, not moving.'); }
       return { k: 0, kw: 0 };
     }
-    const r = guardScale(g.pts, vx, vy, w, { pad: g.pad || 0 });
+    // faster = start braking further ahead (the same 0.3 m / 1 m at the normal 0.67 m/s)
+    // braking distance for how fast it is going NOW (it eases, so it can't be faster than that soon)
+    const v = Math.min(Math.hypot(vx, vy) * top, vNow + DRIVE_SPEED.accelMS2 * DRIVE_SPEED.lagS), extra = v > maxSpeed ? (v * v - maxSpeed * maxSpeed) / (2 * DRIVE_SPEED.accelMS2) + (v - maxSpeed) * DRIVE_SPEED.lagS : 0;
+    const r = guardScale(g.pts, vx, vy, w, { pad: g.pad || 0, stopM: GUARD.stopM + extra, slowM: GUARD.slowM + 2 * extra });
     if ((r.k < 1 && Math.hypot(vx, vy) > 1e-6) || (r.kw === 0 && Math.abs(w) > 1e-6)) {
       if (t - lastGuardSay > 1) {
         lastGuardSay = t;
@@ -454,6 +463,11 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         }
       }
       if (summon && (MODES[mode] !== 'Follow' || pad.stopped)) { summon = null; say('Summon cancelled.'); }
+      const dd = pad.takeDriveStep ? pad.takeDriveStep() : 0;   // Drive slower / faster on the page (hand driving)
+      if (dd) {
+        driveStep = Math.max(0, Math.min(DRIVE_SPEED.steps.length - 1, driveStep + dd));
+        say(`Drive speed ${driveTop().toFixed(2)} m/s${driveStep === DRIVE_SPEED.steps.length - 1 ? ' (FULL speed: the wall stop brakes from far away; mind people)' : driveStep === 0 ? ' (normal)' : ''}.`);
+      }
       const sd = pad.takeSpeedStep ? pad.takeSpeedStep() : 0;   // Slower / Faster on the page: 0.05 m/s a press
       if (sd && followSpeed) {
         const v = Math.round(Math.max(FOLLOW_SPEED.min, Math.min(FOLLOW_SPEED.max, followSpeed.get() + sd * FOLLOW_SPEED.step)) * 100) / 100;
@@ -567,10 +581,18 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         x *= k; y *= k;
         const rx = -pad.axis('rx'), w = Math.abs(rx) > L.deadband ? Math.sign(rx) * (Math.abs(rx) - L.deadband) / (1 - L.deadband) : 0;
         const cur = mods.map(angle);
-        const gk = guarded(t, x, y, w);
+        const top = driveTop(), omegaTop = Math.min(DRIVE_SPEED.turnMaxRadS, maxOmega * top / maxSpeed);
+        const gk = guarded(t, x, y, w, top, Math.hypot(cartV.x, cartV.y));
         x *= gk.k; y *= gk.k; const wg = w * gk.kw;
-        const states = kin.toModuleStates(x * maxSpeed, y * maxSpeed, wg * L.cartTurnScale * maxOmega,
-          { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
+        // ease toward the command: at most accelMS2 change per second (turning eased the same way)
+        const dt = cartT === null ? 0.02 : Math.max(0, Math.min(0.1, t - cartT)); cartT = t;
+        const want = { x: x * top, y: y * top, w: wg * L.cartTurnScale * omegaTop }, dv = DRIVE_SPEED.accelMS2 * dt;
+        const ex = want.x - cartV.x, ey = want.y - cartV.y, e = Math.hypot(ex, ey), kk = e > dv ? dv / e : 1;
+        cartV = { x: cartV.x + ex * kk, y: cartV.y + ey * kk, w: cartV.w + Math.max(-dv * 3, Math.min(dv * 3, want.w - cartV.w)) };
+        if (gk.k === 0) cartV = { ...cartV, x: 0, y: 0 };   // a wall stop never eases
+        if (gk.kw === 0) cartV.w = 0;
+        const states = kin.toModuleStates(cartV.x, cartV.y, cartV.w,
+          { maxSpeed: top, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
         mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
       }
       return { enabled, mode: MODES[mode] };
@@ -579,7 +601,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     // For the laptop page: what mode, enabled or not, what the sticks do, the last few messages, the wheel angles.
     status() {
       return { mode: MODES[mode], modeNum: mode + 1, modes: MODES.length, enabled, help: MODE_HELP[MODES[mode]] || '',
-        followSpeed: followSpeed ? followSpeed.get() : null,
+        followSpeed: followSpeed ? followSpeed.get() : null, driveSpeed: +driveTop().toFixed(2),
         summon: summon ? (() => { const P = curPose(), c = Math.cos(P.h), sn = Math.sin(P.h), dx = summon.x - P.x, dy = summon.y - P.y;
           return { x: +(dx * c + dy * sn).toFixed(2), y: +(-dx * sn + dy * c).toFixed(2) }; })() : null,
         summonMap: summon ? { x: summon.x, y: summon.y, path: summon.path } : null,

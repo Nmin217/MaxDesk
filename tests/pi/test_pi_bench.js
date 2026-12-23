@@ -478,6 +478,29 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     step(Math.round(1.5 / DT), { kb: true, buttons: { rb: true, lb: true }, axes: { lx: 0, ly: -0.5, rx: 0, ry: 0 } });
     assert.ok([1, 3, 5, 7].some(id => Math.abs(bus.status(id).velocityRpm || 0) > 50), 'pushes forward');
   });
+  test('drive speed: Faster up to full speed eases up (no jolt) and still stops short of a wall far ahead', () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad');
+    let t = 0;
+    const pad = createRemotePad({ listen: false, now: () => t * 1000 });
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    let bench;
+    // a wall 25 m ahead in the room; the guard sees it robot-relative
+    const guard = () => { const P = bench.pose(), pts = []; for (let y = -3; y <= 3; y += 0.05) pts.push({ x: 25 - P.x, y: y - P.y }); return { pts, ageS: 0 }; };
+    bench = createBench({ bus, pad, now: () => t, print: () => {}, follow: () => null, followRoll: true, autoFollow: true, needPage: true, guard });
+    const fwd = { kb: true, buttons: { rb: true }, axes: { lx: 0, ly: -1, rx: 0, ry: 0 } };
+    let maxV = 0, lastX = 0, maxJump = 0, prevV = 0;
+    const step = (n, msg) => { for (let i = 0; i < n; i++) { t += DT; pad.pageSeen(); if (msg) pad.feed(msg); bus.step && bus.step(DT); bench.step();
+      const x = bench.pose().x, v = (x - lastX) / DT; lastX = x; maxV = Math.max(maxV, v); maxJump = Math.max(maxJump, Math.abs(v - prevV)); prevV = v; } };
+    step(10);
+    for (let k = 0; k < 8; k++) pad.driveKey(1);
+    step(2, fwd);
+    assert.strictEqual(bench.status().driveSpeed, 4.46);
+    step(Math.round(14 / DT), fwd);
+    const x = bench.pose().x;
+    assert.ok(maxV > 4.0, 'reaches full speed: ' + maxV.toFixed(2));
+    assert.ok(maxJump < 2.0 * DT * 3, 'eases (no jolt): ' + (maxJump / DT).toFixed(1) + ' m/s^2');
+    assert.ok(x < 25 - 0.29 - 0.25 && x > 10, "stopped short of the wall: front at " + (x + 0.29).toFixed(2));
+  });
   test('the laptop page STOP button disables until Resume', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');
     let t = 0;

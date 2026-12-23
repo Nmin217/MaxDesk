@@ -23,7 +23,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
   // nothing; anything else needs the 6-digit code shown on the laptop page, once (a cookie). STOP never needs it.
   const lanCode = lan ? (code || String(require('crypto').randomInt(0, 1e6)).padStart(6, '0')) : null;
   let badTries = 0, lockedUntil = 0;
-  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null, speedStep = 0, gotoReq = null, mapProvider = null, places = null;
+  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null, speedStep = 0, driveStep = 0, gotoReq = null, mapProvider = null, places = null;
   const edges = new Set();
   let wasConnected = false;
 
@@ -57,6 +57,8 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     takeModeStep() { const v = modeStep; modeStep = 0; return v; },   // Tab / Shift+Tab on the page (once)
     modeKey(d) { modeStep = d; },
     takeSpeedStep() { const v = speedStep; speedStep = 0; return v; },   // Slower / Faster on the page
+    takeDriveStep() { const v = driveStep; driveStep = 0; return v; },   // Drive slower / faster (hand driving)
+    driveKey(d) { driveStep += d; },
     speedKey(d) { speedStep += d; },
     setMapProvider(fn) { mapProvider = fn; },
     setPlaces(p) { places = p; },   // { list() -> [{name,x,y}], save(name), remove(name) }: named spots on the office map
@@ -133,6 +135,8 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
         const id = parseInt(req.url.slice(9), 10);
         if (Number.isFinite(id)) pickReq = id;
         res.writeHead(204); res.end();
+      } else if (req.method === 'POST' && (req.url === '/dfaster' || req.url === '/dslower')) {
+        driveStep += req.url === '/dfaster' ? 1 : -1; res.writeHead(204); res.end();
       } else if (req.method === 'POST' && (req.url === '/faster' || req.url === '/slower')) {
         speedStep += req.url === '/faster' ? 1 : -1; res.writeHead(204); res.end();
       } else if (req.method === 'POST' && req.url === '/look') {
@@ -197,6 +201,9 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
 <span id="sumhint" style="margin-left:12px;font-size:20px;color:#ff8a2a"></span><br><canvas id="map" width="420" height="420" style="max-width:100%;background:#1b1b1b;border-radius:10px;cursor:crosshair"></canvas>
 <div style="color:#9ecbff;font-size:16px">People the LiDAR sees (robot in the middle, its front at the top). <b>Click the dot that is you</b> to follow you. <b>SUMMON</b>, then tap a spot = it drives there (orange X), then follows you. Green = the one it follows.</div></div>
 <div id="pad" style="margin-top:12px;user-select:none;-webkit-user-select:none">
+ <div style="margin-bottom:8px"><span style="font-size:18px">Drive speed:</span> <button id="dslower" style="font-size:18px;padding:8px 14px;border-radius:10px">Slower</button>
+ <b id="dspd" style="font-size:20px;margin:0 8px">?</b><button id="dfaster" style="font-size:18px;padding:8px 14px;border-radius:10px">Faster</button>
+ <span style="color:#aaa;font-size:14px">for driving by hand (arrows, buttons, controller); up to full speed 4.46 m/s. Follow speed is separate.</span></div>
  <button data-d="fw" style="font-size:22px;padding:12px 22px;border-radius:10px">&#9650; Forward</button>
  <button data-d="bk" style="font-size:22px;padding:12px 22px;border-radius:10px">&#9660; Back</button>
  <button data-d="sl" style="font-size:22px;padding:12px 18px;border-radius:10px">&#9664; Slide left</button>
@@ -215,7 +222,7 @@ const B=['a','b','x','y','lb','rb','lt','rt','back','start','ls','rs'],A=['lx','
 const s=document.getElementById('s'),rb=document.getElementById('rb'),d=document.getElementById('d');let fails=0;
 const $=id=>document.getElementById(id);
 let goal=null;
-function show(st){if(!st||!st.mode)return;goal=st.summon||null;if(st.followSpeed)$('spd').textContent='Follow '+st.followSpeed.toFixed(2)+' m/s';if(st.lanCode)$('lan').textContent='Phone page: open '+(st.lanUrls||[]).join(' or ')+' on your phone (same WiFi), code '+st.lanCode;people=st.people||[];tid=st.targetId;drawMap();$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
+function show(st){if(!st||!st.mode)return;goal=st.summon||null;if(st.followSpeed)$('spd').textContent='Follow '+st.followSpeed.toFixed(2)+' m/s';if(st.driveSpeed){$('dspd').textContent=st.driveSpeed.toFixed(2)+' m/s'+(st.driveSpeed>=4.4?' FULL':'');$('dspd').style.color=st.driveSpeed>1.6?'#ff6b6b':''};if(st.lanCode)$('lan').textContent='Phone page: open '+(st.lanUrls||[]).join(' or ')+' on your phone (same WiFi), code '+st.lanCode;people=st.people||[];tid=st.targetId;drawMap();$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
  $('en').textContent=st.stopped?'STOPPED from this page: press Resume to allow moving again':st.enabled?'ENABLED: wheels can move':'Disabled (hold RB to run; Start / Back = change mode with RB released)';$('en').style.color=st.enabled?'#ff8a2a':'#aaa';
  $('help').textContent=st.help+(st.wallStop?(st.override?'':'  Wall stop is ON.'):'');if(st.override){$('en').textContent='OVERRIDE: wall stop OFF, half speed (let go of LB to end)';$('en').style.color='#ff3b3b'}$('msgs').textContent=(st.messages||[]).slice(-3).join('\\n');
  $('wh').textContent='Wheels: '+(st.wheels||[]).map(w=>w.name+' '+(w.deg===null?'--':w.deg+'°')).join('   ')}
@@ -273,6 +280,7 @@ let pushMode=false;$('pushm').onclick=()=>{pushMode=!pushMode;$('pushm').textCon
 const TD={fw:{ly:-0.5,rx:0},bk:{ly:0.5,rx:0},sl:{lx:-0.5,ly:0,rx:0},sr:{lx:0.5,ly:0,rx:0},tl:{ly:0,rx:-0.6},tr:{ly:0,rx:0.6}};
 document.querySelectorAll('#pad button[data-d]').forEach(b=>{const on=e=>{e.preventDefault();touchDrive={...TD[b.dataset.d],push:pushMode}},off=e=>{e.preventDefault();touchDrive=null};
  b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off);b.addEventListener('contextmenu',e=>e.preventDefault())});
+$('dslower').onclick=()=>fetch('/dslower',{method:'POST'});$('dfaster').onclick=()=>fetch('/dfaster',{method:'POST'});
 $('prevm').onclick=()=>fetch('/prev',{method:'POST'});$('nextm').onclick=()=>fetch('/next',{method:'POST'});
 document.getElementById('look').onclick=()=>fetch('/look',{method:'POST'});
 document.getElementById('resume').onclick=()=>fetch('/resume',{method:'POST'});
