@@ -172,8 +172,9 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
 <button id="resume" style="font-size:18px;padding:10px 20px;margin-left:12px;border-radius:10px;cursor:pointer">Resume</button>
 <div id="mode" style="font-size:34px;font-weight:700;margin-top:14px">Mode: ?</div><div id="en" style="font-size:22px;margin:6px 0"></div>
 <div id="help" style="font-size:20px;color:#9ecbff;margin:8px 0"></div><div id="rb" class="rb">RB (hold to drive)</div>
- <div style="margin-top:12px"><canvas id="map" width="420" height="420" style="max-width:100%;background:#1b1b1b;border-radius:10px;cursor:crosshair"></canvas>
-<div style="color:#9ecbff;font-size:16px">People the LiDAR sees (robot in the middle, its front at the top). <b>Click the dot that is you</b> to follow you. <b>Tap an empty spot</b> to summon it there (orange X). Green = the one it follows.</div></div>
+ <div style="margin-top:12px"><button id="summon" style="font-size:26px;font-weight:700;padding:12px 34px;background:#ff8a2a;color:#000;border:0;border-radius:12px;cursor:pointer">SUMMON</button>
+<span id="sumhint" style="margin-left:12px;font-size:20px;color:#ff8a2a"></span><br><canvas id="map" width="420" height="420" style="max-width:100%;background:#1b1b1b;border-radius:10px;cursor:crosshair"></canvas>
+<div style="color:#9ecbff;font-size:16px">People the LiDAR sees (robot in the middle, its front at the top). <b>Click the dot that is you</b> to follow you. <b>SUMMON</b>, then tap a spot = it drives there (orange X), then follows you. Green = the one it follows.</div></div>
  <div id="lan" style="margin-top:10px;font-size:18px;color:#ffd27a"></div>
 <div id="msgs" style="margin-top:14px;font-size:17px;color:#ffd27a;white-space:pre-line"></div><div id="wh" style="margin-top:8px;color:#aaa"></div>
 <p><small>Keep this tab in front: if it's hidden, the computer sleeps or the connection drops, the Pi lets go of RB by
@@ -195,8 +196,11 @@ function drawMap(){MX.clearRect(0,0,420,420);MX.strokeStyle='#333';for(let r=1;r
  if(goal){const [gx,gy]=toPx(goal);MX.strokeStyle='#ff8a2a';MX.lineWidth=4;MX.beginPath();MX.moveTo(gx-10,gy-10);MX.lineTo(gx+10,gy+10);MX.moveTo(gx+10,gy-10);MX.lineTo(gx-10,gy+10);MX.stroke();MX.lineWidth=1}
  for(const p of people){const [x,y]=toPx(p);MX.beginPath();MX.arc(x,y,p.id===tid?13:10,0,7);MX.fillStyle=p.id===tid?'#3ddc84':'#9ecbff';MX.fill();
   MX.fillStyle='#000';MX.font='bold 11px system-ui';MX.textAlign='center';MX.fillText(p.id,x,y+4);MX.textAlign='start'}}
+let armed=false;
+$('summon').onclick=()=>{armed=!armed;$('sumhint').textContent=armed?'Now tap the map where you want it to go (next to your dot).':'';$('summon').style.outline=armed?'4px solid #fff':''};
 MAP.onclick=e=>{const b=MAP.getBoundingClientRect(),cx=(e.clientX-b.left)*420/b.width,cy=(e.clientY-b.top)*420/b.height;
- let best=null,bd=30;for(const p of people){const [x,y]=toPx(p),dd=Math.hypot(x-cx,y-cy);if(dd<bd){bd=dd;best=p}}
+ let best=null,bd=30;if(!armed)for(const p of people){const [x,y]=toPx(p),dd=Math.hypot(x-cx,y-cy);if(dd<bd){bd=dd;best=p}}
+ armed=false;$('sumhint').textContent='';$('summon').style.outline='';
  if(best)fetch('/pick?id='+best.id,{method:'POST'});
  else{const x=(210-cy)/SC,y=(210-cx)/SC;fetch('/goto?x='+x.toFixed(2)+'&y='+y.toFixed(2),{method:'POST'})}};
 let piOk=false;
