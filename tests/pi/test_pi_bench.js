@@ -365,6 +365,21 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
       }
     } finally { pad.close(); }
   });
+  test('Slower / Faster on the page: 0.05 m/s steps, 0.1 to 0.6 m/s', () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad');
+    let t = 0, sp = 0.25;
+    const pad = createRemotePad({ listen: false, now: () => t * 1000 });
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const bench = createBench({ bus, pad, now: () => t, print: () => {}, follow: () => null,
+      followSpeed: { get: () => sp, set: v => { sp = v; } } });
+    const step = () => { t += DT; bench.step(); };
+    pad.speedKey(1); step(); assert.equal(sp, 0.3);
+    for (let i = 0; i < 20; i++) { pad.speedKey(1); step(); }
+    assert.equal(sp, 0.6, 'capped');
+    for (let i = 0; i < 20; i++) { pad.speedKey(-1); step(); }
+    assert.equal(sp, 0.1, 'floor');
+    assert.equal(bench.status().followSpeed, 0.1);
+  });
   test('the laptop page STOP button disables until Resume', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');
     let t = 0;

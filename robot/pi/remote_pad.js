@@ -23,7 +23,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
   // nothing; anything else needs the 6-digit code shown on the laptop page, once (a cookie). STOP never needs it.
   const lanCode = lan ? (code || String(require('crypto').randomInt(0, 1e6)).padStart(6, '0')) : null;
   let badTries = 0, lockedUntil = 0;
-  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null;
+  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null, speedStep = 0;
   const edges = new Set();
   let wasConnected = false;
 
@@ -56,6 +56,8 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     get stopped() { return stopped; },
     takeModeStep() { const v = modeStep; modeStep = 0; return v; },   // Tab / Shift+Tab on the page (once)
     modeKey(d) { modeStep = d; },
+    takeSpeedStep() { const v = speedStep; speedStep = 0; return v; },   // Slower / Faster on the page
+    speedKey(d) { speedStep += d; },
     takePick() { const v = pickReq; pickReq = null; return v; },   // the page's map: 'that dot is me' (once)
     pick(id) { pickReq = id; },
     takeLook() { const v = lookReq; lookReq = false; return v; },   // the page's 'Find me again' button (once)
@@ -109,6 +111,8 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
         const id = parseInt(req.url.slice(9), 10);
         if (Number.isFinite(id)) pickReq = id;
         res.writeHead(204); res.end();
+      } else if (req.method === 'POST' && (req.url === '/faster' || req.url === '/slower')) {
+        speedStep += req.url === '/faster' ? 1 : -1; res.writeHead(204); res.end();
       } else if (req.method === 'POST' && req.url === '/look') {
         lookReq = true; res.writeHead(204); res.end();
       } else if (req.method === 'POST' && (req.url === '/stop' || req.url === '/resume')) {
@@ -157,6 +161,8 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
  <button id="look" style="font-size:18px;padding:10px 20px;margin-left:12px;border-radius:10px;cursor:pointer">Find me again</button>
  <button id="prevm" style="font-size:18px;padding:10px 16px;margin-left:12px;border-radius:10px">&#9664; Mode</button>
 <button id="nextm" style="font-size:18px;padding:10px 16px;border-radius:10px">Mode &#9654;</button>
+ <span style="margin-left:12px;white-space:nowrap"><button id="slower" style="font-size:18px;padding:10px 16px;border-radius:10px">Slower</button>
+<span id="spd" style="font-size:18px;margin:0 6px">speed ?</span><button id="faster" style="font-size:18px;padding:10px 16px;border-radius:10px">Faster</button></span>
 <button id="resume" style="font-size:18px;padding:10px 20px;margin-left:12px;border-radius:10px;cursor:pointer">Resume</button>
 <div id="mode" style="font-size:34px;font-weight:700;margin-top:14px">Mode: ?</div><div id="en" style="font-size:22px;margin:6px 0"></div>
 <div id="help" style="font-size:20px;color:#9ecbff;margin:8px 0"></div><div id="rb" class="rb">RB (hold to drive)</div>
@@ -170,7 +176,7 @@ itself within 0.3 s and the motors stop. Start / Back change the mode (with RB r
 const B=['a','b','x','y','lb','rb','lt','rt','back','start','ls','rs'],A=['lx','ly','rx','ry'];
 const s=document.getElementById('s'),rb=document.getElementById('rb'),d=document.getElementById('d');let fails=0;
 const $=id=>document.getElementById(id);
-function show(st){if(!st||!st.mode)return;if(st.lanCode)$('lan').textContent='Phone page: open '+(st.lanUrls||[]).join(' or ')+' on your phone (same WiFi), code '+st.lanCode;people=st.people||[];tid=st.targetId;drawMap();$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
+function show(st){if(!st||!st.mode)return;if(st.followSpeed)$('spd').textContent='Follow '+st.followSpeed.toFixed(2)+' m/s';if(st.lanCode)$('lan').textContent='Phone page: open '+(st.lanUrls||[]).join(' or ')+' on your phone (same WiFi), code '+st.lanCode;people=st.people||[];tid=st.targetId;drawMap();$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
  $('en').textContent=st.stopped?'STOPPED from this page: press Resume to allow moving again':st.enabled?'ENABLED: wheels can move':'Disabled (hold RB to run; Start / Back = change mode with RB released)';$('en').style.color=st.enabled?'#ff8a2a':'#aaa';
  $('help').textContent=st.help+(st.wallStop?(st.override?'':'  Wall stop is ON.'):'');if(st.override){$('en').textContent='OVERRIDE: wall stop OFF, half speed (let go of LB to end)';$('en').style.color='#ff3b3b'}$('msgs').textContent=(st.messages||[]).slice(-3).join('\\n');
  $('wh').textContent='Wheels: '+(st.wheels||[]).map(w=>w.name+' '+(w.deg===null?'--':w.deg+'°')).join('   ')}
@@ -189,6 +195,7 @@ async function poll(){try{const r=await fetch('/status',{cache:'no-store'});if(!
  catch(e){piOk=false;$('mode').textContent='Mode: ? (no link to the Pi)';$('en').textContent='Is the ssh window still running? If it stopped, run the ssh command again, then refresh this page.';$('en').style.color='#ff6b6b'}}
 setInterval(poll,500);poll();
 document.getElementById('stop').onclick=()=>fetch('/stop',{method:'POST'});
+$('slower').onclick=()=>fetch('/slower',{method:'POST'});$('faster').onclick=()=>fetch('/faster',{method:'POST'});
 $('prevm').onclick=()=>fetch('/prev',{method:'POST'});$('nextm').onclick=()=>fetch('/next',{method:'POST'});
 document.getElementById('look').onclick=()=>fetch('/look',{method:'POST'});
 document.getElementById('resume').onclick=()=>fetch('/resume',{method:'POST'});

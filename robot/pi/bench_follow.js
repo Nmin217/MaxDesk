@@ -125,7 +125,9 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
   return {
     step,
     get targetId() { return targetId; },
-    pick(id) { pickReq = id; },   // follow this person (from the laptop map) from the next scan
+    pick(id) { pickReq = id; },
+    get maxSpeed() { return maxSpeed; },
+    setMaxSpeed(v) { if (Number.isFinite(v) && v > 0) maxSpeed = v; },   // the page's Slower / Faster   // follow this person (from the laptop map) from the next scan
     reset() { tracker = createPersonTracker({ maxRange }); targetId = null; lastSeen = -Infinity; hist = new Map(); lastPos = null; anchor = null; manual = false; pickReq = null; }
   };
 }
