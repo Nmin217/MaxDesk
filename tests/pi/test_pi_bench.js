@@ -269,7 +269,8 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     pad.buttons.rb = true; run(2);
     assert.equal(resets, 1, 'enabling Follow looks for someone new');
     assert.ok([1, 3, 5, 7].some(id => Math.abs(bus.status(id).velocityRpm || 0) > 50), 'rolls toward you');
-    pts = Array.from({ length: 41 }, (_, i) => ({ x: 0.286 + 0.2, y: -1 + i * 0.05 }));   // a wall 0.2 m ahead
+    pts = Array.from({ length: 41 }, (_, i) => ({ x: 0.286 + 0.2, y: -1 + i * 0.05 }));   // a wall 0.2 m ahead,
+    for (let x = -1; x <= 0.49; x += 0.05) pts.push({ x, y: 0.4 }, { x, y: -0.4 });            // and close on both sides
     run(1.5);
     [1, 3, 5, 7].forEach(id => near(bus.status(id).velocityRpm || 0, 0, 1, 'wall stop in Follow ' + id));
     pad.press('y'); run(DT);
@@ -379,6 +380,26 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     for (let i = 0; i < 20; i++) { pad.speedKey(-1); step(); }
     assert.equal(sp, 0.1, 'floor');
     assert.equal(bench.status().followSpeed, 0.1);
+  });
+  test('Follow goes ROUND something in the way when there is room (slides left), straight when clear', () => {
+    let t = 0;
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const pad = fakePad(), lines = [];
+    // a box 0.6 m ahead, from 0.9 m right to 0.25 m left; open on the left
+    let pts = [];
+    for (let y = -0.9; y <= 0.25; y += 0.05) pts.push({ x: 0.286 + 0.6, y });
+    const bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ ...person(0, 3), speed: 0.3 }),
+      followRoll: true, guard: () => ({ pts, ageS: 0 }) });
+    const run = s2 => { for (let i = 0; i < Math.round(s2 / DT); i++) { t += DT; bus.step && bus.step(DT); bench.step(); } };
+    while (bench.mode !== 'Follow') { pad.press('start'); run(DT); }
+    pad.buttons.rb = true; run(2);
+    assert.ok(lines.some(l => l.includes('going round it (left)')), lines.slice(-5).join(' | '));
+    const a = bench.angles().map(x => wrapDeg(x * 180 / Math.PI));
+    assert.ok(a.every(x => (x > 25 && x < 120) || (x < -60 && x > -155)), 'wheels point left-ish: ' + a.map(Math.round));
+    assert.ok([1, 3, 5, 7].some(id => Math.abs(bus.status(id).velocityRpm || 0) > 50), 'moving');
+    pts = []; run(1.5);
+    assert.ok(lines.some(l => l.includes('way is clear again')));
+    bench.angles().forEach(x => { const d = Math.abs(wrapDeg(x * 180 / Math.PI)); assert.ok(d < 10 || d > 170, 'straight again: ' + d); });
   });
   test('the laptop page STOP button disables until Resume', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');

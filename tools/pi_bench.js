@@ -195,6 +195,30 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   let followAngles = null, lastGuardSay = -1e9;
   // The wall stop: scale a move, say why once a second when it holds back.
   let overriding = false;
+  // Follow: which way to slide round something in the way (robot-frame angle), or null = the straight way is fine.
+  // Clear = the frame can slide 0.65 m+ that way (guardScale k >= 0.5). Keeps the side it chose (no zig-zag) and goes
+  // back to straight once the straight way has 0.85 m+ free.
+  let detourSide = 0, lastDetourSay = -1e9;
+  function detour(t, b) {
+    const g = guard ? guard() : null;
+    if (!g || !(g.ageS <= GUARD.staleS) || (pad.connected && pad.button('lb'))) { detourSide = 0; return null; }
+    const clear = (a, need) => guardScale(g.pts, Math.cos(a), Math.sin(a), 0, { pad: g.pad || 0 }).k >= need;
+    if (clear(b, detourSide ? 0.8 : 0.5)) { if (detourSide) say('Follow: way is clear again.'); detourSide = 0; return null; }
+    const sides = detourSide ? [detourSide, -detourSide] : [1, -1];
+    for (let off = 15; off <= 90; off += 15) {
+      for (const sd of sides) {
+        const a = b + sd * off * Math.PI / 180;
+        if (clear(a, 0.5)) {
+          if (sd !== detourSide || t - lastDetourSay > 3) { lastDetourSay = t; say(`Follow: something in the way, going round it (${sd > 0 ? 'left' : 'right'}).`); }
+          detourSide = sd; return a;
+        }
+      }
+    }
+    if (t - lastDetourSay > 2) { lastDetourSay = t; say('Follow: blocked, no way round: waiting.'); }
+    detourSide = 0;
+    return b;   // nothing clear: the wall stop holds it still
+  }
+
   function guarded(t, vx, vy, w) {
     if (!guard) return { k: 1, kw: 1 };
     const ov = pad.connected && pad.button('lb');
@@ -418,11 +442,17 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
               const b = f.bearingDeg * Math.PI / 180;
               let w = Math.max(-1, Math.min(1, 1.5 * b)) * L.cartTurnScale * maxOmega;
               if (Math.abs(b) < 0.05) w = 0;                       // close enough: don't wobble
-              let v = Math.abs(b) < 0.6 && Number.isFinite(f.speed) ? Math.min(f.speed, maxSpeed) * Math.cos(b) : 0;
-              const g = guarded(t, v, 0, w);
-              v *= g.k; w *= g.kw;
+              const want = Number.isFinite(f.speed) ? Math.min(f.speed, maxSpeed) : 0;
+              let vx = Math.abs(b) < 0.6 ? want * Math.cos(b) : 0, vy = 0;
+              // Going AROUND things (2026-12-23 floor test: it sat stuck with room to drive round). If the way to the
+              // person is blocked but another way is clear, slide that way (swerve: no need to turn) while still
+              // facing them, until the straight way is clear again.
+              const d = want > 0 ? detour(t, b) : null;
+              if (d !== null) { vx = 0.7 * want * Math.cos(d); vy = 0.7 * want * Math.sin(d); }
+              const g = guarded(t, vx, vy, w);
+              vx *= g.k; vy *= g.k; w *= g.kw;
               const cur = mods.map(angle);
-              const states = kin.toModuleStates(v, 0, w, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
+              const states = kin.toModuleStates(vx, vy, w, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
               mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
             }
           } else mods.forEach((m, i) => {
