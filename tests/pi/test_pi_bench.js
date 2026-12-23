@@ -251,7 +251,7 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     const r = mk(() => f);
     r.pad.buttons.rb = true; r.run(1.5);
     r.bench.angles().forEach(a => near(wrapDeg(a * 180 / Math.PI), 90, 3));
-    [1, 3, 5, 7].forEach(id => near(r.bus.status(id).velocity || 0, 0, 1e-6, 'drive ' + id));
+    [1, 3, 5, 7].forEach(id => near(r.bus.status(id).velocityRpm || 0, 0, 1, 'drive ' + id));
     f = person(-135); r.run(1.5);
     r.bench.angles().forEach(a => near(wrapDeg(a * 180 / Math.PI), -135, 3));
     assert.ok(r.lines.some(l => l.startsWith('Following #3')));
@@ -273,7 +273,7 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     assert.equal(bench.mode, 'Follow');
     assert.equal(bench.enabled, true);
     bench.angles().forEach(a => near(wrapDeg(a * 180 / Math.PI), 45, 3));
-    [1, 3, 5, 7].forEach(id => near(bus.status(id).velocity || 0, 0, 1e-6, 'drive ' + id));
+    [1, 3, 5, 7].forEach(id => near(bus.status(id).velocityRpm || 0, 0, 1, 'drive ' + id));
     assert.throws(() => createBench({ bus, pad, now: () => t, follow: () => null, followRoll: true, autoFollow: true }), /turns only/);
     assert.throws(() => createBench({ bus, pad, now: () => t, autoFollow: true }), /LiDAR/);
   });
@@ -326,6 +326,41 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     assert.equal(bench.enabled, true);
     for (let i = 0; i < 20; i++) step(null);      // updates stop (0.4 s)
     assert.equal(bench.enabled, false);
+  });
+}
+
+// ---- LiDAR wall stop (2026-12-23) ----
+{
+  const { guardScale } = require('../../tools/pi_bench');
+  const wall = (x0, y0, x1, y1, n = 40) => Array.from({ length: n + 1 }, (_, i) => ({ x: x0 + (x1 - x0) * i / n, y: y0 + (y1 - y0) * i / n }));
+  test('wall stop: full speed when clear, slows from 1 m, stops 0.3 m short, only in the direction of travel', () => {
+    const half = 0.286;
+    const at = d => wall(half + d, -2, half + d, 2);         // a wall d m in front of the front edge
+    near(guardScale(at(2), 1, 0, 0).k, 1, 1e-9);
+    near(guardScale(at(0.65), 1, 0, 0).k, 0.5, 0.02);
+    near(guardScale(at(0.25), 1, 0, 0).k, 0, 1e-9);
+    near(guardScale(at(0.25), -1, 0, 0).k, 1, 1e-9, 'backing away is fine');
+    near(guardScale(at(0.25), 0, 1, 0).k, 1, 1e-9, 'sideways along it is fine');
+    near(guardScale(at(0.5), 0, 0, 1).kw, 1, 1e-9, 'turning: the wall is clear of the corners');
+    near(guardScale(at(0.05), 0, 0, 1).kw, 0, 1e-9, 'turning: a corner would hit it');
+    near(guardScale(at(0.55), 1, 0, 0, { pad: 0.3 }).k, 0, 1e-9, 'unknown LiDAR place: 0.3 m more margin');
+    near(guardScale(wall(-0.2, 0.1, 0.2, 0.1), 1, 0, 0).k, 1, 1e-9, 'points on the robot itself are ignored');
+  });
+  test('wall stop in Joystick: drives toward a wall, stops before it; no LiDAR data = no driving', () => {
+    let t = 0, pts = wall(0.286 + 0.2, -2, 0.286 + 0.2, 2), age = 0;
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const pad = fakePad(), lines = [];
+    const bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), guard: () => ({ pts, ageS: age }) });
+    const run = s => { for (let i = 0; i < Math.round(s / DT); i++) { t += DT; bus.step && bus.step(DT); bench.step(); } };
+    while (bench.mode !== 'Joystick') { pad.press('start'); run(DT); }
+    pad.buttons.rb = true; pad.axes.ly = -1; run(1);      // full stick forward
+    [1, 3, 5, 7].forEach(id => near(bus.status(id).velocityRpm || 0, 0, 1, 'drive ' + id));
+    assert.ok(lines.some(l => l.startsWith('Wall stop: something 0.20 m in the way, stopped')), lines.join('\n'));
+    pts = []; run(2);
+    assert.ok([1, 3, 5, 7].some(id => Math.abs(bus.status(id).velocityRpm || 0) > 50), 'clear: drives');
+    age = 2; run(1.5);
+    [1, 3, 5, 7].forEach(id => near(bus.status(id).velocityRpm || 0, 0, 1, 'stale LiDAR ' + id));
+    assert.ok(lines.some(l => l.includes('no LiDAR data')));
   });
 }
 

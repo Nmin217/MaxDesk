@@ -34,6 +34,12 @@
  *                     Stop it any time with Ctrl+C / systemctl stop, or the breaker. Hands away from the wheels.
  * Ctrl+C quits (the SPARKs stop by themselves within 0.1 s).
  *
+ * LiDAR wall stop (2026-12-23) for Joystick and Cart: add --lidar <port> --yaw 180 (and --lidar-at x,y, metres from the
+ * frame centre, x forward, y left, if you know where it sits; without it the LiDAR is taken to be at the centre and 0.3 m
+ * is added to every distance for safety). Driving slows from 1.0 m and stops 0.3 m before anything in the way;
+ * turning on the spot stops if anything is within 0.3 m of the corners. LiDAR silent for 0.5 s = no driving.
+ * Only what the LiDAR's slice sees: low things under it (a foot, a cable) are NOT seen.
+ *
  * Controller plugged into the LAPTOP instead (2026-12-23): add --pad web. Then on the laptop run
  *   ssh -N -L 8792:127.0.0.1:8792 maxdesk@maxdesk5.local     and open http://localhost:8792 in Chrome or Edge.
  * Same buttons. If updates stop for 0.3 s (tab hidden, Wi-Fi drop, laptop asleep) it counts as letting go of RB.
@@ -72,7 +78,30 @@ const LIMITS = {
   turnCurrentA: 20
 };
 const MODES = ['Readout', 'Self test', 'Joystick', 'Cart', 'Follow'];
-const DESK_NAMES = ['FL', 'FR', 'RL', 'RR'];   // desk.js names, same order as BENCH_MODULES (BL = RL, BR = RR)
+const DESK_NAMES = ['FL', 'FR', 'RL', 'RR'];
+const GUARD = { stopM: 0.3, slowM: 1.0, staleS: 0.5, turnClearM: 0.3 };
+
+// How much of a move is allowed given the LiDAR points (robot frame, x forward, y left, m, from the frame centre):
+// { k: 0..1 for driving (vx, vy), kw: 0 or 1 for turning, gap: nearest thing in the way (m) or null }.
+// half = half the frame's width (square), pad = extra on every side (uncertainty where the LiDAR sits).
+function guardScale(pts, vx, vy, w, { half = HALF + 0.07, pad = 0, stopM = GUARD.stopM, slowM = GUARD.slowM,
+  turnClearM = GUARD.turnClearM } = {}) {
+  const h = half + pad;
+  let gap = null, k = 1, kw = 1;
+  const v = Math.hypot(vx, vy);
+  for (const p of pts) {
+    if (Math.abs(p.x) <= h && Math.abs(p.y) <= h) continue;   // on the robot itself
+    if (v > 1e-6) {
+      const ux = vx / v, uy = vy / v;
+      const along = p.x * ux + p.y * uy, side = Math.abs(p.x * uy - p.y * ux);
+      const reach = h * (Math.abs(ux) + Math.abs(uy));          // the frame's edge in that direction
+      if (along > 0 && side <= h * Math.SQRT2 + 0.05) { const g = along - reach; if (gap === null || g < gap) gap = g; }
+    }
+    if (Math.abs(w) > 1e-6 && Math.hypot(p.x, p.y) < h * Math.SQRT2 + turnClearM) kw = 0;
+  }
+  if (gap !== null) k = Math.max(0, Math.min(1, (gap - stopM) / (slowM - stopM)));
+  return { k, kw, gap };
+}   // desk.js names, same order as BENCH_MODULES (BL = RL, BR = RR)
 
 // desk.json "modules" angleOffsetDeg (= encoder reading when the wheel points forward) -> the bench's zeroPointsDeg
 // (= which way the wheel points when the encoder reads 0): the same number with the sign flipped.
@@ -114,8 +143,9 @@ const TAU = 2 * Math.PI;
 
 // follow: () => the latest bench_follow result ({ state, target, dist, bearingDeg, wheels: [{ angle, speed }] }) or null.
 // followRoll: let the wheels roll toward the person too (otherwise Follow only turns them).
+// guard: () => ({ pts: [{x, y}] robot frame from the centre, ageS, pad }) or null = no LiDAR wall stop.
 function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, print = console.log, follow = null,
-  followRoll = false, autoFollow = false }) {
+  followRoll = false, autoFollow = false, guard = null }) {
   if (autoFollow && (!follow || followRoll)) throw new Error('hands-free Follow needs the LiDAR and turns only (no --follow-roll)');
   const L = { ...LIMITS, ...limits };
   const mods = modules.map(m => ({ ...m, zero: (m.zeroPointsDeg || 0) * Math.PI / 180 }));
@@ -129,7 +159,25 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   }
 
   let mode = 0, enabled = false, holdAngle = 0, lastPrint = -1e9, lastWarn = '', lastFollowSay = -1e9;
-  let followAngles = null;
+  let followAngles = null, lastGuardSay = -1e9;
+  // The wall stop: scale a move, say why once a second when it holds back.
+  function guarded(t, vx, vy, w) {
+    if (!guard) return { k: 1, kw: 1 };
+    const g = guard();
+    if (!g || !(g.ageS <= GUARD.staleS)) {
+      if (t - lastGuardSay > 1) { lastGuardSay = t; say('Wall stop: no LiDAR data, not moving.'); }
+      return { k: 0, kw: 0 };
+    }
+    const r = guardScale(g.pts, vx, vy, w, { pad: g.pad || 0 });
+    if ((r.k < 1 && Math.hypot(vx, vy) > 1e-6) || (r.kw === 0 && Math.abs(w) > 1e-6)) {
+      if (t - lastGuardSay > 1) {
+        lastGuardSay = t;
+        say(r.kw === 0 && Math.abs(w) > 1e-6 && (r.k >= 1 || Math.hypot(vx, vy) < 1e-6) ? 'Wall stop: too close to something to turn.'
+          : `Wall stop: something ${r.gap.toFixed(2)} m in the way${r.k === 0 ? ', stopped' : ', slowing'}.`);
+      }
+    }
+    return r;
+  }
   if (autoFollow) mode = MODES.indexOf('Follow');
   let tests = null;
 
@@ -280,6 +328,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         if (snap !== null) holdAngle = snap * Math.PI / 180;
         let speed = 0;
         if (mag > L.deadband) { holdAngle = Math.atan2(y, x); speed = (mag - L.deadband) / (1 - L.deadband) * maxSpeed; }
+        if (speed > 0) speed *= guarded(t, Math.cos(holdAngle) * speed, Math.sin(holdAngle) * speed, 0).k;
         for (const m of mods) setState(m, speed, holdAngle);
       } else if (MODES[mode] === 'Follow') {
         const f = follow ? follow() : null;
@@ -308,7 +357,9 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         x *= k; y *= k;
         const rx = -pad.axis('rx'), w = Math.abs(rx) > L.deadband ? Math.sign(rx) * (Math.abs(rx) - L.deadband) / (1 - L.deadband) : 0;
         const cur = mods.map(angle);
-        const states = kin.toModuleStates(x * maxSpeed, y * maxSpeed, w * L.cartTurnScale * maxOmega,
+        const gk = guarded(t, x, y, w);
+        x *= gk.k; y *= gk.k; const wg = w * gk.kw;
+        const states = kin.toModuleStates(x * maxSpeed, y * maxSpeed, wg * L.cartTurnScale * maxOmega,
           { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
         mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
       }
@@ -349,8 +400,8 @@ function main() {
   const { mods, used } = modulesWithZeros(user);
   if (used) console.log(`Wheel zeros from ${deskFile}: ` + mods.map(m => `${m.name} ${-m.zeroPointsDeg}`).join(', ') + ' (angleOffsetDeg)');
   // Follow mode's LiDAR (optional): the same person-picking as tools/bench_follow.js, fed ~10 scans a second.
-  let follow = null, lidar = null;
-  const lidarPort = opt('--follow-lidar', '');
+  let follow = null, lidar = null, guardFn = null;
+  const lidarPort = opt('--follow-lidar', '') || opt('--lidar', '');
   if (lidarPort) {
     const { createLidarBus } = require(path.join(__dirname, '..', 'robot', 'pi', 'lidar_bus.js'));
     const { createBenchFollow } = require(path.join(__dirname, '..', 'robot', 'pi', 'bench_follow.js'));
@@ -359,25 +410,34 @@ function main() {
     const mountName = opt('--mount', '');
     const mount = mountName ? FRAME.lidars.find(u => u.name === mountName) : { x: 0, y: 0 };
     if (!mount) { console.error(`--mount: no LiDAR spot "${mountName}" (have: ${FRAME.lidars.map(u => u.name).join(', ')})`); process.exit(2); }
-    const unit = { name: 'bench', port: lidarPort, layer: 'low', x: mount.x, y: mount.y, yaw: +opt('--yaw', '0') * Math.PI / 180, upsideDown: false };
+    const at = opt('--lidar-at', '') ? opt('--lidar-at', '').split(',').map(Number) : null;
+    if (at && (at.length !== 2 || !at.every(Number.isFinite))) { console.error('--lidar-at x,y (metres from the frame centre)'); process.exit(2); }
+    const unit = { name: 'bench', port: lidarPort, layer: 'low', x: at ? at[0] : mount.x, y: at ? at[1] : mount.y,
+      yaw: +opt('--yaw', '0') * Math.PI / 180, upsideDown: false };
     lidar = createLidarBus({ units: [unit], sim: lidarPort === 'sim', log: m => console.log(m) });
     const bf = createBenchFollow({ modules: mods.map(m => ({ x: m.x, y: m.y })), near: +opt('--near', '1.5') });
-    let last = null, lastScan = null;
+    let last = null, lastScan = null, wallPts = [], wallAt = -1e9;
+    // Wall stop: the LiDAR's place on THIS frame (--lidar-at); unknown = the centre plus 0.3 m all round.
+    const wallUnit = { ...unit, x: at ? at[0] : 0, y: at ? at[1] : 0 }, wallPad = at ? 0 : 0.3;
     setInterval(() => {
       const rays = lidar.unitRays('bench');
       if (!rays || rays === lastScan) return;
       lastScan = rays;
       const pts = rays.filter(q => q[4] && Math.hypot(q[2] - q[0], q[3] - q[1]) <= 4).map(q => ({ x: q[2], y: q[3] }));
+      wallPts = rays.filter(q => q[4]).map(q => ({ x: q[2] - q[0] + wallUnit.x, y: q[3] - q[1] + wallUnit.y }));
+      wallAt = now();
       last = bf.step(pts, now());
     }, 20);
     follow = () => last;
+    guardFn = () => ({ pts: wallPts, ageS: now() - wallAt, pad: wallPad });
+    console.log(`Wall stop ON for Joystick and Cart (stops ${GUARD.stopM} m short${at ? '' : '; LiDAR place unknown: +0.3 m margin'}).`);
     console.log(`Follow mode: LiDAR ${lidarPort} at ${mountName || 'the centre'}, yaw ${opt('--yaw', '0')} deg` +
       (argv.includes('--follow-roll') ? ', wheels ROLL toward you' : ', turning only'));
   }
   const autoS = argv.includes('--follow-auto') ? Math.min(600, Math.max(5, +opt('--follow-auto', '120') || 120)) : 0;
   if (autoS && !follow) { console.error('--follow-auto needs --follow-lidar <port>'); process.exit(2); }
   if (autoS && argv.includes('--follow-roll')) { console.error('--follow-auto turns the wheels only: no --follow-roll'); process.exit(2); }
-  const bench = createBench({ bus, pad, now, modules: mods, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0 });
+  const bench = createBench({ bus, pad, now, modules: mods, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, guard: guardFn });
   if (autoS) {
     console.log(`HANDS-FREE FOLLOW: the wheels turn to point at you (no rolling), no controller needed. Stops by itself in ${autoS} s.`);
     setTimeout(() => { console.log(`Hands-free Follow: ${autoS} s up, stopping.`); quit(); }, autoS * 1000);
@@ -429,4 +489,4 @@ function saveZero({ bus, now, user, deskFile, fs }) {
 
 if (require.main === module) main();
 
-module.exports = { createBench, BENCH_MODULES, LIMITS, MODES, modulesWithZeros, withSavedZeros, circularMean };
+module.exports = { createBench, BENCH_MODULES, LIMITS, MODES, modulesWithZeros, withSavedZeros, circularMean, guardScale, GUARD };
