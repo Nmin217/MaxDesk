@@ -60,9 +60,9 @@ test('Start/Back change the mode only while RB is released', () => {
   const r = rig();
   r.pad.press('start'); r.run(DT); assert.equal(r.bench.mode, 'Self test');
   r.pad.press('back'); r.run(DT); assert.equal(r.bench.mode, 'Readout');
-  r.pad.press('back'); r.run(DT); assert.equal(r.bench.mode, 'Cart');
+  r.pad.press('back'); r.run(DT); assert.equal(r.bench.mode, 'Follow');
   r.pad.buttons.rb = true; r.pad.press('start'); r.run(DT);
-  assert.equal(r.bench.mode, 'Cart');
+  assert.equal(r.bench.mode, 'Follow');
   assert.ok(r.lines.some(l => /Let go of RB/.test(l)));
 });
 
@@ -229,6 +229,58 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     assert.equal(next.modules[0].x, 0.3);
     near(next.modules[0].angleOffsetDeg, 5.7, 0.1);
     near(circularMean([-0.01, 0.01, 2 * Math.PI - 0.02]), -0.0067, 0.001);
+  });
+}
+
+// ---- Follow mode (2026-12-23): the real wheels point at the person the LiDAR follows ----
+{
+  const mk = (follow, followRoll = false) => {
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const pad = fakePad();
+    let t = 0;
+    const lines = [];
+    const bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow, followRoll });
+    const run = s => { for (let i = 0; i < Math.round(s / DT); i++) { t += DT; bus.step && bus.step(DT); bench.step(); } };
+    while (bench.mode !== 'Follow') { pad.press('start'); run(DT); }
+    return { bus, pad, bench, run, lines };
+  };
+  const person = (deg, dist = 2) => ({ state: 'driving', target: { id: 3 }, dist, bearingDeg: deg,
+    wheels: [0, 1, 2, 3].map(() => ({ angle: deg * Math.PI / 180, speed: 0.3 })) });
+  test('Follow: holding RB, every wheel turns to point at you; turning only, nothing rolls', () => {
+    let f = person(90);
+    const r = mk(() => f);
+    r.pad.buttons.rb = true; r.run(1.5);
+    r.bench.angles().forEach(a => near(wrapDeg(a * 180 / Math.PI), 90, 3));
+    [1, 3, 5, 7].forEach(id => near(r.bus.status(id).velocity || 0, 0, 1e-6, 'drive ' + id));
+    f = person(-135); r.run(1.5);
+    r.bench.angles().forEach(a => near(wrapDeg(a * 180 / Math.PI), -135, 3));
+    assert.ok(r.lines.some(l => l.startsWith('Following #3')));
+  });
+  test('Follow: nobody picked = the wheels stay put; let go of RB = disabled', () => {
+    const r = mk(() => ({ state: 'looking', target: null, wheels: [] }));
+    const before = r.bench.angles();
+    r.pad.buttons.rb = true; r.run(1);
+    r.bench.angles().forEach((a, i) => near(a, before[i], 0.02));
+    r.pad.buttons.rb = false; r.run(0.2);
+    assert.equal(r.bench.enabled, false);
+  });
+  test('Hands-free Follow: enabled with no controller and no RB, wheels point at you, nothing rolls', () => {
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const pad = fakePad(); pad.connected = false;
+    let t = 0;
+    const bench = createBench({ bus, pad, now: () => t, print: () => {}, follow: () => person(45), autoFollow: true });
+    for (let i = 0; i < Math.round(1.5 / DT); i++) { t += DT; bus.step && bus.step(DT); bench.step(); }
+    assert.equal(bench.mode, 'Follow');
+    assert.equal(bench.enabled, true);
+    bench.angles().forEach(a => near(wrapDeg(a * 180 / Math.PI), 45, 3));
+    [1, 3, 5, 7].forEach(id => near(bus.status(id).velocity || 0, 0, 1e-6, 'drive ' + id));
+    assert.throws(() => createBench({ bus, pad, now: () => t, follow: () => null, followRoll: true, autoFollow: true }), /turns only/);
+    assert.throws(() => createBench({ bus, pad, now: () => t, autoFollow: true }), /LiDAR/);
+  });
+  test('Follow without a LiDAR says how to start it and moves nothing', () => {
+    const r = mk(null);
+    r.pad.buttons.rb = true; r.run(1);
+    assert.ok(r.lines.some(l => l.includes('--follow-lidar')));
   });
 }
 
