@@ -401,6 +401,44 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     assert.ok(lines.some(l => l.includes('way is clear again')));
     bench.angles().forEach(x => { const d = Math.abs(wrapDeg(x * 180 / Math.PI)); assert.ok(d < 10 || d > 170, 'straight again: ' + d); });
   });
+  test('summon: tap a spot on the map = turns, drives there, stops, then follows the person standing there', () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad');
+    let t = 0;
+    const pad = createRemotePad({ listen: false, now: () => t * 1000 });
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const lines = [], picked = [];
+    let bench;
+    // a person standing at the room spot (2.3, 1.2); people are reported in robot frame from the pose
+    const follow = () => { const P = bench ? bench.pose() : { x: 0, y: 0, h: 0 }, c = Math.cos(P.h), sn = Math.sin(P.h);
+      const dx = 2.3 - P.x, dy = 1.2 - P.y; return { state: 'looking', target: null, people: [{ id: 9, x: dx * c + dy * sn, y: -dx * sn + dy * c }] }; };
+    bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow, followRoll: true, autoFollow: true, needPage: true,
+      guard: () => ({ pts: [], ageS: 0 }), followPick: id => picked.push(id), followSpeed: { get: () => 0.3, set: () => {} } });
+    const step = n => { for (let i = 0; i < n; i++) { t += DT; pad.pageSeen(); bus.step && bus.step(DT); bench.step(); } };
+    step(10);
+    pad.goto(2, 1);   // tap: 2 m ahead, 1 m left
+    step(Math.round(20 / DT));
+    const P = bench.pose();
+    assert.ok(lines.some(l => l.startsWith('Summon: here')), lines.filter(l => l.startsWith('Summon')).slice(-3).join(' | '));
+    assert.ok(Math.hypot(P.x - 2, P.y - 1) < 0.5, 'got there: ' + JSON.stringify(P));
+    assert.deepEqual(picked, [9], 'then follows the person at the spot');
+    [1, 3, 5, 7].forEach(id => near(bus.status(id).velocityRpm || 0, 0, 1, 'stopped ' + id));
+  });
+  test('summon: blocked all round = gives up after 6 s; STOP cancels', () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad');
+    let t = 0;
+    const pad = createRemotePad({ listen: false, now: () => t * 1000 });
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const lines = [];
+    const box = [];
+    for (let a = 0; a < 360; a += 5) box.push({ x: 0.45 * Math.cos(a * Math.PI / 180) * 1.0, y: 0.45 * Math.sin(a * Math.PI / 180) });
+    const bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [] }),
+      followRoll: true, autoFollow: true, needPage: true, guard: () => ({ pts: box, ageS: 0 }) });
+    const step = n => { for (let i = 0; i < n; i++) { t += DT; pad.pageSeen(); bus.step && bus.step(DT); bench.step(); } };
+    step(10); pad.goto(2, 0); step(Math.round(8 / DT));
+    assert.ok(lines.some(l => l.includes('giving up')), lines.slice(-3).join(' | '));
+    pad.goto(2, 0); step(5); pad.stop(); step(5);
+    assert.ok(lines.some(l => l === 'Summon cancelled.'));
+  });
   test('the laptop page STOP button disables until Resume', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');
     let t = 0;

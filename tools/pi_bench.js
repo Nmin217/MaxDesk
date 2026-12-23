@@ -92,6 +92,9 @@ function phoneCode() {
   fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, c + '\n', { mode: 0o600 });
   return c;
 }
+// Summon (tap a spot on the map): at most 5 m away, 'here' within 0.45 m, then follow whoever is within 1.2 m of the
+// spot; gives up after 6 s unable to move.
+const SUMMON = { maxM: 5, arriveM: 0.45, pickM: 1.2, giveUpS: 6 };
 const FOLLOW_SPEED = { min: 0.1, max: 0.6, step: 0.05 };
 const GUARD = { stopM: 0.3, slowM: 1.0, staleS: 0.5, turnClearM: 0.12 };
 const MODE_HELP = {
@@ -219,6 +222,41 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     return b;   // nothing clear: the wall stop holds it still
   }
 
+  // Summon (tap on the map): turn toward the spot, drive when facing it, go round things in the way, stop there.
+  // Then follow whoever is standing at the spot (the person who tapped). Gives up if blocked for SUMMON.giveUpS.
+  function driveSummon(t, f) {
+    const c = Math.cos(pose.h), sn = Math.sin(pose.h), dx = summon.x - pose.x, dy = summon.y - pose.y;
+    const rx = dx * c + dy * sn, ry = -dx * sn + dy * c, dist = Math.hypot(rx, ry), b = Math.atan2(ry, rx);
+    const stopAll = () => { for (const m of mods) bus.setVelocity(m.driveId, 0); };
+    if (dist < SUMMON.arriveM) {
+      stopAll();
+      let near = null;
+      if (f && Array.isArray(f.people)) for (const p of f.people) {
+        const d = Math.hypot(p.x - rx, p.y - ry);
+        if (d < SUMMON.pickM && (!near || d < near.d)) near = { id: p.id, d };
+      }
+      if (near && followPick) { followPick(near.id); say(`Summon: here. Following #${near.id} (the person at the spot).`); }
+      else say('Summon: here. Nobody at the spot: looking for someone to follow.');
+      summon = null; return;
+    }
+    const top = followSpeed ? followSpeed.get() : 0.25;
+    const want = Math.max(0.08, Math.min(top, 0.5 * (dist - SUMMON.arriveM + 0.1)));
+    let w = Math.abs(b) < 0.05 ? 0 : Math.max(-1, Math.min(1, 1.5 * b)) * L.cartTurnScale * maxOmega;
+    let vx = Math.abs(b) < 0.6 ? want * Math.cos(b) : 0, vy = 0;
+    const d = detour(t, b);
+    if (d !== null) { vx = 0.7 * want * Math.cos(d); vy = 0.7 * want * Math.sin(d); }
+    const g = guarded(t, vx, vy, w);
+    vx *= g.k; vy *= g.k; w *= g.kw;
+    const moving = Math.hypot(vx, vy) > 0.02 || Math.abs(w) > 0.05;
+    if (moving) summon.blockedSince = null;
+    else if (summon.blockedSince === null) summon.blockedSince = t;
+    else if (t - summon.blockedSince > SUMMON.giveUpS) { stopAll(); say(`Summon: blocked for ${SUMMON.giveUpS} s, giving up.`); summon = null; return; }
+    if (t - lastFollowSay > 1) { lastFollowSay = t; say(`Summon: ${dist.toFixed(1)} m to go.`); }
+    const cur = mods.map(angle);
+    const states = kin.toModuleStates(vx, vy, w, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
+    mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
+  }
+
   function guarded(t, vx, vy, w) {
     if (!guard) return { k: 1, kw: 1 };
     const ov = pad.connected && pad.button('lb');
@@ -241,6 +279,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   }
   if (autoFollow) mode = MODES.indexOf('Follow');
   let lastPageOk = null, keySaved = null;
+  let summon = null;   // tap-to-go: { x, y } in the room frame (odometry)
   // Wheel odometry (room frame, starts at 0,0 facing +x): Follow tracks people in the room, not relative to the robot.
   const pose = { x: 0, y: 0, h: 0 }; let poseT = null;
   function odometry(t) {
@@ -372,6 +411,19 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       }
       // Mode changes only while not enabled, like the roboRIO version.
       const rb = pad.connected && pad.button('rb');
+      const gt = pad.takeGoto ? pad.takeGoto() : null;   // tap on the map: summon to that spot
+      if (gt) {
+        if (MODES[mode] !== 'Follow' || !followRoll) say('Summon works in Follow mode with rolling on.');
+        else if (!guard) say('Summon needs the LiDAR (wall stop).');
+        else {
+          const d = Math.hypot(gt.x, gt.y);
+          const k = d > SUMMON.maxM ? SUMMON.maxM / d : 1, x = gt.x * k, y = gt.y * k;   // robot frame at the tap
+          const c = Math.cos(pose.h), sn = Math.sin(pose.h);
+          summon = { x: pose.x + x * c - y * sn, y: pose.y + x * sn + y * c, since: t, blockedSince: null };
+          say(`Summon: going to the spot ${Math.hypot(x, y).toFixed(1)} m away${k < 1 ? ` (${SUMMON.maxM} m at most)` : ''}. STOP or Find me again cancels.`);
+        }
+      }
+      if (summon && (MODES[mode] !== 'Follow' || pad.stopped)) { summon = null; say('Summon cancelled.'); }
       const sd = pad.takeSpeedStep ? pad.takeSpeedStep() : 0;   // Slower / Faster on the page: 0.05 m/s a press
       if (sd && followSpeed) {
         const v = Math.round(Math.max(FOLLOW_SPEED.min, Math.min(FOLLOW_SPEED.max, followSpeed.get() + sd * FOLLOW_SPEED.step)) * 100) / 100;
@@ -432,9 +484,13 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         } else {
           const pk = pad.takePick ? pad.takePick() : null;
           if (pk !== null && followPick) { followPick(pk); say(`Follow: following #${pk} (picked on the laptop map).`); }
-          if (((pad.takeLook && pad.takeLook()) || pad.pressed('y')) && followReset) { followReset(); followAngles = null; say('Follow: forgot the target, looking again.'); }
+          if (((pad.takeLook && pad.takeLook()) || pad.pressed('y')) && followReset) {
+            followReset(); followAngles = null; say('Follow: forgot the target, looking again.');
+            if (summon) { summon = null; say('Summon cancelled.'); }
+          }
           if (f && f.target && Array.isArray(f.wheels)) followAngles = f.wheels.map(w => w.angle);
-          if (followRoll) {
+          if (summon && followRoll) driveSummon(t, f);
+          else if (followRoll) {
             // Rolling: TURN to face the person, drive forward only when roughly facing them (2026-12-23: sliding
             // sideways at an angle looked wrong). Speed from bench_follow (0 within 1.5 m). The wall stop applies.
             if (!(f && f.target) && f && f.state === 'lost' && Number.isFinite(f.lostBearingDeg)) {
@@ -468,7 +524,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
             if (a === null || a === undefined) { bus.setVelocity(m.driveId, 0); return; }   // nobody yet: stay put
             steer(m, a); bus.setVelocity(m.driveId, 0);   // point straight at you (no flip): turning only
           });
-          if (t - lastFollowSay > 1) {
+          if (t - lastFollowSay > 1 && !summon) {
             lastFollowSay = t;
             say(f && f.target ? `Following #${f.target.id}: ${f.dist.toFixed(2)} m at ${Math.round(f.bearingDeg)} deg` +
               ` | wheels ${mods.map(m => deg(angle(m))).join(' ')}` : f && f.state === 'lost' ? 'Follow: lost you for a moment, waiting where you were' : 'Follow: nobody picked yet (walk past within 3 m)');
@@ -494,6 +550,8 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     status() {
       return { mode: MODES[mode], modeNum: mode + 1, modes: MODES.length, enabled, help: MODE_HELP[MODES[mode]] || '',
         followSpeed: followSpeed ? followSpeed.get() : null,
+        summon: summon ? (() => { const c = Math.cos(pose.h), sn = Math.sin(pose.h), dx = summon.x - pose.x, dy = summon.y - pose.y;
+          return { x: +(dx * c + dy * sn).toFixed(2), y: +(-dx * sn + dy * c).toFixed(2) }; })() : null,
         people: (() => { const f = follow ? follow() : null; return f && f.people ? f.people : []; })(),
         targetId: (() => { const f = follow ? follow() : null; return f && f.target ? f.target.id : null; })(),
         messages: recent.slice(), wallStop: !!guard, override: overriding, handsFree: autoFollow, stopped: !!pad.stopped,
