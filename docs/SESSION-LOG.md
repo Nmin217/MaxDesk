@@ -42,6 +42,13 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   robot 357 / 5 / 357 / 4 deg (raw 267 / 5 / 177 / 94). The jig zero is intact; the 3-5 deg is hand alignment.
   Kept the standard offsets (FL -90, FR 0, RL 180, RR 90 in desk.js; pi_bench zeroPointsDeg 90/0/180/-90).
   The owner can't fit the jig with the module covers on; not needed.
+- **FIRST DRIVE BY THE PI (no roboRIO, no Driver Station), on blocks:** pi_bench Self test PASS on all 4 modules
+  (steering 0/90/180/270/0 within 0.2-0.9 deg; drive +/-10 % = 17.6-18.1 motor turns each way), then Joystick mode:
+  the owner says it drives perfectly. Seen: driving forward, some wheels not quite straight (jig zero 1-5 deg off).
+- **Fine zero (f698a25):** `node tools/pi_bench.js --firmware 25 --save-zero` with the wheels lined up by hand
+  (straight edge along each wheel, parallel to the rail; bevel gears left from the back) saved ~/.maxdesk/desk.json
+  modules angleOffsetDeg FL -88, FR -1.1, RL 179.8, RR 89.1 (changes 2.0 / 1.1 / 0.2 / 0.9 deg from the jig pattern).
+  Readout now 0/0/0/0. pi_bench reads them too. Known bug: pi_bench hangs on SIGTERM (Xbox reader), needed kill -9.
 - **Next:** find how REVLib 2025 turns on status 46/5. Simplest proof: roboRIO back on the chain, Pi listening from
   the moment the roboRIO boots (candump), run module-test once, then unplug the roboRIO and see if 46/5 keeps coming.
   Fallback: steer from the motor encoder (46/2, already sent) after one absolute read.
