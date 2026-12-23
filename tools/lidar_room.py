@@ -10,7 +10,7 @@ Nothing moves. Stop the desk program first (sudo systemctl stop maxdesk-dryrun):
 Writes room-<time>.svg (open it in any browser) and room-<time>.json (every point, for later).
 
 The picture: the LiDAR in the middle, its 0-degree mark straight up, rings every 1 m, a grid every 0.5 m. Solid dots =
-things it saw in the same place in most turns (walls, furniture); faint dots = things seen only sometimes (people
+things it saw in (or next to) the same place in most turns (walls, furniture); faint dots = things seen only sometimes (people
 walking by, chair legs at the edge of its view). Angles go clockwise, as the LiDAR counts them, so its right is right.
 """
 import argparse
@@ -38,7 +38,9 @@ def xy(deg, m):
 def build_map(turns, cell=CELL_M, steady=STEADY, min_range=MIN_RANGE_M):
     """turns: list of [[deg, m], ...] (one per LiDAR turn). Returns (steady_cells, other_cells, n_turns); cells are
     {(i, j): share of turns that hit it}."""
-    hits = {}
+    # A spot counts as hit in a turn if it or a next-door spot was: far away the LiDAR's points land a few cm apart
+    # from turn to turn, so an exact 3 cm spot would call a steady wall 'only sometimes'.
+    hits, cells = {}, set()
     for pts in turns:
         seen = set()
         for deg, m in pts:
@@ -46,8 +48,11 @@ def build_map(turns, cell=CELL_M, steady=STEADY, min_range=MIN_RANGE_M):
                 continue
             x, y = xy(deg, m)
             seen.add((round(x / cell), round(y / cell)))
-        for c in seen:
+        cells |= seen
+        near = {(i + di, j + dj) for i, j in seen for di in (-1, 0, 1) for dj in (-1, 0, 1)}
+        for c in near:
             hits[c] = hits.get(c, 0) + 1
+    hits = {c: hits[c] for c in cells}
     n = max(1, len(turns))
     share = {c: h / n for c, h in hits.items()}
     return ({c: s for c, s in share.items() if s >= steady},
@@ -71,8 +76,11 @@ def wall_distances(steady_cells, cell=CELL_M, half_width_deg=8.0):
 
 def svg(steady_cells, other_cells, n_turns, cell=CELL_M, title=''):
     pts = list(steady_cells) + list(other_cells)
-    reach = max([math.hypot(i * cell, j * cell) for i, j in pts] + [2.0])
-    R = min(12.0, math.ceil(reach + 0.25))          # metres shown each side
+    # Shown out to where 93 % of the steady spots are (one stray far reflection shouldn't shrink the room to a dot).
+    # (A few spots far beyond, e.g. through a doorway, are left off the edge.)
+    d = sorted(math.hypot(i * cell, j * cell) for i, j in (steady_cells or pts)) or [2.0]
+    reach = max(2.0, d[min(len(d) - 1, int(len(d) * 0.93))])
+    R = min(12.0, math.ceil(reach + 0.3))           # metres shown each side
     W = 900
     k = (W / 2 - 40) / R                             # px per metre
     cx = cy = W / 2
@@ -90,6 +98,8 @@ def svg(steady_cells, other_cells, n_turns, cell=CELL_M, title=''):
     dot = max(1.6, cell * k * 0.55)
     for cells, colour in ((other_cells, '#9ecbff'), (steady_cells, '#0b3d91')):
         for (i, j), s in cells.items():
+            if abs(i * cell) > R or abs(j * cell) > R:
+                continue
             x, y = cx + i * cell * k, cy - j * cell * k
             op = 0.35 + 0.65 * min(1.0, s) if colour == '#0b3d91' else 0.25 + 0.5 * s
             o.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{dot:.1f}" fill="{colour}" fill-opacity="{op:.2f}"/>')

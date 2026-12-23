@@ -63,6 +63,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   dropouts in one 5 s burst on the first start (error -71 = bad data link: check the A-to-A cable), then none on the
   next two or in 75 s steady (before: 62 in ~70 min, a burst every LiDAR start). The Pi runs from the robot battery via
   a 5 V converter, so the breaker turns the Pi off too: `sudo shutdown now` first, then the breaker (SD card).
+- **First room snapshot (tools/lidar_room.py, 0f8a864 + fix):** desk still on blocks, the front-left C1, 20 s = 203
+  turns. Clear room outline: nearest steady thing 1.51 m ahead of the 0 mark (the owner's side), 3.00 m right, 4.05 m
+  behind, 3.03 m left. SVG map in Downloads/MaxDesk-main/recordings/room-2026-12-23_132217.svg (not on GitHub); the
+  owner is to compare it with a photo of the room. Fix: a spot counts as hit if it or a next-door 3 cm spot was (far
+  walls were drawn as 'only sometimes'), and the view zooms to 93 % of the steady spots.
 - Live LiDAR view (tools/lidar_view.py) shown to the owner; the Pi's address changed to 10.3.12.134 (use maxdesk5.local).
 - **Next:** find how REVLib 2025 turns on status 46/5. Simplest proof: roboRIO back on the chain, Pi listening from
   the moment the roboRIO boots (candump), run module-test once, then unplug the roboRIO and see if 46/5 keeps coming.
