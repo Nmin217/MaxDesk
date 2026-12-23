@@ -187,9 +187,9 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
  <button data-d="bk" style="font-size:22px;padding:12px 22px;border-radius:10px">&#9660; Back</button>
  <button data-d="tl" style="font-size:22px;padding:12px 18px;border-radius:10px">&#8634; Turn</button>
  <button data-d="tr" style="font-size:22px;padding:12px 18px;border-radius:10px">Turn &#8635;</button>
- <button data-d="push" style="font-size:22px;padding:12px 18px;border-radius:10px;background:#7a3b00;color:#fff">PUSH forward (ramps)</button>
- <div style="color:#aaa;font-size:15px">Hold a button to drive (let go = stop). PUSH = forward with the wall stop OFF at half speed, for ramps and
- thresholds the LiDAR mistakes for a wall: watch it. Keyboard: arrow keys, hold Shift too to push.</div></div>
+ <button id="pushm" style="font-size:22px;padding:12px 18px;border-radius:10px;background:#7a3b00;color:#fff">PUSH: off</button>
+ <div style="color:#aaa;font-size:15px">Hold a button to drive (let go = stop). Tap PUSH to turn it on: then the buttons drive with the wall stop OFF at
+ half speed, for ramps and tight spots the LiDAR blocks: watch it. Keyboard: arrow keys, hold Shift too to push.</div></div>
  <div id="lan" style="margin-top:10px;font-size:18px;color:#ffd27a"></div>
 <div id="msgs" style="margin-top:14px;font-size:17px;color:#ffd27a;white-space:pre-line"></div><div id="wh" style="margin-top:8px;color:#aaa"></div>
 <p><small>Keep this tab in front: if it's hidden, the computer sleeps or the connection drops, the Pi lets go of RB by
@@ -246,8 +246,9 @@ async function poll(){try{const r=await fetch('/status',{cache:'no-store'});if(!
 setInterval(poll,500);poll();
 document.getElementById('stop').onclick=()=>fetch('/stop',{method:'POST'});
 $('slower').onclick=()=>fetch('/slower',{method:'POST'});$('faster').onclick=()=>fetch('/faster',{method:'POST'});
-const TD={fw:{ly:-0.5,rx:0,push:false},bk:{ly:0.5,rx:0,push:false},tl:{ly:0,rx:-0.6,push:false},tr:{ly:0,rx:0.6,push:false},push:{ly:-0.5,rx:0,push:true}};
-document.querySelectorAll('#pad button').forEach(b=>{const on=e=>{e.preventDefault();touchDrive=TD[b.dataset.d]},off=e=>{e.preventDefault();touchDrive=null};
+let pushMode=false;$('pushm').onclick=()=>{pushMode=!pushMode;$('pushm').textContent='PUSH: '+(pushMode?'ON (wall stop off)':'off');$('pushm').style.background=pushMode?'#d1242f':'#7a3b00'};
+const TD={fw:{ly:-0.5,rx:0},bk:{ly:0.5,rx:0},tl:{ly:0,rx:-0.6},tr:{ly:0,rx:0.6}};
+document.querySelectorAll('#pad button[data-d]').forEach(b=>{const on=e=>{e.preventDefault();touchDrive={...TD[b.dataset.d],push:pushMode}},off=e=>{e.preventDefault();touchDrive=null};
  b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off);b.addEventListener('contextmenu',e=>e.preventDefault())});
 $('prevm').onclick=()=>fetch('/prev',{method:'POST'});$('nextm').onclick=()=>fetch('/next',{method:'POST'});
 document.getElementById('look').onclick=()=>fetch('/look',{method:'POST'});
