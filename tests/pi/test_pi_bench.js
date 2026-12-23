@@ -302,6 +302,12 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     t += 20; pad.feed(msg({ rb: true, start: true }));
     assert.equal(pad.pressed('start'), false, 'still held: no new press');
   });
+  test('laptop controller page: its script parses (2026-12-23: a raw newline broke it, the page showed "Mode: ?")', () => {
+    const { PAGE } = require('../../robot/pi/remote_pad');
+    const js = PAGE.split('<script>')[1].split('</script>')[0];
+    assert.doesNotThrow(() => new Function(js));
+    assert.match(js, /fetch\('\/status'/);
+  });
   test('laptop controller DEADMAN: no update for 0.3 s = released (RB off, sticks 0); a bad message is refused', () => {
     let t = 0;
     const pad = createRemotePad({ listen: false, now: () => t });

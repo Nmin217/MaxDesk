@@ -95,7 +95,7 @@ const s=document.getElementById('s'),rb=document.getElementById('rb'),d=document
 const $=id=>document.getElementById(id);
 function show(st){if(!st||!st.mode)return;$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
  $('en').textContent=st.enabled?'ENABLED: wheels can move':'Disabled (hold RB to run; Start / Back = change mode with RB released)';$('en').style.color=st.enabled?'#ff8a2a':'#aaa';
- $('help').textContent=st.help+(st.wallStop?'  Wall stop is ON.':'');$('msgs').textContent=(st.messages||[]).slice(-3).join('\n');
+ $('help').textContent=st.help+(st.wallStop?'  Wall stop is ON.':'');$('msgs').textContent=(st.messages||[]).slice(-3).join('\\n');
  $('wh').textContent='Wheels: '+(st.wheels||[]).map(w=>w.name+' '+(w.deg===null?'--':w.deg+'°')).join('   ')}
 let piOk=false;
 async function poll(){try{const r=await fetch('/status',{cache:'no-store'});if(!r.ok)throw 0;piOk=true;show(await r.json())}
@@ -110,4 +110,4 @@ async function tick(){const g=[...navigator.getGamepads()].find(p=>p&&p.connecte
 setInterval(tick,20);
 </script></body></html>`;
 
-module.exports = { createRemotePad, BUTTONS, AXES };
+module.exports = { createRemotePad, BUTTONS, AXES, PAGE };
