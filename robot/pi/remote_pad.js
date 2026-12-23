@@ -19,7 +19,7 @@ const AXES = ['lx', 'ly', 'rx', 'ry'];
 
 function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now = () => Date.now(), listen = true,
   log = () => {} } = {}) {
-  let state = null, at = -Infinity, prev = {}, status = null, stopped = false;
+  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity;
   const edges = new Set();
   let wasConnected = false;
 
@@ -48,7 +48,9 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     pressed(n) { if (!pad.connected) return false; const w = edges.has(n); edges.delete(n); return w; },
     feed,
     setStatus(s) { status = s; },
-    get stopped() { return stopped; },   // the page's STOP button: nothing moves until Resume
+    get stopped() { return stopped; },
+    pageSeen() { pageAt = now(); },                               // (tests) as if the page asked
+    get pageAlive() { return now() - pageAt <= 2000; },           // the page polls every 0.5 s   // the page's STOP button: nothing moves until Resume
     stop() { stopped = true; log('STOP pressed on the laptop page.'); },
     resume() { stopped = false; log('Resumed from the laptop page.'); },   // shown on the laptop page (pi_bench: mode, enabled, messages)
     close() { if (server) server.close(); }
@@ -57,6 +59,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
   let server = null;
   if (listen) {
     server = http.createServer((req, res) => {
+      pageAt = now();   // any request = the laptop page is open and the link works
       if (req.method === 'GET' && req.url === '/status') {   // the page asks this even with no controller
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         res.end(JSON.stringify(status || {}));

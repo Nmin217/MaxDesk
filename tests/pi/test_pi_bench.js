@@ -289,6 +289,18 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     bench.angles().forEach(x => { const d = Math.abs(wrapDeg(x * 180 / Math.PI)); assert.ok(d < 8 || d > 172, 'straight: ' + d); });
     assert.ok([1, 3, 5, 7].some(id => Math.abs(bus.status(id).velocityRpm || 0) > 50), 'drives');
   });
+  test('hands-free until-stop: runs only while the laptop page is connected', () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad');
+    let t = 0;
+    const pad = createRemotePad({ listen: false, now: () => t * 1000 });
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const bench = createBench({ bus, pad, now: () => t, print: () => {}, follow: () => person(0, 2.5), followRoll: true,
+      autoFollow: true, needPage: true, guard: () => ({ pts: [], ageS: 0 }) });
+    const run = (s2, page) => { for (let i = 0; i < Math.round(s2 / DT); i++) { t += DT; if (page && i % 25 === 0) pad.pageSeen(); bus.step && bus.step(DT); bench.step(); } };
+    run(1, false); assert.equal(bench.enabled, false, 'no page = no moving');
+    run(1, true); assert.equal(bench.enabled, true, 'page open = runs');
+    run(3, false); assert.equal(bench.enabled, false, 'page gone 2 s = stopped');
+  });
   test('the laptop page STOP button disables until Resume', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');
     let t = 0;

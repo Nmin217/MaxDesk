@@ -166,7 +166,7 @@ const TAU = 2 * Math.PI;
 // followRoll: let the wheels roll toward the person too (otherwise Follow only turns them).
 // guard: () => ({ pts: [{x, y}] robot frame from the centre, ageS, pad }) or null = no LiDAR wall stop.
 function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, print = console.log, follow = null,
-  followRoll = false, autoFollow = false, guard = null, followReset = null }) {
+  followRoll = false, autoFollow = false, guard = null, followReset = null, needPage = false }) {
   if (autoFollow && !follow) throw new Error('hands-free Follow needs the LiDAR');
   if (autoFollow && followRoll && !guard) throw new Error('hands-free rolling needs the wall stop (LiDAR)');
   const L = { ...LIMITS, ...limits };
@@ -205,6 +205,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     return r;
   }
   if (autoFollow) mode = MODES.indexOf('Follow');
+  let lastPageOk = null;
   let tests = null;
 
   const recent = [];
@@ -322,7 +323,9 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         say(`Mode ${mode + 1}/${MODES.length}: ${MODES[mode]}. Hold RB to run it. (Start = next, Back = previous)`);
       } else if ((nextP || prevP) && rb) say('Let go of RB first to change the mode.');
 
-      const want = (rb || autoFollow) && !pad.stopped && MODES[mode] !== 'Readout' && bus.alive !== false;
+      const pageOk = !needPage || pad.pageAlive;
+      if (needPage && pageOk !== lastPageOk) { lastPageOk = pageOk; say(pageOk ? 'Laptop page connected: hands-free Follow running.' : 'Laptop page NOT connected: stopped (open http://localhost:8792 to run).'); }
+      const want = (rb || (autoFollow && pageOk)) && !pad.stopped && MODES[mode] !== 'Readout' && bus.alive !== false;
       if (want && !enabled) {
         const miss = missing();
         if (miss.length && MODES[mode] !== 'Self test') {
@@ -484,13 +487,16 @@ function main() {
     console.log(`Follow mode: LiDAR ${lidarPort} at ${mountName || 'the centre'}, yaw ${opt('--yaw', '0')} deg` +
       (argv.includes('--follow-roll') ? ', wheels ROLL toward you' : ', turning only'));
   }
-  const autoS = argv.includes('--follow-auto') ? Math.min(600, Math.max(5, +opt('--follow-auto', '120') || 120)) : 0;
+  // --follow-auto N = N seconds (600 max); --follow-auto until-stop = no time limit, but only while the laptop page is open.
+  const untilStop = opt('--follow-auto', '') === 'until-stop';
+  if (untilStop && !(argv.includes('--pad') && opt('--pad', '') === 'web')) { console.error('--follow-auto until-stop needs --pad web (the laptop page is its stop)'); process.exit(2); }
+  const autoS = argv.includes('--follow-auto') ? (untilStop ? Infinity : Math.min(600, Math.max(5, +opt('--follow-auto', '120') || 120))) : 0;
   if (autoS && !follow) { console.error('--follow-auto needs --follow-lidar <port>'); process.exit(2); }
 
-  const bench = createBench({ bus, pad, now, modules: mods, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, guard: guardFn, followReset: followResetFn });
+  const bench = createBench({ bus, pad, now, modules: mods, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, guard: guardFn, followReset: followResetFn, needPage: untilStop });
   if (autoS) {
-    console.log(`HANDS-FREE FOLLOW: no controller needed. ${argv.includes('--follow-roll') ? 'It TURNS AND DRIVES toward you (0.25 m/s at most, wall stop on)' : 'The wheels turn to point at you (no rolling)'}. Stops by itself in ${autoS} s. STOP button on the laptop page, or the breaker.`);
-    setTimeout(() => { console.log(`Hands-free Follow: ${autoS} s up, stopping.`); quit(); }, autoS * 1000);
+    console.log(`HANDS-FREE FOLLOW: no controller needed. ${argv.includes('--follow-roll') ? 'It TURNS AND DRIVES toward you (0.25 m/s at most, wall stop on)' : 'The wheels turn to point at you (no rolling)'}. ${untilStop ? 'NO time limit: runs only while the laptop page is open' : `Stops by itself in ${autoS} s`}. STOP button on the laptop page, or the breaker.`);
+    if (!untilStop) setTimeout(() => { console.log(`Hands-free Follow: ${autoS} s up, stopping.`); quit(); }, autoS * 1000);
   }
   let lastAlive = true;
   const timer = setInterval(() => {
