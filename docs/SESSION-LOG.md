@@ -53,11 +53,16 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   = maxdesk-dryrun with the real LiDAR, at the same time):** Pi heartbeat to the SPARKs every 10.0 ms (99 % within
   10.2 ms, worst 14.5 ms; they stop at 100 ms), 8916 heartbeats + 71344 duty commands; desk app steps avg 1.4 ms,
   worst 7.2 ms of 16.7, 0 over budget; CPU 10 % of the 4 cores on average (max 26 %); 46-50.5 C, never throttled
-  (90/90 samples 0x0). **The Pi 5 has lots of headroom for driving + the app.** (Laptop-powered Pi for this.)
+  (90/90 samples 0x0). **The Pi 5 has lots of headroom for driving + the app.** (Pi powered from the robot battery through its 5 V converter.)
 - **Bug found by it (ee75af5):** the USB hub re-connected 51 times in 50 min; after one, the C1's ttyUSB0 vanished,
   os.read returned b'' forever and lidar_rplidar.py spun at 90 % CPU without reopening ("LiDAR not sending"). Now EOF
   closes the port and it reopens once a second (test added, passes on the Pi). The hub dropouts themselves are a
   hardware/power question (owner to say what powers the hub).
+- **USB hub now powered from the PDH:** the hub has a VIN input rated DC 7-36 V, so it's wired straight to a small
+  PDH channel (the roboRIO's old one, red 10 A fuse), with the A-to-A cable for data only. 3 LiDAR restarts: 11
+  dropouts in one 5 s burst on the first start (error -71 = bad data link: check the A-to-A cable), then none on the
+  next two or in 75 s steady (before: 62 in ~70 min, a burst every LiDAR start). The Pi runs from the robot battery via
+  a 5 V converter, so the breaker turns the Pi off too: `sudo shutdown now` first, then the breaker (SD card).
 - Live LiDAR view (tools/lidar_view.py) shown to the owner; the Pi's address changed to 10.3.12.134 (use maxdesk5.local).
 - **Next:** find how REVLib 2025 turns on status 46/5. Simplest proof: roboRIO back on the chain, Pi listening from
   the moment the roboRIO boots (candump), run module-test once, then unplug the roboRIO and see if 46/5 keeps coming.
