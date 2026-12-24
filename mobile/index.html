@@ -279,7 +279,7 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
  <section class="panel plan-panel">
   <div class="panel-head"><h2 class="eyebrow">Room plan · live</h2><span><span id="closestGap" class="closest" hidden></span> <span class="eyebrow" style="color:var(--faint)">1 m grid</span></span></div><div id="stopWhy" class="stop-why" role="status" hidden></div>
   <div class="plan"><canvas id="map" aria-label="Room plan. Tap to set where to summon the desk."></canvas><div class="plan-hint"><b class="simtag" id="planTag">SIM</b> Tap to place yourself</div></div>
-  <div class="legend"><span><i style="background:var(--wall)"></i>Wall / object</span><span><i style="background:var(--floor);outline:1px solid var(--line2)"></i>Seen floor</span><span class="plan-key" hidden><i style="background:#58c7e8"></i>Clear panel</span><span class="plan-key" hidden><i style="background:#8fa3ad"></i>Low rail</span><span class="plan-key" hidden><i style="background:#c98b52"></i>Door</span><span class="plan-key" hidden><i style="outline:1px dashed #a9b8bd"></i>From video, about here</span><span><i style="background:var(--busy)"></i>Busy</span><span><i class="dot" style="background:var(--lidar)"></i>LiDAR</span><span><i style="background:var(--accent)"></i>Desk</span><span><i class="dot" style="background:var(--ink)"></i>You</span><span><i style="background:var(--zone)"></i>No-go</span></div>
+  <div class="legend"><span><i style="background:var(--wall)"></i>Wall / object</span><span><i style="background:var(--floor);outline:1px solid var(--line2)"></i>Seen floor</span><span class="plan-key" hidden><i style="background:#58c7e8"></i>Short wall: clear panel</span><span class="plan-key" hidden><i style="background:#8fa3ad"></i>Short wall: rail</span><span class="plan-key" hidden><i style="background:#c98b52"></i>Door</span><span class="plan-key" hidden><i style="outline:1px dashed #a9b8bd"></i>From video, about here</span><span><i style="background:var(--busy)"></i>Busy</span><span><i class="dot" style="background:var(--lidar)"></i>LiDAR</span><span><i style="background:var(--accent)"></i>Desk</span><span><i class="dot" style="background:var(--ink)"></i>You</span><span><i style="background:var(--zone)"></i>No-go</span></div>
   <button class="btn subtle small" id="planScan" type="button" style="margin-top:10px" hidden>Show raw scan</button>
   <div id="mapinfo">The map fills in as the desk explores.</div>
   <div class="zones">
@@ -592,7 +592,7 @@ $('saveBlackBox').addEventListener('click',async()=>{try{await api('/v1/blackbox
 
 // ============ Room plan: cached map layer + live desk, trail, LiDAR hits, you and the summon spot ============
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-// The drawn floor plan (robot/pi/office_plan.js) goes over the scan when the desk sends one. Only a picture: driving uses the scan.
+// The drawn floor plan (robot/pi/office_plan.js) goes over the scan when the desk sends one. Its clear panels and low rail are short walls the desk won't cross; the rest is only a picture.
 let showScan=localStorage.getItem('planScan')==='1';
 const planOn=()=>!showScan&&mapData&&Array.isArray(mapData.plan)&&mapData.plan.length>0;
 function planPath(g,s,sx,sy){g.beginPath();s.pts.forEach((p,i)=>i?g.lineTo(p[0]*sx,p[1]*sy):g.moveTo(p[0]*sx,p[1]*sy));if(s.kind==='floor'||s.kind==='item'||s.kind==='low')g.closePath()}
@@ -668,7 +668,7 @@ var lidarFrames=[], lidarBeams=null, lidarMapSig='', lidarMapAt=0, lidarTarget={
 var lidarYaw=0.9, lidarPitch=0.75, lidarRadius=5;
 var lidarFollow=true, lidarLastPose=null, lidarMapSize=null;
 var lidarWalls=null, lidarPeople=null, lidarPersonParts=null;   // walls stood up in 3D; a figure for each person the LiDARs see
-var WALL_H_3D=1.0;
+var WALL_H_3D=1.0, SHORT_H_3D=0.5, lidarShort=[];
 var lidarByUnit=false, lidarUnitIdx={}, LIDAR_UNIT_COLS=[[0.31,0.85,1.0],[1.0,0.37,0.82],[0.65,0.94,0.29],[1.0,0.82,0.25]];   // 'Colour each LiDAR': a double wall in two colours = a mounting setting off
 function lidarUnitColour(key){if(!(key in lidarUnitIdx))lidarUnitIdx[key]=Object.keys(lidarUnitIdx).length%LIDAR_UNIT_COLS.length;return LIDAR_UNIT_COLS[lidarUnitIdx[key]]}   // drawn height of walls and objects: the LiDARs see two slices (23 cm and under the top), not how tall a thing is   // follow the desk until you slide the view away
 var LIDAR_LOW_H=0.23, DESK_HALF_L=0.61, DESK_HALF_W=0.38, LEG_X=0.546;
@@ -757,7 +757,7 @@ function disposeObj(o){if(!o)return;if(o.parent)o.parent.remove(o);if(o.geometry
 // The saved map as a faint flat floor under the points (context only: the LiDARs themselves see slices, not blocks).
 function buildLidarFloor(m){
   var fine=m.surface&&Array.isArray(m.surface.cells)&&m.surface.cells.length?m.surface:null;
-  var sig=[m.gw,m.gh,m.width_m,m.height_m].concat(m.rows).join('|')+(fine?'|'+fine.cells.join(','):''); if(sig===lidarMapSig) return; lidarMapSig=sig;
+  var sig=[m.gw,m.gh,m.width_m,m.height_m].concat(m.rows).join('|')+(fine?'|'+fine.cells.join(','):'')+(m.plan?JSON.stringify(m.plan):''); if(sig===lidarMapSig) return; lidarMapSig=sig;
   disposeObj(lidarFloor); lidarFloor=null;
   // With the Pi's 5 cm surface map the texture is drawn at that size: the 20 cm wall squares go faint and the real
   // surfaces are solid, so walls line up with the LiDAR dots.
@@ -774,10 +774,19 @@ function buildLidarFloor(m){
   buildLidarWalls(m,fine);
 }
 
+// Clear panels and low rails from the drawn floor plan: short walls (the desk won't cross them), half the height of the rest.
+function buildShortWalls(m){
+  while(lidarShort.length) disposeObj(lidarShort.pop());
+  (Array.isArray(m.plan)?m.plan:[]).forEach(function(s){if(s.kind!=='clear'&&s.kind!=='rail')return;
+    for(var i=1;i<s.pts.length;i++){var a=s.pts[i-1],b=s.pts[i],dx=b[0]-a[0],dz=b[1]-a[1];
+      var mesh=new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(dx,dz),SHORT_H_3D,0.06),new THREE.MeshStandardMaterial({color:s.kind==='clear'?0x58c7e8:0x8fa3ad,roughness:0.6,transparent:true,opacity:s.kind==='clear'?0.5:0.8}));
+      mesh.position.set((a[0]+b[0])/2,SHORT_H_3D/2,(a[1]+b[1])/2); mesh.rotation.y=-Math.atan2(dz,dx); lidarScene.add(mesh); lidarShort.push(mesh)}});
+}
+
 // Walls and objects stood up as blocks: the Pi's 5 cm cells where the LiDARs hit (or the 20 cm wall squares from older
 // desk software). Cells side by side are joined into one block, so a whole room is a few hundred blocks.
 function buildLidarWalls(m,fine){
-  disposeObj(lidarWalls); lidarWalls=null;
+  disposeObj(lidarWalls); lidarWalls=null; buildShortWalls(m);
   var cell, list=[];
   if(fine){cell=fine.cell_m; for(var q=0;q+1<fine.cells.length;q+=2)list.push([fine.cells[q],fine.cells[q+1]])}
   else{cell=+m.cell_m||m.width_m/m.gw; for(var y=0;y<m.gh;y++)for(var x=0;x<m.gw;x++)if(m.rows[y][x]==='#')list.push([x,y])}

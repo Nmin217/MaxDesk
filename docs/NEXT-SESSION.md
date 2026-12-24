@@ -23,13 +23,17 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   Home = where it first finds itself. It won't take a summon until it has found itself.
 - Try it without the robot: `node tools/office_demo.js <office-map.json>`, then http://localhost:8787.
 - **Drawn floor plan over the map** (owner asked for the map to look like their video): `office-plan.json` next to `office-map.json`
-  (`robot/pi/office_plan.js`). Walls, doors, clear panels, low rail, desks, names. PICTURE ONLY: the planner never sees it, so a clear
-  panel or the low rail is still not an obstacle between its posts. Dashed = placed by eye from the video. "Show raw scan" button under
-  the map. Refused if its walls do not lie on the map. The file is on the owner's laptop only (`Downloads/MaxDesk-main/recordings/`).
-  Drawn for the map recovered from the picture: the Pi's own map has another zero point, so the plan must be shifted to it first.
-  **Seen in the pretend run: a summon to 20.5, 13 crossed the clear partition's line at about 19.3, 15.9, where the scan shows open floor
-  and the video shows a clear panel. Do not summon across it on the real desk before that is settled.**
-  Open question for the owner: are the rail openings right? Then the rail and panels could become real no-go lines.
+  (`robot/pi/office_plan.js`). Walls, doors, desks and names are a picture only. Dashed = placed by eye from the video. "Show raw
+  scan" button under the map. Refused if its walls do not lie on the map. The file is on the owner's laptop only
+  (`Downloads/MaxDesk-main/recordings/`). The Pi's own map has another zero point: shift the plan to it first.
+- **Clear panels and the low rail are SHORT WALLS** (owner's decision): the LiDAR sees through them, so the plan tells the desk
+  (`hwBarriers` in the brain). Trips go round by the openings; the safety check before the wheels holds too. In manual drive only the
+  measured ones hold, not those placed by eye. They never touch the map or "where am I?". Half height in the 3D view.
+  The guard only works while the position is known. Laptop only, not on the robot.
+- With short walls the route search first works out the real way round (`wayRound`); before, long detours hit the search limit.
+- **Owner to check on site:** the opening near the left end of the rail (4.9-6.4 m) is by eye, and trips use it. The full-size desk
+  finds NO way to the workshop side: the partition gap is about 0.9 m and the way past the ramp board is tight. The app always
+  plans with the full-size desk, also for the small bench frame.
 - **To do on the robot:** copy the real `~/.maxdesk/office-map.json` over; check "where am I?" from several spots; time the map work on the Pi;
   then a slow floor test, best with the second LiDAR. The laptop used a map recovered from the 23 Dec picture (kept on the
   owner's laptop, NOT in this public repo: it is their floor plan).

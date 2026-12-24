@@ -1,14 +1,15 @@
 'use strict';
 /**
  * The drawn floor plan shown on top of the office map: straight walls, doors, clear panels, desks, names.
- * FOR LOOKING AT ONLY. The desk drives by, and finds itself with, what the LiDAR measured (office-map.json); nothing here
- * reaches the planner, so a wrong line cannot steer it (and a clear panel drawn here does not stop it either).
+ * clear and rail lines are SHORT WALLS (owner, 2026-12-24): the laser goes through a clear panel and between a rail's posts, so
+ * the desk is told here not to cross them. An opening must be a gap between two lines. The rest is a picture only, and the
+ * position never comes from the plan: that stays with what the LiDAR measured (office-map.json).
  *
  * File: office-plan.json next to office-map.json, in the map's own metres (y up):
  *   { shapes: [ { kind, pts: [[x, y], ...], name?, seen? } ] }
  *   kind: floor | wall | door | clear (see-through panel) | rail (low rail) | item | low (under the LiDAR's beam) | note
  *   floor, item and low are closed outlines; wall, door, clear and rail are lines; note is one point with a name.
- *   seen: "video" = placed by eye from a video, not measured: drawn dashed.
+ *   seen: "video" = placed by eye from a video, not measured: drawn dashed. A short wall like that stops trips, not manual drive.
  * This file is the owner's floor plan: keep it off the public repo.
  */
 const { decode, toRoom } = require('./office_map');
@@ -46,4 +47,11 @@ function placePlan(plan, saved, R) {
   }));
 }
 
-module.exports = { placePlan, planFit };
+/** The placed plan's short walls as [x0, y0, x1, y1, measured 1/0], metres in the app's room. */
+function shortWalls(plan) {
+  const out = [];
+  for (const s of plan || []) if (s.kind === 'clear' || s.kind === 'rail') for (let k = 1; k < s.pts.length; k++) out.push([...s.pts[k - 1], ...s.pts[k], s.seen === 'video' ? 0 : 1]);
+  return out;
+}
+
+module.exports = { placePlan, planFit, shortWalls };

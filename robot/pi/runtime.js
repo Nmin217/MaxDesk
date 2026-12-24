@@ -14,6 +14,7 @@ const { createWheelWatch } = require('./wheel_watch');
 const { closestGap } = require('./clearance');
 const { createSurfaceMap } = require('./surface_map');
 const { createOfficeLink } = require('./office_link');
+const { shortWalls } = require('./office_plan');
 const { createWheelCheck } = require('./wheel_check');
 const { stopReason } = require('./stop_reason');
 const { createBatteryLog } = require('./battery_log');
@@ -113,7 +114,7 @@ function loadSim() {
       hwUpperScan: function (rays) { hwUpperScan(rays); },
       hwUpperToMap: function (on) { upToMap = !!on; },   // bench only (tools/pi_dry_run.js --real-lidar): upper points become walls
       hwBattery: function (b) { hwBattery(b); },
-      hwOfficeMap: function (on) { hwOfficeMap(on); }, hwMapCells: function (l) { hwMapCells(l); }, hwHome: function (x, y) { hwHome(x, y); },
+      hwOfficeMap: function (on) { hwOfficeMap(on); }, hwMapCells: function (l) { hwMapCells(l); }, hwHome: function (x, y) { hwHome(x, y); }, hwBarriers: function (l) { hwBarriers(l); },
       hwPose: function (x, y, th) { hwPose(x, y, th); }, hwLost: function (t) { hwLost(t); },
       roomSize: function () { return { w: W * 0.02, h: H * 0.02, cell: CS * 0.02, gw: GW, gh: GH }; },
       getExtras: function () { return extraStateJSON(); },
@@ -240,6 +241,7 @@ function createRuntime({
   let officeOdom = null;
   function officeStep() {              // every tick: pass on whatever the map side has worked out since
     const r = office.poll(officeOdom, nowMs() / 1000); if (!r) return;
+    if (r.plan) { const w = shortWalls(r.plan); sim.hwBarriers(w); console.log(`Office map: ${w.length} short walls from the drawn floor plan (clear panels, low rail) block the desk.`); }
     if (r.cells) sim.hwMapCells(r.cells);
     if (r.home) sim.hwHome(r.home.x, r.home.y);
     if (r.lost) sim.hwLost();

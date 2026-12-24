@@ -8,7 +8,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **The real desk app can now use the recorded office map** (owner asked; laptop only, not run on the robot). It tidies the map, finds
   itself from the LiDAR, plans round the real walls and keeps the map up to date. Details in NEXT-SESSION.
 - **The map now looks like the office in the owner's video:** a drawn floor plan with names over the scan, on the phone and laptop.
-  Picture only, driving unchanged. Laptop only, not on the Pi. Things too low for the LiDAR (lumber, frames, ramp) are placed by eye.
+  Clear panels and the low rail now count as short walls (owner): the desk goes round by the openings. Laptop only, not on the Pi. Things too low for the LiDAR (lumber, frames, ramp) are placed by eye.
 - Messy scan: the fans came from rays slipping through gaps and from drawing things over 6 m away. Now cut from the saved map, and
   neither the app nor `pi_bench.js --map` draws past 6 m any more. A moved chair no longer leaves a ghost that pulls the position.
 - Tested on the owner's office (map recovered from the 23 Dec picture) with a pretend desk: summons arrived with no contacts and

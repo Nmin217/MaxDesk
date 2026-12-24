@@ -73,7 +73,7 @@ function createOfficeLink({ file, room, sync = false, log = m => console.log(m) 
         any = true;
         if (m.cells && m.cells.length) out.cells = out.cells ? out.cells.concat(m.cells) : m.cells;
         if (m.surface) surface = m.surface;
-        if (m.plan) plan = m.plan;
+        if (m.plan) out.plan = plan = m.plan;
         if (m.home) out.home = m.home;
         if (m.help) out.help = m.help;
         if (m.lost) { out.lost = true; out.pose = null; }

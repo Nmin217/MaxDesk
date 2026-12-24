@@ -118,15 +118,30 @@ function scanAt(room, x, y, h, rays = 360) {
     fs.writeFileSync(file, '{"half'); const b = createOfficeLink({ file, room, log() {} }); let help = ''; for (let k = 0; k < 200 && !help; k++) { const r = b.poll(odom, k); if (r && r.help) help = r.help; await new Promise(q => setTimeout(q, 20)); }
     assert.match(help, /cannot be used/); assert.equal(b.lost, true);
   });
-  await test('drawn floor plan: placed over the map, only a picture; one for another map or a broken one is refused, the map still works', () => {
+  await test('drawn floor plan: placed over the map without changing it; one for another map or a broken one is refused, the map still works', () => {
     const room = { w: 32, h: 20, cell: 0.2, gw: 160, gh: 100 }, W4 = [[0, 0], [20, 0], [20, 12], [0, 12], [0, 0]];
     const plan = d => JSON.stringify({ shapes: [{ kind: 'wall', pts: W4.map(([x, y]) => [x - 10 + d, y - 6 + d]) }, { kind: 'item', name: 'Desk', seen: 'video', pts: [[0, 0], [1, 0], [1, 1]] }] });
     const open = text => { const file = put(map0), said = []; if (text) fs.writeFileSync(path.join(path.dirname(file), 'office-plan.json'), text); const o = createOfficeLink({ file, room, sync: true, log: m => said.push(m) }); const r = o.poll({ x: 0, y: 0, h: 0 }, 0); return { plan: o.plan(), cells: r.cells.join(), said: said.join('\n') }; };
     const none = open(''), good = open(plan(0)), off = open(plan(0.6)), broken = open('{"half');
     assert.equal(none.plan, null); assert.equal(good.plan.length, 2); assert.equal(good.plan[1].name, 'Desk'); assert.equal(good.plan[1].seen, 'video');
     const c = inRoom(0, 0), q = good.plan[0].pts[0]; assert.ok(Math.hypot(q[0] - c.x, q[1] + c.y) < 0.06, 'corner at ' + q);
-    assert.equal(good.cells, none.cells, 'the plan must not change what the desk drives by');
+    assert.equal(good.cells, none.cells, 'the plan must not change the measured map');
     assert.equal(off.plan, null); assert.match(off.said, /another map/); assert.equal(broken.plan, null); assert.match(broken.said, /not shown/); assert.equal(broken.cells, none.cells);
+  });
+  await test('short walls (clear panel, rail): a trip goes round by the opening though the LiDAR sees through; manual drive is held at a measured one', async () => {
+    const go = async walls => {   // from 11, 7.5 to 15, 7.5 with a panel nobody can see across x = 13, open below y = 2.5
+      const file = put(map0); fs.writeFileSync(path.join(path.dirname(file), 'office-plan.json'), JSON.stringify({ shapes: [{ kind: 'wall', pts: [[0, 0], [20, 0], [20, 12], [0, 12], [0, 0]].map(p => spot(...p)) }, ...walls] }));
+      const r = rig(base, file, { ...inRoom(11, 7.5), heading: 1.6 }); await r.rt.start(); await r.run(20, () => !r.rt.office.lost); assert.equal(r.rt.office.lost, false, 'not found');
+      let crossed = null, near = 9; const a = inRoom(13, 2.5), b = inRoom(13, 10.8), step0 = r.w.step; let last = null;
+      r.w.step = d => { step0.call(r.w, d); const p = r.w.pose, on = p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y); if (on) near = Math.min(near, Math.abs(p.x - a.x)); if (last !== null && on && (last - a.x) * (p.x - a.x) < 0) crossed = p.y; last = p.x; };
+      return { r, res: () => ({ crossed, near }) };
+    };
+    const panel = seen => ({ kind: 'clear', ...(seen ? { seen } : {}), pts: [spot(13, 2.5), spot(13, 10.8)] }), u = inRoom(16, 6);
+    const free = await go([]); assert.equal(await free.r.summon(u), 'arrived'); assert.notEqual(free.res().crossed, null, 'without the wall it should go straight across'); free.r.rt.stop();
+    for (const seen of ['', 'video']) { const g = await go([panel(seen)]); assert.equal(await g.r.summon(u, 150), 'arrived'); assert.equal(g.res().crossed, null, 'drove through the panel'); assert.ok(g.res().near > 0.33, 'came within ' + g.res().near.toFixed(2)); assert.equal(g.r.w.contacts, 0); g.r.rt.stop(); }
+    const drive = async seen => { const g = await go([panel(seen)]); for (let k = 0; k < 80; k++) { const th = g.r.rt.sim.getState().T.th; pend.push({ type: 'drive', x: Math.cos(th), y: Math.sin(th), turn: 0, speed: 0.5, epoch: 1, id: 'd' + k + seen }); await g.r.run(0.1); } g.r.rt.stop(); return g.res(); };
+    const held = await drive(''), byEye = await drive('video');
+    assert.equal(held.crossed, null, 'manual drive went through a measured panel'); assert.ok(held.near < 1.5, 'the manual drive never got there: ' + held.near); assert.notEqual(byEye.crossed, null, 'a line placed by eye must not hold manual drive');
   });
   srv.close(); process.exit(failed ? 1 : 0);
 })();
