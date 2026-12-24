@@ -39,6 +39,16 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   NO way to the workshop side (partition gap about 0.9 m). The app always plans with the full-size desk, also for the bench frame.
 - **Not tested: climbing a ramp by itself.** The low LiDAR has read ramps as walls before, so the desk may stop in front of one.
   First time: slowly, someone at the E-stop. Measure the ramps' height, width and length.
+- **TWO SPACES (owner, 24 Dec): the recorded office is one of two places the desk will drive in.** Owner's plan for the next visit: a new
+  video and another mapping drive. Do it like this:
+  1. Copy `~/.maxdesk/` and `~/maxdesk-follow/` to the laptop BEFORE driving (the only copy of the real map is on the Pi).
+  2. One folder per space, so map and Places never mix: `mkdir -p ~/.maxdesk/space1 ~/.maxdesk/space2`, then add
+     `--map-file /home/maxdesk/.maxdesk/space1/office-map.json` (or `space2`) after `--map` in the start command. An empty folder starts a new map;
+     the old `~/.maxdesk/office-map.json` stays untouched. Give each run its own `--record` file.
+  3. Never carry the robot to the other space while a map run is on: stop, then start with the other folder.
+  4. Video: walk slowly, show the floor, both ramps, the clear panels, and the left side (grey "Something else scanned" patches have no names yet).
+  5. Then draw `office-plan.json` for each map on its own zero point.
+  - NOT built: the real desk app (`desk.js`, `bench_app.js`) reads only one map, no switch between spaces. Not known yet: can the desk drive between the two, or is it carried?
 - **To do on the robot:** copy the real `~/.maxdesk/office-map.json` over; check "where am I?" from several spots; time the map work on the Pi;
   then a slow floor test, best with the second LiDAR. The laptop used a map recovered from the 23 Dec picture (kept on the
   owner's laptop, NOT in this public repo: it is their floor plan).

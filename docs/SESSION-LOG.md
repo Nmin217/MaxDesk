@@ -12,6 +12,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **Tidy map drawing** (owner: "still rough and just a lot of dots"): the app draws the scan as clean straight lines, on the floor plan and in 3D, and joins the live
   laser hits. With a drawn plan, only things the plan doesn't show appear, as soft patches. Picture only: the desk still steers by the full scan ("Show raw scan").
   Part of the cause: an older demo still held port 8787. The demo now moves to the next free port and says so.
+- Owner is happy with the tidy map. **New: this office is one of two spaces the desk will drive in.** Next visit: new video and another mapping drive (steps in NEXT-SESSION).
 - Messy scan: the fans came from rays slipping through gaps and from drawing things over 6 m away. Now cut from the saved map, and
   neither the app nor `pi_bench.js --map` draws past 6 m any more. A moved chair no longer leaves a ghost that pulls the position.
 - Tested on the owner's office (map recovered from the 23 Dec picture) with a pretend desk: summons arrived with no contacts and

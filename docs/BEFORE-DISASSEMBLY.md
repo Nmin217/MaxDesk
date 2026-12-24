@@ -18,6 +18,8 @@ Shut the Pi down before every breaker-off: `ssh maxdesk@maxdesk5.local "sudo shu
 - [ ] Put a 2 in weight in its way: it stops, says so, and goes round.
 - [ ] **10 minutes of normal driving.** This is the power number for the empty frame.
 
+- [ ] New mapping drive and video, one folder per space (steps under "TWO SPACES" in docs/NEXT-SESSION.md). Copy the old map to the laptop first.
+
 ## 3. Same again with weight on (the most useful test)
 Strap something heavy **flat and low** on the frame, starting with about half the weight of the real top and legs. Slow speed.
 - [ ] 5 minutes of driving, some of it turning on the spot. Battery size and fuses depend on this.
