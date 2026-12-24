@@ -7,14 +7,15 @@
  *
  * File: office-plan.json next to office-map.json, in the map's own metres (y up):
  *   { shapes: [ { kind, pts: [[x, y], ...], name?, seen? } ] }
- *   kind: floor | wall | door | clear (see-through panel) | rail (low rail) | item | low (under the LiDAR's beam) | note
+ *   kind: floor | wall | door | clear (see-through panel) | rail (low rail) | item | low (under the LiDAR's beam) | ramp | note
+ *   ramp: four corners, the first two = the edge you drive up. The desk crosses it straight, in the middle, and never parks on it.
  *   floor, item and low are closed outlines; wall, door, clear and rail are lines; note is one point with a name.
  *   seen: "video" = placed by eye from a video, not measured: drawn dashed. A short wall like that stops trips, not manual drive.
  * This file is the owner's floor plan: keep it off the public repo.
  */
 const { decode, toRoom } = require('./office_map');
 
-const KINDS = ['floor', 'wall', 'door', 'clear', 'rail', 'item', 'low', 'note'];
+const KINDS = ['floor', 'wall', 'door', 'clear', 'rail', 'item', 'low', 'ramp', 'note'];
 const NEAR = 0.2, MIN_FIT = 0.6;   // metres; share of the measured walls' length that must lie on walls of the map
 
 /** How much of the plan's measured walls lies on walls of this map, 0-1. */
@@ -54,4 +55,12 @@ function shortWalls(plan) {
   return out;
 }
 
-module.exports = { placePlan, planFit, shortWalls };
+/** The placed plan's ramps as [x0, y0, x1, y1, axis], axis = 'x' or 'y', the way to drive over it. */
+function ramps(plan) {
+  return (plan || []).filter(s => s.kind === 'ramp' && s.pts.length === 4).map(({ pts: p }) => {
+    const xs = p.map(q => q[0]), ys = p.map(q => q[1]);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), Math.abs(p[2][0] - p[1][0]) > Math.abs(p[2][1] - p[1][1]) ? 'x' : 'y'];
+  });
+}
+
+module.exports = { placePlan, planFit, shortWalls, ramps };

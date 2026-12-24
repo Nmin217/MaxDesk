@@ -31,9 +31,12 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   measured ones hold, not those placed by eye. They never touch the map or "where am I?". Half height in the 3D view.
   The guard only works while the position is known. Laptop only, not on the robot.
 - With short walls the route search first works out the real way round (`wayRound`); before, long detours hit the search limit.
-- **Owner to check on site:** the opening near the left end of the rail (4.9-6.4 m) is by eye, and trips use it. The full-size desk
-  finds NO way to the workshop side: the partition gap is about 0.9 m and the way past the ramp board is tight. The app always
-  plans with the full-size desk, also for the small bench frame.
+- **Ramps (owner: an opening with a ramp at EACH end of the low rail).** `kind: "ramp"` in the plan -> `hwRamps`: the desk lines up
+  first, crosses straight and square near the middle, no turning on it, never parks on it. The left ramp's exact spot is by eye.
+- The full-size desk uses only the LEFT ramp: behind the right one the cabinet and chairs leave no room to drive straight off. It finds
+  NO way to the workshop side (partition gap about 0.9 m). The app always plans with the full-size desk, also for the bench frame.
+- **Not tested: climbing a ramp by itself.** The low LiDAR has read ramps as walls before, so the desk may stop in front of one.
+  First time: slowly, someone at the E-stop. Measure the ramps' height, width and length.
 - **To do on the robot:** copy the real `~/.maxdesk/office-map.json` over; check "where am I?" from several spots; time the map work on the Pi;
   then a slow floor test, best with the second LiDAR. The laptop used a map recovered from the 23 Dec picture (kept on the
   owner's laptop, NOT in this public repo: it is their floor plan).

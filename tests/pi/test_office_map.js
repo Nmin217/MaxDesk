@@ -143,5 +143,16 @@ function scanAt(room, x, y, h, rays = 360) {
     const held = await drive(''), byEye = await drive('video');
     assert.equal(held.crossed, null, 'manual drive went through a measured panel'); assert.ok(held.near < 1.5, 'the manual drive never got there: ' + held.near); assert.notEqual(byEye.crossed, null, 'a line placed by eye must not hold manual drive');
   });
+  await test('ramp in the opening: lines up first, then straight and square over it near the middle, no turning on it, no parking on it', async () => {
+    const file = put(map0), rail = (a, b) => ({ kind: 'rail', pts: [spot(13, a), spot(13, b)] });   // opening from y = 6 to 7.8
+    fs.writeFileSync(path.join(path.dirname(file), 'office-plan.json'), JSON.stringify({ shapes: [{ kind: 'wall', pts: [[0, 0], [20, 0], [20, 12], [0, 12], [0, 0]].map(p => spot(...p)) }, rail(1, 6), rail(7.8, 10.8), { kind: 'ramp', name: 'Ramp', pts: [[12.6, 6], [12.6, 7.8], [13.4, 7.8], [13.4, 6]].map(p => spot(...p)) }] }));
+    const r = rig(base, file, { ...inRoom(11, 8.6), heading: 0.9 }); await r.rt.start(); await r.run(20, () => !r.rt.office.lost); assert.equal(r.rt.office.lost, false, 'not found');
+    const c = inRoom(13, 6.9), on = [], step0 = r.w.step; r.w.step = d => { step0.call(r.w, d); const p = r.w.pose; if (Math.abs(p.x - c.x) < 0.78 && Math.abs(p.y - c.y) < 0.9) on.push([p.y - c.y, p.heading, p.x - c.x]); };
+    assert.equal(await r.summon(inRoom(15.5, 5), 120), 'arrived'); assert.ok(on.length > 60, 'did not use the ramp');
+    const top = on.filter(q => Math.abs(q[2]) < 0.4), span = (L, i) => Math.max(...L.map(q => q[i])) - Math.min(...L.map(q => q[i]));   // top = its middle is on the ramp
+    assert.ok(span(on, 0) < 0.25 && span(top, 0) < 0.12, `slid sideways ${span(on, 0).toFixed(2)} / ${span(top, 0).toFixed(2)}`); assert.ok(span(on, 1) < 0.12, 'turned ' + span(on, 1).toFixed(2));
+    assert.ok(Math.abs(Math.sin(2 * top[0][1])) < 0.2, 'not square to it: ' + top[0][1].toFixed(2)); assert.ok(Math.max(...top.map(q => Math.abs(q[0]))) < 0.35, 'not in the middle');
+    await r.summon(inRoom(14.3, 6.9), 120); const p = r.w.pose; assert.ok(Math.abs(p.x - c.x) > 0.9 || Math.abs(p.y - c.y) > 0.9, 'parked on the ramp'); assert.equal(r.w.contacts, 0); r.rt.stop();
+  });
   srv.close(); process.exit(failed ? 1 : 0);
 })();

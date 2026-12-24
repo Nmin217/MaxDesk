@@ -595,11 +595,11 @@ const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim
 // The drawn floor plan (robot/pi/office_plan.js) goes over the scan when the desk sends one. Its clear panels and low rail are short walls the desk won't cross; the rest is only a picture.
 let showScan=localStorage.getItem('planScan')==='1';
 const planOn=()=>!showScan&&mapData&&Array.isArray(mapData.plan)&&mapData.plan.length>0;
-function planPath(g,s,sx,sy){g.beginPath();s.pts.forEach((p,i)=>i?g.lineTo(p[0]*sx,p[1]*sy):g.moveTo(p[0]*sx,p[1]*sy));if(s.kind==='floor'||s.kind==='item'||s.kind==='low')g.closePath()}
+function planPath(g,s,sx,sy){g.beginPath();s.pts.forEach((p,i)=>i?g.lineTo(p[0]*sx,p[1]*sy):g.moveTo(p[0]*sx,p[1]*sy));if(s.kind==='floor'||s.kind==='item'||s.kind==='low'||s.kind==='ramp')g.closePath()}
 function drawPlanShapes(g,plan,sx,sy,W){
  const k=Math.min(2,window.devicePixelRatio||1),line={wall:[css('--wall'),.16],door:['#c98b52',.16],clear:['#58c7e8',.09],rail:['#8fa3ad',.09]};
  g.save();g.lineJoin='round';
- for(const s of plan)if(s.kind==='item'||s.kind==='low'){planPath(g,s,sx,sy);g.fillStyle=s.kind==='item'?'#4b7f8e':'rgba(75,127,142,.3)';g.fill();g.strokeStyle='#a9b8bd';g.lineWidth=k;g.setLineDash(s.seen||s.kind==='low'?[3*k,3*k]:[]);g.stroke()}
+ for(const s of plan)if(s.kind==='item'||s.kind==='low'||s.kind==='ramp'){planPath(g,s,sx,sy);g.fillStyle=s.kind==='item'?'#4b7f8e':s.kind==='ramp'?'rgba(94,224,138,.35)':'rgba(75,127,142,.3)';g.fill();g.strokeStyle='#a9b8bd';g.lineWidth=k;g.setLineDash(s.seen||s.kind==='low'?[3*k,3*k]:[]);g.stroke()}
  for(const kind of['rail','clear','wall','door'])for(const s of plan)if(s.kind===kind){planPath(g,s,sx,sy);g.strokeStyle=line[kind][0];g.lineWidth=Math.max((kind==='wall'||kind==='door'?2.5:1.5)*k,line[kind][1]*sx);g.setLineDash(s.seen?[5*k,3*k]:[]);g.stroke()}
  g.setLineDash([]);
  // Names, first come first served: one that would cover another is left out (a phone fits fewer than a laptop).
