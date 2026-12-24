@@ -63,6 +63,8 @@ and `ip link show can0` exists.
 
 ## 2. CAN wiring (on the bench frame you already have)
 
+Final desk: every wire, fuse and check is on one page, **`docs/WIRING.md`**.
+
 **Parts:** CAN wire (yellow/green), WAGO lever nuts.
 
 The CAN bus is one chain, not a star: Pi → SPARK 1 → SPARK 2 → … → SPARK 8 → PDH. Each SPARK has a yellow and a
@@ -149,7 +151,9 @@ See it built in 3D, step by step with the sizes labelled: https://claude.ai/arti
 
 ## 4. Power and electronics into the frame
 
-**Parts:** printed trays, PDH, battery + strap + printed corner blocks, 12 AWG, Powerpoles + roll pins, 18 AWG,
+**Wire it from `docs/WIRING.md`** (diagram, wire table, checks in order).
+
+**Parts:** printed trays, PDH, battery + strap + printed end cradles, 12 AWG, Powerpoles + roll pins, 18 AWG,
 10 A mini fuses, SPARK holders, spiral wrap, zip ties.
 
 1. **Trays:** screw/rivet the printed trays to the belly pan; the PDH, Pi stack and Pi power module go on trays, never
@@ -226,7 +230,7 @@ crashed); contact 2 tells the Pi.
 ```
 battery + ── main breaker ──[contactor big stud A]   [contactor big stud B]── PDH +
                     │
-                    └─ inline fuse (5 A) ─ E-stop NC contact 1 ─ contactor coil ─ battery −
+                    └─ inline fuse (10 A) ─ E-stop NC contact 1 ─ contactor coil ─ battery −
                     ├─ inline fuse (10 A) ─ Pi power module      (before the contactor: the Pi stays on)
                     └─ inline fuse (10 A) ─ USB hub
 Pi GPIO 27 ── E-stop NC contact 2 ── Pi GND

@@ -12,7 +12,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **Camera mount CAD** (`hardware/cad/camera_mount/`): two prints, tilts 30-55 degrees, under the front edge of the desk top.
 - **Mistakes found in our own guide, fixed:** (1) the Pi was fed from the PDH, behind the E-stop contactor, so the E-stop would have
   cut the Pi: feed it from before the contactor, with inline fuses. (2) WAGO 221-613 is for 20-10 AWG, CAN wire is 22 AWG: use
-  221-412 / 221-413. (3) pan bolts must be 3/4 in, not 1/2. The Google Sheet still has the old items.
+  221-412 / 221-413. (3) 1/2 in pan bolts are too short: use the 1 in ones the owner already has.
+- **Sheet updated.** Also found: its 10 A charger was too strong for the battery (MK ES17-12: 5.4 A at most). Now a 5 A one.
+- **`docs/WIRING.md`** written: one page with diagram, wire table, CAN order, checks, charging. Not tried on the real desk.
+- **Camera (owner):** test it on the bench frame first, then move it to the desk top; no post. `camera_frame_base` bolts flat on the front rail, same cradle. Clash checks pass; not printed.
+- **Power data:** the floor-driving recordings hold LiDAR and position only, no volts or amps. Only the Dec 9-10 test on blocks has any.
 
 ## 2026-12-23: CAN HAT on the Pi 5
 

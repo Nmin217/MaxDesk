@@ -74,7 +74,7 @@ Grounds: header pins 30, 34, 39 (any GND pin). Different wiring? Put your pins i
 ## 5. LiDARs
 
 Four RPLIDAR C1 through a **powered USB hub that runs on 12 V directly** (Waveshare 4-ch USB 3.2 hub, 7–36 V
-screw terminal): PDH low-current channel (10 A mini fuse) → 18 AWG → hub; hub → a Pi USB 3 port; LiDARs plug in
+screw terminal): main breaker output → 10 A inline fuse → 18 AWG → hub (final desk; see `WIRING.md`); hub → a Pi USB 3 port; LiDARs plug in
 with USB-A to USB-C cables. No separate 5 V converter. Give each a fixed name by the USB port it's
 plugged into (`robot/pi/README.md`, "LiDARs"), then check them with `node tools/lidar_check.js`.
 

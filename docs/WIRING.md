@@ -1,0 +1,94 @@
+# Wiring guide: the final desk, on one page
+
+![wiring diagram](wiring_diagram.png)
+
+Where each part sits: `hardware/cad/belly_pan/belly_pan_layout.png`. How to build the rest: `ASSEMBLY-GUIDE.md`.
+**Nothing on this page has been wired yet.** The bench frame is wired differently: no contactor, Pi powered straight off the battery side.
+
+## Before you touch a wire
+1. `ssh maxdesk@maxdesk5.local "sudo shutdown now"`, wait 10 s, breaker off, **unplug the battery**.
+2. Rings and tools off your hands and wrists. A spanner across the battery's two posts will weld itself on.
+3. Connect the battery **last**. Black first when connecting, red first when disconnecting.
+
+## Every power wire
+Lengths are estimates from the drawing. Lay a string along the real path, add 6 in, then cut.
+
+| # | From | To | Wire | Fuse | About |
+|---|---|---|---|---|---|
+| 1 | Battery + | Main breaker, battery side | 4 AWG red, ring lugs | none, keep it short | 1 ft |
+| 2 | Main breaker, output side | Contactor, big stud A | 4 AWG red | the 120 A breaker | 1 ft |
+| 3 | Contactor, big stud B | PDH + | 4 AWG red | same | 1 ft |
+| 4 | PDH - | Battery - | 4 AWG black | none | 2 ft |
+| 5 | PDH, one channel per SPARK (8) | SPARK MAX, by Powerpole | 12 AWG pair | 40 A breaker in the PDH | 1.5 to 5 ft |
+| 6 | Breaker, **output** side | Pi power module | 18 AWG pair | 10 A inline | 1.5 ft |
+| 7 | Breaker, **output** side | USB hub | 18 AWG pair | 10 A inline | 2 ft |
+| 8 | Breaker, **output** side | E-stop contact 1, then contactor coil + | 18 AWG | 10 A inline | depends on where the button goes |
+| 9 | Contactor coil - | Battery - | 18 AWG black | none | 1 ft |
+| 10 | Charging plug + / - | Battery + / - | 18 AWG pair or thicker | 10 A inline, close to battery + | 3 ft |
+
+- The black wires of 6 and 7 go to battery - too.
+- **6, 7 and 8 must not come from the PDH.** The E-stop cuts the PDH, and the Pi would go off with it.
+- Put each inline fuse within a few inches of where the red wire starts.
+- **Diode (1N4007) across the contactor's two small coil terminals, stripe to +.** Backwards, it blows fuse 8.
+- The contactor's coil uses about 0.7 A all the time the desk is on.
+
+**Bench PDH channels in use now:** drive motors 0, 1, 10, 16; steering motors 2, 3, 11, 17. Label each lead before you unplug it.
+
+## CAN (yellow = H, green = L)
+One chain, no branches. Shortest order for this layout:
+
+Pi HAT -> back-right (7, 8) -> front-right (3, 4) -> back along the side, across the brace -> front-left (1, 2) -> back-left (5, 6) -> PDH
+
+- The order doesn't matter to the software: every SPARK keeps its own ID.
+- To make a run longer, splice in more CAN wire with **WAGO 221-412** (or 221-413). No crimping. **Not 221-613**, it is for thicker wire.
+- Keep yellow and green twisted together, and tie the wire down on both sides of each join.
+- 120 ohm terminator **on** at both ends: Pi HAT and PDH. Nowhere else.
+- About 14 ft plus slack: buy 20 ft.
+
+## Signal wires to the Pi (22 AWG)
+Each is a loop from a GPIO pin, through normally-closed contacts, back to a GND pin. A broken wire counts as "pressed".
+
+| What | GPIO | Header pin |
+|---|---|---|
+| Front bumper | 5 | 29 |
+| Back bumper | 6 | 31 |
+| Left bumper | 12 | 32 |
+| Right bumper | 26 | 37 |
+| E-stop contact 2 | 27 | 13 |
+| Charging plug switch (closed when nothing is plugged in) | 4 | 7 |
+
+**Never connect 12 V to any of these.** E-stop contact 1 carries 12 V and contact 2 is a Pi signal: label both.
+
+## Checks, in this order
+1. **Battery unplugged, fuses out, breaker off.** Meter on ohms:
+   - CAN yellow to green: **about 60**. 120 = one terminator off, near 0 = a short, nothing = a break.
+   - Red to black at the PDH and at each SPARK lead: not near 0 (it may start low and climb).
+   - Battery + cable to the aluminium pan, and battery - cable to the pan: no connection.
+   - Each signal loop beeps, and stops when you press its switch.
+2. **Pull the 40 A breakers out of the PDH.** Connect the battery, breaker on. Nothing should get warm or smell.
+3. Put fuse 8 in: the contactor clicks and the PDH lights. Press the E-stop: click, PDH dark. Release: it comes back.
+4. Put fuse 6 in **with the Pi unplugged from the module**. The 12 V plug's centre must read **+**. Then connect the Pi.
+5. Put fuse 7 in: the hub and LiDARs start.
+6. **Frame on blocks.** 40 A breakers back in one at a time: that SPARK lights each time.
+7. E-stop again, with the Pi running: SPARKs dark, **Pi still on**, page says E-stop.
+
+## Charging
+- **5 A charger, not 10 A.** The battery's maker allows 5.4 A at most (MK ES17-12 datasheet).
+- The charger stays at the wall. Only 12 V comes to the desk, so there is no mains voltage on something that drives.
+- Shut the Pi down and turn the breaker off to charge. The Pi, LiDARs and contactor use roughly 3 A when on, so little would be left
+  for the battery, and the charger may never decide it is full.
+- The plug's little switch (GPIO 4) stops the desk driving with a cable attached.
+- The plug, its switch and holder are not chosen or designed yet.
+
+## Recording how much power it uses
+Older driving recordings hold no battery numbers. In a second terminal, while the desk is running:
+
+```
+ssh maxdesk@maxdesk5.local
+cd ~/MaxDesk && python3 tools/battery_log.py --interval 1
+```
+
+It only listens, and writes `~/battery_<date>_<time>.csv`. It counts the motors, not the Pi, LiDARs or contactor.
+
+## The camera, later
+It needs a powered USB 3 hub port, and four LiDARs fill the hub. Move one LiDAR straight into a Pi USB port (the bench one already works that way).

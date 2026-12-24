@@ -30,7 +30,8 @@ ties. Use the tie slots that fall where a tie doesn't cover a wire connector, br
 lift. Battery-terminal end towards the middle of the desk. The cradles have not been tried on the real PDH: print one,
 check it, then the other.
 
-**Bolts:** #10-32 x **3/4 in** button heads + nylocks for the pan parts (30, incl. the Pi mount and contactor). The
-1/2 in ones on the shopping list are too short once there is 1/8 in of pan, 4-6 mm of plastic and a nylock.
+**Bolts:** #10-32 x **1 in** + nylocks for the pan parts (30, incl. the Pi mount and contactor): you already have 40 (24 button
+head, 16 socket head). Heads underneath, nuts on top; about 1/2 in of thread sticks up, so tape or cap any near a live
+terminal. 3/4 in also works. 1/2 in is too short: 1/8 in of pan, 4-6 mm of plastic and a nylock.
 
 **Pan to frame:** 8 slots along each rail. A slot always shows one of the tube's pre-drilled holes. Rivet or bolt there.

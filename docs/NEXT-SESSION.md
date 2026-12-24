@@ -11,8 +11,12 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 - `hardware/cad/belly_pan/` (DXF, drawing, layout, prints) and `hardware/cad/camera_mount/`; each has a `FIT.md`. Not cut or printed yet.
 - Before cutting the pan: loaded ramp test, frame bolted together, contactor in hand, cardboard or plywood try-out.
-- Camera = Luxonis OAK-D Lite, after summon works on the final desk. First confirm DepthAI on the Pi 5; then write its software.
-- Shopping sheet changes not made yet: WAGO 221-412/413 instead of 221-613; #10-32 x 3/4 in instead of 1/2 in; 3 inline fuse holders.
+- Camera = Luxonis OAK-D Lite. Its software is not written yet.
+- Shopping sheet updated 24 Dec (221-412 WAGOs, fuse holders, diode, 5 A charger instead of 10 A, camera, wire lengths).
+- **`docs/WIRING.md` is the wiring guide for the final desk** (diagram, wire table, checks). Not wired yet.
+- Camera: owner wants it on the bench frame first as a TEST (flat on the front rail, no post), then under the desk top (`camera_mount/FIT.md`). Not bought or printed. Pi 5 not officially confirmed: use the powered hub.
+- **No battery data exists from floor driving**: run `python3 tools/battery_log.py --interval 1` beside the next drive.
+- Charging plan: 5 A charger at the wall, 12 V plug at the back of the frame, second battery as a swap. No UPS on the desk. The plug and its switch are not chosen yet.
 - Final wiring: Pi and hub are fed from before the E-stop contactor (docs/ASSEMBLY-GUIDE.md stages 4 and 6).
 
 ## 2026-12-23 (evening): floor driving, hands-free Follow, phone page, summon, OFFICE MAP
