@@ -73,6 +73,7 @@ node tests/pi/test_frames.js > /tmp/frm.log 2>&1 && ok "frames: new 43-3/8 x 30 
 node tests/pi/test_bench_follow.js > /tmp/bfo.log 2>&1 && ok "bench follow-me: wheels point at the person, roll past 1.5 m, keep the same person, lost = hold" || { no "bench follow-me"; grep FAIL /tmp/bfo.log | head -5; }
 node tests/pi/test_slam.js > /tmp/slam.log 2>&1 && ok "office map: LiDAR-fitted pose stays within 15 cm while wheels drift, saves/loads, routes round desks" || { no "office map"; grep FAIL /tmp/slam.log | head -5; }
 node tests/pi/test_office_map.js > /tmp/omap.log 2>&1 && ok "office map in the desk app: tidied, finds itself (never guesses), summoned across it, learns moved furniture, wheel loop never waits" || { no "office map in the desk app"; grep FAIL /tmp/omap.log | head -5; }
+node tests/pi/test_spaces.js > /tmp/spc.log 2>&1 && ok "spaces: one map folder each, picked in the app, restart onto it, never while driving" || { no "spaces"; grep FAIL /tmp/spc.log | head -5; }
 node tests/pi/test_lidar_align.js > /tmp/lal.log 2>&1 && ok "LiDAR mounting check: finds yaw, spot and upside-down mistakes; unsure units left alone" || { no "LiDAR mounting check"; tail -8 /tmp/lal.log; }
 node tests/pi/test_clearance.js > /tmp/clr.log 2>&1 && ok "closest gap: desk outline to nearest LiDAR point, side and corner names" || { no "closest gap"; grep FAIL /tmp/clr.log | head -5; }
 node tests/pi/test_surface_map.js > /tmp/sfm.log 2>&1 && ok "surface map: walls in 5 cm cells where the LiDARs hit" || { no "surface map"; grep FAIL /tmp/sfm.log | head -5; }

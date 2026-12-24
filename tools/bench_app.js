@@ -20,6 +20,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
+const { createSpaces, RESTART } = require('../robot/pi/spaces');
 
 const HALF = 0.216;        // m, bench frame: centre to each wheel (tools/pi_bench.js BENCH_MODULES)
 const MAX_SPEED = 0.3;     // m/s
@@ -55,17 +56,23 @@ function main() {
   } catch (e) { console.error(`bench_app: ${e.message}`); process.exit(2); }
   if (argv.includes('--print')) { console.log(JSON.stringify(settings, null, 2)); return; }
   fs.mkdirSync(dir, { recursive: true });
-  for (const f of fs.readdirSync(dir)) if (f.endsWith('.txt') && f !== 'bridge-token.txt') fs.unlinkSync(path.join(dir, f));   // our own old room map
+  for (const f of fs.readdirSync(dir)) if (f.endsWith('.txt') && !['bridge-token.txt', 'space.txt'].includes(f)) fs.unlinkSync(path.join(dir, f));   // our own old room map
   if (settings.officeMap) {
-    try { fs.copyFileSync(path.join(home, '.maxdesk', 'office-map.json'), path.join(dir, 'office-map.json')); }
-    catch (e) { console.error(`bench_app: no office map to use: ${e.message}`); process.exit(2); }
+    const from = createSpaces(path.join(home, '.maxdesk')), to = createSpaces(dir), names = from.list();   // every recorded space (robot/pi/spaces.js)
+    if (!names.length) { console.error('bench_app: no office map to use: record one with tools/pi_bench.js --map'); process.exit(2); }
+    for (const n of to.list()) if (!names.includes(n)) fs.unlinkSync(path.join(to.dir(n), 'office-map.json'));   // our own copy of one that is gone
+    for (const n of names) {
+      fs.mkdirSync(to.dir(n), { recursive: true });
+      for (const f of ['office-map.json', 'office-plan.json']) if (fs.existsSync(path.join(from.dir(n), f))) fs.copyFileSync(path.join(from.dir(n), f), path.join(to.dir(n), f));
+    }
   }
   fs.writeFileSync(path.join(dir, 'desk.json'), JSON.stringify(settings, null, 2) + '\n');
   console.log(`REAL DESK APP ON THE BENCH FRAME, ${MAX_SPEED} m/s at most. FRAME ON BLOCKS, hand on the breaker.`);
   console.log(settings.noEstop ? 'No E-stop input: the breaker is the only hardware stop.' : 'E-stop input: the wire GPIO 27 to GND. Pull it out = stop.');
-  const child = spawn(process.execPath, [path.join(__dirname, '..', 'robot', 'pi', 'desk.js')], { stdio: 'inherit', env: { ...process.env, MAXDESK_DATA_DIR: dir } });
+  let child; const start = () => { child = spawn(process.execPath, [path.join(__dirname, '..', 'robot', 'pi', 'desk.js')], { stdio: 'inherit', env: { ...process.env, MAXDESK_DATA_DIR: dir } });
+  child.on('exit', code => code === RESTART ? start() : process.exit(code === null ? 1 : code)); };   // another space was picked
+  start();
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { try { child.kill('SIGTERM'); } catch (_) { /* gone */ } });
-  child.on('exit', code => process.exit(code === null ? 1 : code));
 }
 
 if (require.main === module) main();

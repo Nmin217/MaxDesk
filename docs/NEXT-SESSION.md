@@ -42,13 +42,18 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **TWO SPACES (owner, 24 Dec): the recorded office is one of two places the desk will drive in.** Owner's plan for the next visit: a new
   video and another mapping drive. Do it like this:
   1. Copy `~/.maxdesk/` and `~/maxdesk-follow/` to the laptop BEFORE driving (the only copy of the real map is on the Pi).
-  2. One folder per space, so map and Places never mix: `mkdir -p ~/.maxdesk/space1 ~/.maxdesk/space2`, then add
-     `--map-file /home/maxdesk/.maxdesk/space1/office-map.json` (or `space2`) after `--map` in the start command. An empty folder starts a new map;
-     the old `~/.maxdesk/office-map.json` stays untouched. Give each run its own `--record` file.
+  2. One folder per space (`robot/pi/spaces.js`), so map, Home, no-go zones and Places never mix: add `--space Office` (any name; `--space Workshop` for the
+     other) after `--map` in the start command. A new name starts a new map in `~/.maxdesk/spaces/<name>/`; the old map stays untouched and shows as
+     "Main". Give each run its own `--record` file.
   3. Never carry the robot to the other space while a map run is on: stop, then start with the other folder.
   4. Video: walk slowly, show the floor, both ramps, the clear panels, and the left side (grey "Something else scanned" patches have no names yet).
-  5. Then draw `office-plan.json` for each map on its own zero point.
-  - NOT built: the real desk app (`desk.js`, `bench_app.js`) reads only one map, no switch between spaces. Not known yet: can the desk drive between the two, or is it carried?
+  5. Then draw `office-plan.json` for each map on its own zero point, into that space's folder.
+  - **Decided (owner): people move the desk between the spaces by hand.** No driving itself up the steep ramp, none in or out of the elevator.
+  - BUILT, laptop-tested only: with two or more maps the app shows "Which space is the desk in?" under the map. Picking one restarts the desk software
+    (desk.js stops with code 75, systemd or bench_app starts it again) on that map; refused while it moves. Wrong pick = it can't find itself and won't drive to anyone.
+  - NOT tested: rolling the desk by hand. Swerve wheels don't swivel like casters: with the power off each keeps pointing where it was, and there is no
+    parking brake. Try on the bench frame: drive straight a little so all wheels line up, power off, push. Then decide: push, drive it by hand from the
+    phone, or lift the wheels with a dolly. Steep ramp: at least two people, never below it.
 - **To do on the robot:** copy the real `~/.maxdesk/office-map.json` over; check "where am I?" from several spots; time the map work on the Pi;
   then a slow floor test, best with the second LiDAR. The laptop used a map recovered from the 23 Dec picture (kept on the
   owner's laptop, NOT in this public repo: it is their floor plan).

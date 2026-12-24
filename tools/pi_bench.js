@@ -763,7 +763,10 @@ function main() {
       const { createSlam } = require(path.join(__dirname, '..', 'robot', 'pi', 'slam.js'));
       const { planRoute } = require(path.join(__dirname, '..', 'robot', 'pi', 'map_plan.js'));
       const fs = require('fs');
-      mapFile = opt('--map-file', '') || path.join(require('os').homedir(), '.maxdesk', 'office-map.json');
+      // --space NAME: that space's own map, places and all (robot/pi/spaces.js); without it the first map, "Main".
+      const deskDir = path.join(require('os').homedir(), '.maxdesk'), { spaceDir } = require(path.join(__dirname, '..', 'robot', 'pi', 'spaces.js'));
+      mapFile = opt('--map-file', '') || path.join(spaceDir(deskDir, opt('--space', '') || 'Main'), 'office-map.json');
+      fs.mkdirSync(path.dirname(mapFile), { recursive: true });
       let saved = null;
       if (!argv.includes('--map-new')) try { saved = JSON.parse(fs.readFileSync(mapFile, 'utf8')); } catch (_) { saved = null; }
       try { slam = createSlam({ saved, mapRange: 6 }); } catch (e) { console.log('Office map: the saved map could not be used (' + e.message + '): starting a new one.'); slam = createSlam({ mapRange: 6 }); saved = null; }

@@ -31,6 +31,7 @@ const http = require('http');
 const { spawn } = require('child_process');
 const root = path.join(__dirname, '..', '..');
 const { createRuntime } = require('./runtime');
+const { createSpaces, RESTART } = require('./spaces');
 const { createPiIO, DEFAULT_MODULES } = require('./pi_io');
 const { createSparkBus } = require('./spark_bus');
 const { createLidarBus } = require('./lidar_bus');
@@ -91,8 +92,11 @@ function waitForBridge(port, tries = 150) {
 (async () => {
   const s = loadSettings();
   console.log(`MaxDesk ${SIM ? '(PRETEND hardware)' : `(CAN ${s.can.iface}, SPARK firmware ${s.can.firmware})`}, ${s.frameInfo.label}`);
-  const mapFile = s.officeMap && !SIM ? path.join(dataDir, 'office-map.json') : null, officeMap = mapFile && fs.existsSync(mapFile) ? mapFile : null;
-  if (mapFile && !officeMap) console.log(`"officeMap" is on but there is no ${mapFile}: using the app's own room map.`);
+  // The recorded maps, one per space (spaces.js). MAXDESK_SIM_SPACES: tests of the switch with pretend hardware.
+  const spaces = s.officeMap && (!SIM || process.env.MAXDESK_SIM_SPACES) ? createSpaces(dataDir) : null, space = spaces ? spaces.current() : null;
+  const officeMap = space ? path.join(spaces.dir(space), 'office-map.json') : null;
+  if (spaces && !space) console.log(`"officeMap" is on but there is no recorded map in ${dataDir}: using the app's own room map.`);
+  if (space && spaces.list().length > 1) console.log(`Space: ${space} (of ${spaces.list().join(', ')}). Pick another in the app after moving the desk.`);
   const bridge = spawn(process.execPath, [path.join(root, 'bridge/bridge_sim.js')], { env: { ...process.env, PORT: String(s.port), ...(officeMap ? { MAXDESK_ROOM: 'office' } : {}) }, stdio: ['ignore', 'inherit', 'inherit'] });
   // The service runs this at raised priority (Nice=-10, systemd/maxdesk.service); the phone-app server goes back to
   // normal, so a busy phone can't delay a control step. Lowering a child's priority needs no special rights.
@@ -109,10 +113,12 @@ function waitForBridge(port, tries = 150) {
   // --sim: the pretend LiDARs' map in a new empty folder, so it never mixes with (or loads into) the real desk's map.
   let token = process.env.SUMMON_TOKEN || '';
   if (!token) try { token = fs.readFileSync(path.join(dataDir, 'bridge-token.txt'), 'utf8').trim(); } catch (_) {}
-  const mapDir = SIM ? fs.mkdtempSync(path.join(os.tmpdir(), 'maxdesk-sim-')) : dataDir;
+  const keepDir = SIM ? fs.mkdtempSync(path.join(os.tmpdir(), 'maxdesk-sim-')) : dataDir, mapDir = space ? spaces.dir(space) : keepDir;
   // Wheel problems history (jams, stalls, faults, missing) kept with the desk's other files, so it survives restarts.
   const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + s.port, dataDir: mapDir, token: token || undefined, bay: s.bayOptions, officeMap,
-    expectedModules: s.moduleList.map(m => m.name), wheelEventsFile: path.join(mapDir, 'wheel-events.json') });
+    expectedModules: s.moduleList.map(m => m.name), wheelEventsFile: path.join(keepDir, 'wheel-events.json'),
+    batteryLogFile: path.join(keepDir, 'battery-log.json'), blackBoxDir: path.join(keepDir, 'blackbox'),
+    spaces: space ? { list: spaces.list(), current: space, pick: name => { if (spaces.pick(name)) { console.log(`Space: changing to ${name}, restarting.`); shutdown(RESTART); } } } : null });
   if (!(await rt.start())) { console.error('The desk software could not reach the bridge.'); return shutdown(1); }
   console.log('Running. Pair a phone with the code the bridge printed. Ctrl+C (or systemctl stop maxdesk) to stop.');
 

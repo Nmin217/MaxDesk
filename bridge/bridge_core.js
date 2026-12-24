@@ -127,6 +127,11 @@ const server=require('http').createServer((req,res)=>{
     else if(url==='/v1/learn')command={type:'learn'};
     else if(url==='/v1/stop')command={type:'stop'};
     else if(url==='/v1/blackbox')command={type:'blackbox'};
+    else if(url==='/v1/space'){   // which recorded map the desk is on now (robot/pi/spaces.js); it restarts to change over
+      const sp=browserMap&&Date.now()-browserMapAt<5000&&browserMap.spaces,name=String(body.name||''),st=browserState||{};
+      if(!sp||!Array.isArray(sp.list)||!sp.list.includes(name))return send(res,422,{accepted:false,status:'The desk has no map with that name'});
+      if(st.active||(st.follow&&st.follow.on)||(Array.isArray(st.wheels)&&st.wheels.some(w=>Math.abs(Number(w&&w.speed_mps))>0.03)))return send(res,409,{accepted:false,status:'Stop the desk first, then change the space',severity:'warn'});
+      command={type:'space',name}}
     // Wheel problems (2026-12-10): empty the history; reset a jammed wheel once it's fixed. The reset also waits here
     // for the bench setup's mirror (it gets it in its next /v1/real-wheels reply and passes it to the roboRIO).
     else if(url==='/v1/wheels/clear-history')command={type:'wheels_clear'};

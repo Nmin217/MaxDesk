@@ -190,6 +190,8 @@ function createRuntime({
   batteryLogFile,    // where the battery graph is saved (default <dataDir>/battery-log.json; null = memory only)
   wheelEventsFile,   // where the Wheel problems history is saved (default <dataDir>/wheel-events.json; null = memory only)
   officeMap = null,  // the office map file made by tools/pi_bench.js --map (office_pose.js); null = the app's own room map
+  spaces = null,     // { list, current, pick(name) }: the recorded maps to choose from in the app (spaces.js)
+  blackBoxDir,       // default <dataDir>/blackbox
   officeSync = false, // tests: do the office map's work in this thread
   onSimCommand = null,   // the dry run: app commands for its pretend room (sim_me, sim_strangers)
   blackBox = true,   // record the last 60 s and save it to <dataDir>/blackbox when something goes wrong (black_box.js)
@@ -283,7 +285,7 @@ function createRuntime({
   const MAP_PUSH_MS = 1200; let lastMapPushMs = -Infinity;   // the room plan for the app, as often as the browser simulator sends it
   let lidarUnits = null;   // per-unit LiDAR status (lidar_bus.js units()) for the app; null = not available
   // Black box: what the desk did over the last minute, saved when something goes wrong (view: tools/blackbox_viewer.html).
-  const bb = blackBox && dataDir !== null ? createBlackBox({ dir: path.join(dataDir, 'blackbox'), nowMs }) : null;
+  const bb = blackBox && dataDir !== null ? createBlackBox({ dir: blackBoxDir || path.join(dataDir, 'blackbox'), nowMs }) : null;
   const BAD_TRIPS = new Set(['jam', 'hardware', 'e-stop', 'blocked', 'cord']);
   let bbPrev = { estop: false, hw: false, stale: false, lost: false, status: '', trip: null }, bbExtras = null, bbExtrasT = 0;
   function blackBoxStep(dt, out, mods, flags) {
@@ -442,7 +444,7 @@ function createRuntime({
       // The room plan: without it the app drew the bridge's own idle practice room (only the part seen from its dock).
       if (r.status === 200 && nowMs() - lastMapPushMs >= MAP_PUSH_MS) {
         lastMapPushMs = nowMs();
-        try { const m = sim.getMap(); await httpJson('POST', bridgeUrl + '/v1/sim/map', token, { ...m, surface: office ? office.surface() : surfaceMap.json(m), ...(office && office.plan() ? { plan: office.plan() } : {}) }); } catch (_) {}
+        try { const m = sim.getMap(); await httpJson('POST', bridgeUrl + '/v1/sim/map', token, { ...m, surface: office ? office.surface() : surfaceMap.json(m), ...(office && office.plan() ? { plan: office.plan() } : {}), ...(spaces ? { spaces: { list: spaces.list, current: spaces.current } } : {}) }); } catch (_) {}
       }
       return r.status === 200;
     } catch (_) { return false; }
@@ -472,6 +474,10 @@ function createRuntime({
         const g = closestGap(s.hits, s.T, { pxToM: PX, halfFwd: DESK_HALF_FWD - 0.03, halfLeft: DESK_HALF_LEFT - 0.03 });
         wheelCheck.start(!g || g.gap_m > WHEEL_CHECK_ROOM_M);
       }
+    }
+    else if (c.type === 'space') {   // the desk was moved to another space by hand: never while it is driving
+      const s = sim.getState(), still = !s.active && !follow.on && Math.hypot(s.T.vx, s.T.vy) * PX < 0.03 && Math.abs(s.T.w) < 0.05;
+      if (spaces && still && c.name !== spaces.current && spaces.list.includes(c.name)) { sim.clickStop(); spaces.pick(c.name); }
     }
     else if (c.type === 'learn') sim.clickLearn();
     else if (c.type === 'blackbox') { if (bb) bb.trigger('saved from the app'); }
