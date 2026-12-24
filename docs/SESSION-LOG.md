@@ -3,6 +3,17 @@
 One entry per day worked. Every chat reads the newest entry at the start and adds to today's entry as it works
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
+## 2026-12-24: planning; belly pan and camera mount CAD
+
+- **Decided (owner):** keep the four RPLIDAR C1s; add a front depth camera angled down for bumps and low things. Picked: Luxonis
+  OAK-D Lite ($269 at Luxonis). Pi 5 support NOT confirmed yet. Software for it not written.
+- **Belly pan CAD** (`hardware/cad/belly_pan/`): DXF for the CNC, STEP, drawing, layout, printed cradles and trays. Clash checks
+  pass and the DXF reads back right. Nothing cut or tried on real parts. The PDH's bolt holes are broken off (owner): it sits in printed cradles.
+- **Camera mount CAD** (`hardware/cad/camera_mount/`): two prints, tilts 30-55 degrees, under the front edge of the desk top.
+- **Mistakes found in our own guide, fixed:** (1) the Pi was fed from the PDH, behind the E-stop contactor, so the E-stop would have
+  cut the Pi: feed it from before the contactor, with inline fuses. (2) WAGO 221-613 is for 20-10 AWG, CAN wire is 22 AWG: use
+  221-412 / 221-413. (3) pan bolts must be 3/4 in, not 1/2. The Google Sheet still has the old items.
+
 ## 2026-12-23: CAN HAT on the Pi 5
 
 - **CAN HAT and USB hub arrived.** HAT = Waveshare 2-CH CAN FD HAT, isolated (MCP2518FD x2, NSi8242). From the owner's

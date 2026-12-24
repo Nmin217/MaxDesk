@@ -68,6 +68,10 @@ and `ip link show can0` exists.
 The CAN bus is one chain, not a star: Pi → SPARK 1 → SPARK 2 → … → SPARK 8 → PDH. Each SPARK has a yellow and a
 green wire in and out. Yellow always joins yellow (CAN H), green joins green (CAN L).
 
+Making a run longer: no crimping needed. Cut the pair, add a length of CAN wire (keep the two wires twisted together),
+join both ends with **WAGO 221-412** (2 wires) or **221-413** (3 wires). **Not 221-613**: it is made for 20-10 AWG and CAN
+wire is 22 AWG, so it can slip out. Tie the wire down on both sides of every join so nothing pulls on it.
+
 1. Join each pair with a WAGO: lift the lever, push the stripped wire (11 mm, use the strip gauge on the side) all the
    way in, close the lever. Tug it: it must not come out.
 2. At the Pi end: CAN HAT's **H** terminal = yellow, **L** = green. Switch the HAT's **120 Ω terminator ON**.
@@ -135,10 +139,9 @@ See it built in 3D, step by step with the sizes labelled: https://claude.ai/arti
    - holes wider than the rail (most likely): a **leg plate** (1/4 in aluminium, about 3 x 4 in) on top of the rail,
      bolted down through the rail with 2 x #10-32 x 2-1/2 in + nylocks, and the column bolted to the plate's
      overhanging holes with 4 x M8 from underneath. (To be finalised once the holes are measured.)
-6. **Belly pan:** cut the sheet to about **35 x 11 in**, lay it under the back rail and the cross brace, between the
-   two back modules (not under them: the wheels are there). Drill through pan and tube, and fix with rivets or with
-   long bolts + nylocks. Drill wire holes with the step bit where wires come up, deburr, and press a **rubber
-   grommet** into each.
+6. **Belly pan:** `hardware/cad/belly_pan/` (CNC file, drawing, layout; read its `FIT.md` before cutting). 35 x 11 in, under
+   the back rail and the cross brace, between the two back modules (not under them: the wheels are there). Fix it through the slots along
+   both rails, with rivets or long bolts + nylocks. No wire goes down through the pan; where one crosses a cut edge, use a grommet.
 
 **Check:** the frame sits flat on the floor (no rocking), the diagonals match, nothing moves when you push a corner.
 
@@ -151,7 +154,9 @@ See it built in 3D, step by step with the sizes labelled: https://claude.ai/arti
 
 1. **Trays:** screw/rivet the printed trays to the belly pan; the PDH, Pi stack and Pi power module go on trays, never
    straight on the aluminium.
-2. **Battery:** four printed corner blocks around it, the strap over the top.
+   Where everything sits: `hardware/cad/belly_pan/belly_pan_layout.png`. The PDH's own bolt holes are broken: it sits in two
+   printed end cradles.
+2. **Battery:** a printed cradle at each end, the strap over the top.
 3. **SPARK holders:** each module's 2 SPARKs in one printed holder (`hardware/cad/spark_max_mount/`) on top of the
    rail beside that module, 2 x #10-32 x 2-1/2 in bolts + nylocks down through the tube, 2 x 12 in zip ties over both.
 4. **12 AWG leads (PDH → each SPARK):** cut red/black to length with some slack.
@@ -160,8 +165,10 @@ See it built in 3D, step by step with the sizes labelled: https://claude.ai/arti
    - **Join each red + black housing pair** (the dovetails slide together) and push a **roll pin** into the hole
      between them so the pair can't come apart or be plugged in backwards.
    - Into the PDH: one SPARK per 40 A channel, red to +, black to −, 40 A breaker in that channel.
-5. **18 AWG low-current feeds:** two of the PDH's low-current channels, each with a **10 A mini fuse**: one to the
-   DC plug → Pi power module, one to the USB hub's screw terminal (+/−).
+5. **18 AWG low-current feeds:** Pi power module (DC plug) and USB hub (screw terminal, +/−). **On the final desk these do NOT
+   come from the PDH:** the PDH is behind the E-stop contactor, so the E-stop would also cut the Pi. Take their + from the main
+   breaker's output stud (before the contactor), each through its own inline fuse holder (10 A) close to the stud; − goes to the battery's
+   negative side. (On the bench, with no contactor, the PDH's low-current channels are fine.)
 6. **Tidy:** spiral wrap the bundles along the tubes, zip-tie to printed tie mounts. Keep everything at least an inch
    from the wheels and steering.
 
@@ -220,6 +227,8 @@ crashed); contact 2 tells the Pi.
 battery + ── main breaker ──[contactor big stud A]   [contactor big stud B]── PDH +
                     │
                     └─ inline fuse (5 A) ─ E-stop NC contact 1 ─ contactor coil ─ battery −
+                    ├─ inline fuse (10 A) ─ Pi power module      (before the contactor: the Pi stays on)
+                    └─ inline fuse (10 A) ─ USB hub
 Pi GPIO 27 ── E-stop NC contact 2 ── Pi GND
 ```
 - The contactor goes between the main breaker and the PDH's + input: short heavy cables with ring lugs.

@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-12-23)
+# MaxDesk: summary for the next session (latest: 2026-12-24)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,14 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## 2026-12-24: belly pan + camera mount CAD, final frame prep
+
+- `hardware/cad/belly_pan/` (DXF, drawing, layout, prints) and `hardware/cad/camera_mount/`; each has a `FIT.md`. Not cut or printed yet.
+- Before cutting the pan: loaded ramp test, frame bolted together, contactor in hand, cardboard or plywood try-out.
+- Camera = Luxonis OAK-D Lite, after summon works on the final desk. First confirm DepthAI on the Pi 5; then write its software.
+- Shopping sheet changes not made yet: WAGO 221-412/413 instead of 221-613; #10-32 x 3/4 in instead of 1/2 in; 3 inline fuse holders.
+- Final wiring: Pi and hub are fed from before the E-stop contactor (docs/ASSEMBLY-GUIDE.md stages 4 and 6).
 
 ## 2026-12-23 (evening): floor driving, hands-free Follow, phone page, summon, OFFICE MAP
 
