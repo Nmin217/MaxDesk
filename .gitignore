@@ -10,3 +10,7 @@ robot/simulator/*.bak
 workspace.zip
 __pycache__/
 tests/hardware/lidar-laptop/latest_scan.json*
+# the owner's floor plan never goes in this public repo
+office-plan.json
+office-map*.json
+office-room.json

@@ -279,7 +279,8 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
  <section class="panel plan-panel">
   <div class="panel-head"><h2 class="eyebrow">Room plan · live</h2><span><span id="closestGap" class="closest" hidden></span> <span class="eyebrow" style="color:var(--faint)">1 m grid</span></span></div><div id="stopWhy" class="stop-why" role="status" hidden></div>
   <div class="plan"><canvas id="map" aria-label="Room plan. Tap to set where to summon the desk."></canvas><div class="plan-hint"><b class="simtag" id="planTag">SIM</b> Tap to place yourself</div></div>
-  <div class="legend"><span><i style="background:var(--wall)"></i>Wall / object</span><span><i style="background:var(--floor);outline:1px solid var(--line2)"></i>Seen floor</span><span><i style="background:var(--busy)"></i>Busy</span><span><i class="dot" style="background:var(--lidar)"></i>LiDAR</span><span><i style="background:var(--accent)"></i>Desk</span><span><i class="dot" style="background:var(--ink)"></i>You</span><span><i style="background:var(--zone)"></i>No-go</span></div>
+  <div class="legend"><span><i style="background:var(--wall)"></i>Wall / object</span><span><i style="background:var(--floor);outline:1px solid var(--line2)"></i>Seen floor</span><span class="plan-key" hidden><i style="background:#58c7e8"></i>Clear panel</span><span class="plan-key" hidden><i style="background:#8fa3ad"></i>Low rail</span><span class="plan-key" hidden><i style="background:#c98b52"></i>Door</span><span class="plan-key" hidden><i style="outline:1px dashed #a9b8bd"></i>From video, about here</span><span><i style="background:var(--busy)"></i>Busy</span><span><i class="dot" style="background:var(--lidar)"></i>LiDAR</span><span><i style="background:var(--accent)"></i>Desk</span><span><i class="dot" style="background:var(--ink)"></i>You</span><span><i style="background:var(--zone)"></i>No-go</span></div>
+  <button class="btn subtle small" id="planScan" type="button" style="margin-top:10px" hidden>Show raw scan</button>
   <div id="mapinfo">The map fills in as the desk explores.</div>
   <div class="zones">
    <div class="zones-head"><span class="eyebrow">No-go zones</span><button class="btn subtle small" id="zoneAdd" type="button">+ Add zone</button></div>
@@ -591,15 +592,37 @@ $('saveBlackBox').addEventListener('click',async()=>{try{await api('/v1/blackbox
 
 // ============ Room plan: cached map layer + live desk, trail, LiDAR hits, you and the summon spot ============
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-function buildMapLayer(Wp,Hp){const m=mapData;if(!m)return null;const c=document.createElement('canvas');c.width=Wp;c.height=Hp;const g=c.getContext('2d');
+// The drawn floor plan (robot/pi/office_plan.js) goes over the scan when the desk sends one. Only a picture: driving uses the scan.
+let showScan=localStorage.getItem('planScan')==='1';
+const planOn=()=>!showScan&&mapData&&Array.isArray(mapData.plan)&&mapData.plan.length>0;
+function planPath(g,s,sx,sy){g.beginPath();s.pts.forEach((p,i)=>i?g.lineTo(p[0]*sx,p[1]*sy):g.moveTo(p[0]*sx,p[1]*sy));if(s.kind==='floor'||s.kind==='item'||s.kind==='low')g.closePath()}
+function drawPlanShapes(g,plan,sx,sy,W){
+ const k=Math.min(2,window.devicePixelRatio||1),line={wall:[css('--wall'),.16],door:['#c98b52',.16],clear:['#58c7e8',.09],rail:['#8fa3ad',.09]};
+ g.save();g.lineJoin='round';
+ for(const s of plan)if(s.kind==='item'||s.kind==='low'){planPath(g,s,sx,sy);g.fillStyle=s.kind==='item'?'#4b7f8e':'rgba(75,127,142,.3)';g.fill();g.strokeStyle='#a9b8bd';g.lineWidth=k;g.setLineDash(s.seen||s.kind==='low'?[3*k,3*k]:[]);g.stroke()}
+ for(const kind of['rail','clear','wall','door'])for(const s of plan)if(s.kind===kind){planPath(g,s,sx,sy);g.strokeStyle=line[kind][0];g.lineWidth=Math.max((kind==='wall'||kind==='door'?2.5:1.5)*k,line[kind][1]*sx);g.setLineDash(s.seen?[5*k,3*k]:[]);g.stroke()}
+ g.setLineDash([]);
+ // Names, first come first served: one that would cover another is left out (a phone fits fewer than a laptop).
+ const px=Math.max(9,Math.min(13,W/k/75))*k,used=[];g.font=`600 ${px}px ${css('--mono')||'monospace'}`;g.textAlign='center';g.textBaseline='middle';
+ for(const s of plan)if(s.name){const xs=s.pts.map(p=>p[0]),ys=s.pts.map(p=>p[1]),w=g.measureText(s.name).width+6*k,h=px+4*k;
+  const cx=(Math.min(...xs)+Math.max(...xs))/2*sx,x=Math.max(w/2,Math.min(W-w/2,cx)),mid=(Math.min(...ys)+Math.max(...ys))/2*sy,half=(Math.max(...ys)-Math.min(...ys))/2*sy+h/2+2*k;
+  const fits=s.kind==='note'||(Math.max(...xs)-Math.min(...xs))*sx>=w*.75&&s.pts.length>2;
+  for(const y of fits?[mid,mid+half,mid-half]:[mid+half,mid-half]){const b=[x-w/2,y-h/2,x+w/2,y+h/2];if(used.some(u=>b[0]<u[2]&&b[2]>u[0]&&b[1]<u[3]&&b[3]>u[1]))continue;
+   used.push(b);g.fillStyle='rgba(6,19,26,.72)';g.fillRect(b[0],b[1],w,h);g.fillStyle=css('--ink');g.fillText(s.name,x,y);break}}
+ g.restore()}
+$('planScan').addEventListener('click',()=>{showScan=!showScan;localStorage.setItem('planScan',showScan?'1':'0');mapLayer=null;planKeys()});
+function planKeys(){const has=!!(mapData&&Array.isArray(mapData.plan)&&mapData.plan.length);$('planScan').hidden=!has;$('planScan').textContent=showScan?'Show floor plan':'Show raw scan';document.querySelectorAll('.plan-key').forEach(e=>{e.hidden=!planOn()})}
+function buildMapLayer(Wp,Hp){const m=mapData;if(!m)return null;const drawn=planOn();const c=document.createElement('canvas');c.width=Wp;c.height=Hp;const g=c.getContext('2d');
  g.fillStyle=css('--unknown');g.fillRect(0,0,Wp,Hp);const cw=Wp/m.gw,ch=Hp/m.gh,floor=css('--floor'),wall=css('--wall'),busyC=css('--busy');
+ if(drawn){g.fillStyle='#1b434a';for(const s of m.plan)if(s.kind==='floor'){planPath(g,s,cw*m.gw/m.width_m,ch*m.gh/m.height_m);g.fill()}g.globalAlpha=.45}   // outside the drawn rooms: only faintly
  for(let y=0;y<m.gh;y++){const row=m.rows[y];for(let x=0;x<m.gw;x++){const v=row[x];if(v==='.'||v==='#')continue;g.fillStyle=v==='+'?busyC:floor;g.fillRect(Math.floor(x*cw),Math.floor(y*ch),Math.ceil(cw),Math.ceil(ch))}}
- g.strokeStyle=css('--grid');g.lineWidth=1;g.beginPath();const sx=Wp/m.width_m,sy=Hp/m.height_m;for(let mx=1;mx<m.width_m;mx++){g.moveTo(Math.round(mx*sx)+.5,0);g.lineTo(Math.round(mx*sx)+.5,Hp)}for(let my=1;my<m.height_m;my++){g.moveTo(0,Math.round(my*sy)+.5);g.lineTo(Wp,Math.round(my*sy)+.5)}g.stroke();
+ g.globalAlpha=1;g.strokeStyle=css('--grid');g.lineWidth=1;g.beginPath();const sx=Wp/m.width_m,sy=Hp/m.height_m;for(let mx=1;mx<m.width_m;mx++){g.moveTo(Math.round(mx*sx)+.5,0);g.lineTo(Math.round(mx*sx)+.5,Hp)}for(let my=1;my<m.height_m;my++){g.moveTo(0,Math.round(my*sy)+.5);g.lineTo(Wp,Math.round(my*sy)+.5)}g.stroke();
  const fine=m.surface&&Array.isArray(m.surface.cells)&&m.surface.cells.length?m.surface:null;
- g.fillStyle=wall;g.globalAlpha=fine?0.28:1;for(let y=0;y<m.gh;y++){const row=m.rows[y];for(let x=0;x<m.gw;x++)if(row[x]==='#')g.fillRect(Math.floor(x*cw),Math.floor(y*ch),Math.ceil(cw),Math.ceil(ch))}
- g.globalAlpha=1;
+ g.fillStyle=wall;g.globalAlpha=drawn?(fine?0:.3):fine?0.28:1;for(let y=0;y<m.gh;y++){const row=m.rows[y];for(let x=0;x<m.gw;x++)if(row[x]==='#')g.fillRect(Math.floor(x*cw),Math.floor(y*ch),Math.ceil(cw),Math.ceil(ch))}
+ g.globalAlpha=drawn?.4:1;
  // Where the LiDARs really hit (5 cm cells from the Pi): drawn solid, so walls sit where they are, not a whole 20 cm square inward.
  if(fine){const fw=fine.cell_m*sx,fh=fine.cell_m*sy,cl=fine.cells;for(let k=0;k+1<cl.length;k+=2)g.fillRect(Math.floor(cl[k]*fw),Math.floor(cl[k+1]*fh),Math.max(1,Math.ceil(fw)),Math.max(1,Math.ceil(fh)))}
+ g.globalAlpha=1;if(drawn)drawPlanShapes(g,m.plan,sx,sy,Wp);
  return c}
 function drawPlan(){
  const cv=$('map');if(!cv)return;const r=cv.getBoundingClientRect();if(r.width<2)return;
@@ -886,7 +909,7 @@ function stopLidar(){
 
 function activateTab(name){document.querySelectorAll('.tab').forEach(t=>{const on=t.dataset.tab===name;t.classList.toggle('active',on);t.setAttribute('aria-selected',on?'true':'false')});document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.id==='tab-'+name));if(name==='lidar'){requestAnimationFrame(()=>startLidar())}else stopLidar();placePlan(name);if(name==='control'||name==='drive')startPlanLoop()}
 async function refresh(){try{const t0=performance.now();const s=await api('/v1/state');latencyMs=Math.round(performance.now()-t0);render(s);if(!lastMap||Date.now()-lastMap>MAP_MS)await refreshMap()}catch(e){const np=e.statusCode===401;latencyMs=null;render({simulator_connected:false});$('connection').textContent=np?'Not paired':'Disconnected';$('connection').classList.remove('online');setText('status',np?'Not paired':'Offline');setText('mode',np?'Enter the pairing code above':'Check the bridge and Wi-Fi');if(!np)say(e.message,'danger')}}
-async function refreshMap(){try{const m=await api('/v1/map');const signature=[m.gw,m.gh,m.width_m,m.height_m,...m.rows,m.surface&&m.surface.cells?m.surface.cells.join(','):''].join('|');lastMap=Date.now();if(signature===lastMapSignature)return;lastMapSignature=signature;mapData=m;mapLayer=null;setText('mapinfo',`${fmt(m.width_m,1)} × ${fmt(m.height_m,1)} m room · ${m.gw} × ${m.gh} cells of ${fmt(m.cell_m*100,0)} cm`)}catch{}}
+async function refreshMap(){try{const m=await api('/v1/map');const signature=[m.gw,m.gh,m.width_m,m.height_m,...m.rows,m.surface&&m.surface.cells?m.surface.cells.join(','):'',m.plan?JSON.stringify(m.plan):''].join('|');lastMap=Date.now();if(signature===lastMapSignature)return;lastMapSignature=signature;mapData=m;mapLayer=null;planKeys();setText('mapinfo',`${fmt(m.width_m,1)} × ${fmt(m.height_m,1)} m room · ${m.gw} × ${m.gh} cells of ${fmt(m.cell_m*100,0)} cm`)}catch{}}
 async function pollLoop(){const t0=performance.now();await refresh();const wait=document.hidden?POLL_HIDDEN_MS:planVisible()?POLL_CONTROL_MS:POLL_OTHER_MS;anim.dur=wait;setTimeout(pollLoop,Math.max(0,wait-(performance.now()-t0)))}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&planVisible())startPlanLoop()});
 async function command(path,body,msg,buttonId){const button=buttonId?$(buttonId):null;if(busy||(button&&button.disabled))return;busy=true;if(button)button.disabled=true;say(msg+'…');try{const r=await api(path,'POST',body);const failed=r.accepted===false;say(r.status||'Command accepted',failed?'danger':'good');logEvent((failed?'Command refused: ':'Command accepted: ')+msg,r.status||path,failed?'warn':'');await refresh()}catch(e){if(e.response&&e.response.stale_epoch){say('Session expired. Reconnecting…','danger');logEvent('Command refused: stale session','Bridge reconnected since this page last saw state','warn');currentEpoch=null;try{await refresh()}catch(_){}return}const refused=Number(e.statusCode)>=400&&Number(e.statusCode)<500;say(e.message,'danger');logEvent((refused?'Command refused: ':'Command failed: ')+msg,e.message,refused?'warn':'danger')}finally{busy=false;if(button)button.disabled=false}}

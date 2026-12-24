@@ -22,6 +22,14 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   `tools/bench_app.js --office-map`. Off by default. Reads `office-map.json`; the untouched map stays as `office-map.raw.json`.
   Home = where it first finds itself. It won't take a summon until it has found itself.
 - Try it without the robot: `node tools/office_demo.js <office-map.json>`, then http://localhost:8787.
+- **Drawn floor plan over the map** (owner asked for the map to look like their video): `office-plan.json` next to `office-map.json`
+  (`robot/pi/office_plan.js`). Walls, doors, clear panels, low rail, desks, names. PICTURE ONLY: the planner never sees it, so a clear
+  panel or the low rail is still not an obstacle between its posts. Dashed = placed by eye from the video. "Show raw scan" button under
+  the map. Refused if its walls do not lie on the map. The file is on the owner's laptop only (`Downloads/MaxDesk-main/recordings/`).
+  Drawn for the map recovered from the picture: the Pi's own map has another zero point, so the plan must be shifted to it first.
+  **Seen in the pretend run: a summon to 20.5, 13 crossed the clear partition's line at about 19.3, 15.9, where the scan shows open floor
+  and the video shows a clear panel. Do not summon across it on the real desk before that is settled.**
+  Open question for the owner: are the rail openings right? Then the rail and panels could become real no-go lines.
 - **To do on the robot:** copy the real `~/.maxdesk/office-map.json` over; check "where am I?" from several spots; time the map work on the Pi;
   then a slow floor test, best with the second LiDAR. The laptop used a map recovered from the 23 Dec picture (kept on the
   owner's laptop, NOT in this public repo: it is their floor plan).

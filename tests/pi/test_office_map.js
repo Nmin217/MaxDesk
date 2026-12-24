@@ -118,5 +118,15 @@ function scanAt(room, x, y, h, rays = 360) {
     fs.writeFileSync(file, '{"half'); const b = createOfficeLink({ file, room, log() {} }); let help = ''; for (let k = 0; k < 200 && !help; k++) { const r = b.poll(odom, k); if (r && r.help) help = r.help; await new Promise(q => setTimeout(q, 20)); }
     assert.match(help, /cannot be used/); assert.equal(b.lost, true);
   });
+  await test('drawn floor plan: placed over the map, only a picture; one for another map or a broken one is refused, the map still works', () => {
+    const room = { w: 32, h: 20, cell: 0.2, gw: 160, gh: 100 }, W4 = [[0, 0], [20, 0], [20, 12], [0, 12], [0, 0]];
+    const plan = d => JSON.stringify({ shapes: [{ kind: 'wall', pts: W4.map(([x, y]) => [x - 10 + d, y - 6 + d]) }, { kind: 'item', name: 'Desk', seen: 'video', pts: [[0, 0], [1, 0], [1, 1]] }] });
+    const open = text => { const file = put(map0), said = []; if (text) fs.writeFileSync(path.join(path.dirname(file), 'office-plan.json'), text); const o = createOfficeLink({ file, room, sync: true, log: m => said.push(m) }); const r = o.poll({ x: 0, y: 0, h: 0 }, 0); return { plan: o.plan(), cells: r.cells.join(), said: said.join('\n') }; };
+    const none = open(''), good = open(plan(0)), off = open(plan(0.6)), broken = open('{"half');
+    assert.equal(none.plan, null); assert.equal(good.plan.length, 2); assert.equal(good.plan[1].name, 'Desk'); assert.equal(good.plan[1].seen, 'video');
+    const c = inRoom(0, 0), q = good.plan[0].pts[0]; assert.ok(Math.hypot(q[0] - c.x, q[1] + c.y) < 0.06, 'corner at ' + q);
+    assert.equal(good.cells, none.cells, 'the plan must not change what the desk drives by');
+    assert.equal(off.plan, null); assert.match(off.said, /another map/); assert.equal(broken.plan, null); assert.match(broken.said, /not shown/); assert.equal(broken.cells, none.cells);
+  });
   srv.close(); process.exit(failed ? 1 : 0);
 })();

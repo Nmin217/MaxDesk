@@ -440,7 +440,7 @@ function createRuntime({
       // The room plan: without it the app drew the bridge's own idle practice room (only the part seen from its dock).
       if (r.status === 200 && nowMs() - lastMapPushMs >= MAP_PUSH_MS) {
         lastMapPushMs = nowMs();
-        try { const m = sim.getMap(); await httpJson('POST', bridgeUrl + '/v1/sim/map', token, { ...m, surface: office ? office.surface() : surfaceMap.json(m) }); } catch (_) {}
+        try { const m = sim.getMap(); await httpJson('POST', bridgeUrl + '/v1/sim/map', token, { ...m, surface: office ? office.surface() : surfaceMap.json(m), ...(office && office.plan() ? { plan: office.plan() } : {}) }); } catch (_) {}
       }
       return r.status === 200;
     } catch (_) { return false; }

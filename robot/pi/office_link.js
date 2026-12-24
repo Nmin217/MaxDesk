@@ -32,7 +32,7 @@ function createEngine(opts) {
   const o = createOfficePose(opts); let surfAt = -1e9, first = true;
   const answer = (t, extra) => {
     const m = { ...extra, isLost: o.lost, cells: o.takeCells() };
-    if (first) { first = false; m.home = o.home; }
+    if (first) { first = false; m.home = o.home; m.plan = o.plan; }
     if (t - surfAt >= 2) { surfAt = t; m.surface = o.surface(); }
     return m;
   };
@@ -46,7 +46,7 @@ function createEngine(opts) {
 }
 
 function createOfficeLink({ file, room, sync = false, log = m => console.log(m) }) {
-  let lost = true, surface = { cell_m: 0.05, cells: [] }, inbox = [], busy = false, pushedAt = null, dead = '', silent = false;
+  let lost = true, plan = null, surface = { cell_m: 0.05, cells: [] }, inbox = [], busy = false, pushedAt = null, dead = '', silent = false;
   const engine = sync ? createEngine({ file, room, log }) : null;
   if (engine) inbox.push(engine.hello());
   const worker = sync ? null : new Worker(__filename, { workerData: { maxdeskOffice: true, file, room } });
@@ -73,6 +73,7 @@ function createOfficeLink({ file, room, sync = false, log = m => console.log(m) 
         any = true;
         if (m.cells && m.cells.length) out.cells = out.cells ? out.cells.concat(m.cells) : m.cells;
         if (m.surface) surface = m.surface;
+        if (m.plan) plan = m.plan;
         if (m.home) out.home = m.home;
         if (m.help) out.help = m.help;
         if (m.lost) { out.lost = true; out.pose = null; }
@@ -83,6 +84,7 @@ function createOfficeLink({ file, room, sync = false, log = m => console.log(m) 
       return any ? out : null;
     },
     surface: () => surface,
+    plan: () => plan,
     get lost() { return lost; },
     get engine() { return engine; },
     /** Saves the map; resolves when the file is written (or after 2 s). */

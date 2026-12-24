@@ -26,6 +26,8 @@ const SAVE_S = 30;            // at most this often
 const HELP_S = 12;            // still lost after this long: ask for help, and again every so often
 const FREE_MIN = 6;           // of the 16 small cells in a 20 cm square
 
+const { placePlan } = require('./office_plan');
+
 function writeSafe(file, text) {   // power can go at any moment: never leave a half-written file
   const fd = fs.openSync(file + '.tmp', 'w');
   try { fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
@@ -47,6 +49,9 @@ function createOfficePose({ file, room, log = m => console.log(m) }) {
     const z = path.join(path.dirname(file), encodeURIComponent('summonZones:office') + '.txt');   // keep-out zones belong to the old map
     if (fs.existsSync(z)) { fs.renameSync(z, z + '.old'); log('Office map: new map, so draw the keep-out zones again.'); }
   }
+  let plan = null;                     // the drawn floor plan, only for the phone (office_plan.js)
+  const planFile = path.join(path.dirname(file), 'office-plan.json');
+  if (fs.existsSync(planFile)) try { plan = placePlan(JSON.parse(fs.readFileSync(planFile, 'utf8')), saved, R); } catch (e) { log('Office map: the drawn floor plan is not shown: ' + e.message); }
   const slam = createSlam({ saved, mapRange: MAP_RANGE, minScore: 0.5, matchPoints: 240 }), N = slam.n, cell = saved.cell;
   let lost = true, hint = { ...saved.pose }, finder = null, lastScan = null, badSince = null, lostSince = null, helpAt = 0, searchOdom = null, why = '';
   let savedTurns = slam.turns, savedAt = null, foundOdom = null;
@@ -128,6 +133,7 @@ function createOfficePose({ file, room, log = m => console.log(m) }) {
     get foundOdom() { return foundOdom; },   // the wheel reading the found position belongs to
     get lost() { return lost; },
     get room() { return { ...R }; },
+    get plan() { return plan; },
     get slam() { return slam; }
   };
 }

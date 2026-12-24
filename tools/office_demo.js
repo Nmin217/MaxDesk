@@ -6,6 +6,8 @@
  *   node tools/office_demo.js office-map.json        then open http://localhost:8787 and type the code it prints
  *   ... --port 8799    another port        --tidy out.json    only write the tidied map and stop
  *
+ * office-plan.json next to the map file (or --plan file) is drawn on top of it: robot/pi/office_plan.js.
+ *
  * Everything but the hardware is the real thing: the phone app, the brain, "where am I?", the office map. The pretend desk
  * is put somewhere at random and has to find itself. Works on copies: the map file you give it is only read.
  */
@@ -14,7 +16,7 @@ const { spawn } = require('child_process');
 const root = path.join(__dirname, '..'), pi = f => require(path.join(root, 'robot/pi', f));
 
 const argv = process.argv.slice(2), opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
-const file = argv.find((a, i) => !a.startsWith('--') && !['--port', '--tidy'].includes(argv[i - 1])), port = +opt('--port', '8787');
+const file = argv.find((a, i) => !a.startsWith('--') && !['--port', '--tidy', '--plan'].includes(argv[i - 1])), port = +opt('--port', '8787');
 if (!file) { console.error('usage: node tools/office_demo.js office-map.json'); process.exit(2); }
 const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
 if (opt('--tidy', '')) { const c = pi('office_map').cleanMap(saved); fs.writeFileSync(opt('--tidy', ''), JSON.stringify(c.saved)); console.log(c.stats); process.exit(0); }
@@ -22,6 +24,8 @@ if (opt('--tidy', '')) { const c = pi('office_map').cleanMap(saved); fs.writeFil
 const { createFakeWorld, roomFromMap } = require(path.join(root, 'tests/pi/fake_world'));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maxdesk-demo-')), mapFile = path.join(dir, 'office-map.json');
 fs.writeFileSync(mapFile, JSON.stringify(saved));
+const planFile = opt('--plan', path.join(path.dirname(path.resolve(file)), 'office-plan.json'));   // the drawn floor plan, if there is one
+if (fs.existsSync(planFile)) fs.copyFileSync(planFile, path.join(dir, 'office-plan.json'));
 const env = { ...process.env, PORT: String(port), MAXDESK_ROOM: 'office', MAXDESK_DATA_DIR: dir };
 const bridge = spawn(process.execPath, [path.join(root, 'bridge/bridge_sim.js')], { env, stdio: 'inherit' });
 bridge.on('exit', c => process.exit(c || 0));
