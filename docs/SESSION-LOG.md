@@ -3,7 +3,16 @@
 One entry per day worked. Every chat reads the newest entry at the start and adds to today's entry as it works
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
-## 2026-12-24: planning; belly pan and camera mount CAD
+## 2026-12-24: planning; belly pan and camera mount CAD; office map in the real app
+
+- **The real desk app can now use the recorded office map** (owner asked; laptop only, not run on the robot). It tidies the map, finds
+  itself from the LiDAR, plans round the real walls and keeps the map up to date. Details in NEXT-SESSION.
+- Messy scan: the fans came from rays slipping through gaps and from drawing things over 6 m away. Now cut from the saved map, and
+  neither the app nor `pi_bench.js --map` draws past 6 m any more. A moved chair no longer leaves a ghost that pulls the position.
+- Tested on the owner's office (map recovered from the 23 Dec picture) with a pretend desk: summons arrived with no contacts and
+  position within 7 cm; one run with 12 extra boxes got boxed in and said so. "Where am I?": 0 wrong answers in about 2,000 tries; with a lot of furniture
+  moved it often says "can't tell", on purpose. On the real recordings only runs 5 and 8 were placed (they agree); 4, 6 and 7 were not.
+- Bug found and fixed on the way: map work inside the wheel loop stalled it for up to 0.4 s. It has its own core now.
 
 - **Decided (owner):** keep the four RPLIDAR C1s; add a front depth camera angled down for bumps and low things. Picked: Luxonis
   OAK-D Lite ($269 at Luxonis). Pi 5 support NOT confirmed yet. Software for it not written.

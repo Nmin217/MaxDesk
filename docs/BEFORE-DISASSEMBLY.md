@@ -26,7 +26,7 @@ Strap something heavy **flat and low** on the frame, starting with about half th
 
 ## 4. The real desk app, FRAME ON BLOCKS
 Never tried with real motors. **Blocks only:** with one corner LiDAR it can't see all round, it thinks every room is a 16 x 10 m
-rectangle, and it doesn't use the office map yet.
+rectangle. Add `--office-map` to the last line to use the recorded office map instead (built 24 Dec, never tried on the robot).
 
 ```
 ssh -t maxdesk@maxdesk5.local
@@ -40,6 +40,7 @@ Phone on the same WiFi: `http://10.3.29.182:8787`, and the code it prints. Ctrl+
 - [ ] Turn the phone's WiFi off while driving by hand: wheels stop.
 - [ ] **Pull the GPIO 27 wire** while driving: wheels stop, the app says E-stop. Put it back: nothing starts by itself.
 - [ ] Unplug the LiDAR while driving: wheels stop and the app says why.
+- [ ] With `--office-map`: the phone shows your office, and the desk in the right place, within half a minute. Carry the frame somewhere else (breaker off, then start again) and check it finds itself there too.
 - [ ] Summon: the wheels point and roll. Then **"lost" or "boxed in" is normal**, because the frame isn't really moving.
 
 ## 5. Before the first screw

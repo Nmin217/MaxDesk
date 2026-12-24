@@ -42,6 +42,15 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
       if (tn <= tf && tf > 0) best = Math.min(best, tn > 0 ? tn : tf);
     };
     for (const r of room.rects) if (atH(r, h)) slab(r.x0, r.x1, r.y0, r.y1);
+    if (room.grid) {   // a recorded map as the room: { cell, w, h, wall: Uint8Array }, cell (0,0) at field (0, -room.h)
+      const g = room.grid; let i = Math.floor(ox / g.cell), j = Math.floor((oy + room.h) / g.cell);
+      const si = dx > 0 ? 1 : -1, sj = dy > 0 ? 1 : -1, ti = Math.abs(g.cell / dx), tj = Math.abs(g.cell / dy);
+      let ni = Math.abs(((i + (dx > 0)) * g.cell - ox) / dx), nj = Math.abs(((j + (dy > 0)) * g.cell - oy - room.h) / dy), d = 0;
+      while (i >= 0 && j >= 0 && i < g.w && j < g.h && d < maxRange) {
+        if (g.wall[j * g.w + i]) { best = Math.min(best, d); break; }
+        if (ni < nj) { d = ni; ni += ti; i += si; } else { d = nj; nj += tj; j += sj; }
+      }
+    }
     for (const c of room.circs) {
       if (!atH(c, h)) continue;
       const fx = ox - c.x, fy = oy - c.y, b = fx * dx + fy * dy, q = fx * fx + fy * fy - c.r * c.r, disc = b * b - q;
@@ -86,6 +95,7 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
     const c = Math.cos(pose.heading), s = Math.sin(pose.heading);
     for (let k = 0; k <= 20; k++) for (const [u, v] of [[-1, 2 * k / 20 - 1], [1, 2 * k / 20 - 1], [2 * k / 20 - 1, -1], [2 * k / 20 - 1, 1]]) {
       const lx = u * HALF_FWD, ly = v * HALF_LEFT, x = pose.x + c * lx - s * ly, y = pose.y + s * lx + c * ly;
+      if (room.grid) { const g = room.grid, i = Math.floor(x / g.cell), j = Math.floor((y + room.h) / g.cell); if (i >= 0 && j >= 0 && i < g.w && j < g.h && g.wall[j * g.w + i]) return true; }
       const hits = o => (o.z0 || 0) < DESK_TOP_H;   // the desk's body reaches from the floor to its top
       if (room.rects.some(r => hits(r) && x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1) || room.circs.some(q => hits(q) && Math.hypot(x - q.x, y - q.y) < q.r)) return true;
     }
@@ -118,10 +128,25 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
       room.circs = room.circs.filter(c => !c.stranger);
       for (const p of list || []) if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) room.circs.push({ x: p.x, y: p.y, r: 0.2, z1: 1.8, person: true, stranger: true });
     },
+    setPose(p) { Object.assign(pose, p); },   // picked up and put down somewhere else
     get pose() { return { ...pose }; },
     get contacts() { return contacts; },
     get time() { return t; }
   };
 }
 
-module.exports = { createFakeWorld, ROOM, PX };
+/** A recorded office map (slam.js file) as the pretend room, placed as the desk app places it. free(x, y, r): open floor there? */
+function roomFromMap(saved, { w = 32, h = 20 } = {}) {
+  const M = require('../../robot/pi/office_map'), map = M.cleanMap(saved).saved, R = M.makeRoom(map, { w, h }), lo = M.decode(map), n = map.n;
+  const grid = { cell: map.cell, w: Math.round(w / map.cell), h: Math.round(h / map.cell) }, floor = new Uint8Array(grid.w * grid.h);
+  grid.wall = new Uint8Array(grid.w * grid.h);
+  const at = (x, y) => { const i = Math.floor(x / grid.cell), j = Math.floor((y + h) / grid.cell); return i < 0 || j < 0 || i >= grid.w || j >= grid.h ? -1 : j * grid.w + i; };
+  for (let k = 0; k < n * n; k++) if (lo[k]) {
+    const p = M.toRoom(R, { x: (k % n - n / 2 + 0.5) * map.cell, y: (Math.floor(k / n) - n / 2 + 0.5) * map.cell }), q = at(p.x, -p.y);
+    if (q >= 0) { if (lo[k] > 18) grid.wall[q] = 1; else floor[q] = 1; }
+  }
+  const free = (x, y, r) => { for (let a = -r; a <= r; a += grid.cell) for (let b = -r; b <= r; b += grid.cell) { if (a * a + b * b > r * r) continue; const q = at(x + a, y + b); if (q < 0 || !floor[q] || grid.wall[q]) return false; } return true; };
+  return { room: { w, h, rects: [], circs: [], grid }, free, place: R };
+}
+
+module.exports = { createFakeWorld, roomFromMap, ROOM, PX };

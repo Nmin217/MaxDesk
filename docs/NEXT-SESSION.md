@@ -17,7 +17,15 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - Camera: owner wants it on the bench frame first as a TEST (flat on the front rail, no post), then under the desk top (`camera_mount/FIT.md`). Not bought or printed. Pi 5 not officially confirmed: use the powered hub.
 - **Next = `docs/BEFORE-DISASSEMBLY.md`**, in order. Volts and amps now record on every real drive (`robot/pi/power_log.js` -> `~/maxdesk-power/*.csv`); older floor drives have none.
 - Real desk app on the bench frame: `tools/bench_app.js`, FRAME ON BLOCKS (one LiDAR, 0.3 m/s, E-stop = jumper GPIO 27 to GND). Not run on the robot yet.
-- **Gap:** the desk app (`runtime.js` / `sim_core.js`) uses a fixed 16 x 10 m room with the desk starting 1.7 m / 1.9 m from a corner. The office map, Places and Follow exist only in `pi_bench.js`. They must be joined before the finished desk can be summoned across the office.
+- **Office map in the real desk app: BUILT, laptop-tested only, never on the robot.** `robot/pi/office_map.js` (tidy-up, "where am I?"),
+  `office_pose.js` (tracking, saving), `office_link.js` (runs it on its own core). On with `"officeMap": true` in desk.json, or
+  `tools/bench_app.js --office-map`. Off by default. Reads `office-map.json`; the untouched map stays as `office-map.raw.json`.
+  Home = where it first finds itself. It won't take a summon until it has found itself.
+- Try it without the robot: `node tools/office_demo.js <office-map.json>`, then http://localhost:8787.
+- **To do on the robot:** copy the real `~/.maxdesk/office-map.json` over; check "where am I?" from several spots; time the map work on the Pi;
+  then a slow floor test, best with the second LiDAR. The laptop used a map recovered from the 23 Dec picture (kept on the
+  owner's laptop, NOT in this public repo: it is their floor plan).
+- Still only in `pi_bench.js`: Places, WiFi phone finding, unseen-obstacle handling.
 - Charging plan: 5 A charger at the wall, 12 V plug at the back of the frame, second battery as a swap. No UPS on the desk. The plug and its switch are not chosen yet.
 - Final wiring: Pi and hub are fed from before the E-stop contactor (docs/ASSEMBLY-GUIDE.md stages 4 and 6).
 

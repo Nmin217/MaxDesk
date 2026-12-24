@@ -30,4 +30,7 @@ test('--no-estop-wire: nothing wired, no helper started, not stuck stopped', () 
   const i = createSafetyInputs({ pins: { ...DESK_PINS, ...s.pins }, noEstop: s.noEstop, spawnImpl: () => { throw new Error('should not start'); } });
   assert.equal(i.estopEngaged(), false); assert.equal(i.readBumpers(), null);
 });
+test('--office-map turns the recorded map on; off unless asked', () => {
+  assert.equal(benchSettings(user, { lidar: '/dev/x', officeMap: true }).officeMap, true); assert.equal(benchSettings(user, { lidar: '/dev/x' }).officeMap, undefined);
+});
 process.exit(failed ? 1 : 0);

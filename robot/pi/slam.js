@@ -20,17 +20,22 @@
  *     points land best on known walls. Wheels slip and drift; walls don't.
  *   - A turn only goes into the map when it fitted well (or while the map is still young), so one bad match doesn't
  *     smear the map. No loop closing: fine for an office, not for a building.
+ *   - mapRange (2026-12-24): points further away than this still help to find the pose, but are not drawn. Past ~6 m the
+ *     C1's rays are over 7 cm apart, so far things come out as loose dots and thin fans of floor.
  */
 
 const L_HIT = 0.9, L_MISS = -0.35, L_MIN = -2.5, L_MAX = 3.5, OCC = 0.6, FREE = -0.6;
 
-function createSlam({ cell = 0.05, size = 60, maxRange = 10, saved = null, searchM = 0.2, searchDeg = 8,
-  minScore = 0.45, youngTurns = 15 } = {}) {
+function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange, saved = null, searchM = 0.2, searchDeg = 8,
+  minScore = 0.45, youngTurns = 15, matchPoints = Infinity } = {}) {
   const N = Math.round(size / cell), HALF = N / 2;
   let lo = new Float32Array(N * N);    // log-odds
   let lik = new Float32Array(N * N);   // how wall-like each cell is, blurred: the matcher's score field
   let pose = { x: 0, y: 0, h: 0 }, lastOdom = null, turns = 0;
   let bx0 = N, by0 = N, bx1 = -1, by1 = -1;   // touched area, for image()
+  const id = saved && saved.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7);   // which map this is
+  const changed = new Set();                  // cells that became wall / floor / unknown since the last takeChanges()
+  const kind = v => (v > OCC ? 2 : v < FREE ? 1 : 0);
 
   const ix = x => Math.floor(x / cell) + HALF, iy = y => Math.floor(y / cell) + HALF;
   const inside = (i, j) => i >= 0 && j >= 0 && i < N && j < N;
@@ -41,6 +46,15 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, saved = null, searc
     for (const [di, dj, v] of KERN) {
       const a = i + di, b = j + dj;
       if (inside(a, b)) { const k = b * N + a; if (lik[k] < v) lik[k] = v; }
+    }
+  }
+  // A wall went away (a moved chair): the score field round it is worked out again, or the ghost would keep pulling the pose.
+  function unstamp(i, j) {
+    for (const [di, dj] of KERN) {
+      const a = i + di, b = j + dj; if (!inside(a, b)) continue;
+      let m = 0;
+      for (const [ei, ej, v] of KERN) { const p = a + ei, q = b + ej; if (v > m && inside(p, q) && lo[q * N + p] > OCC) m = v; }
+      lik[b * N + a] = m;
     }
   }
   function touch(i, j) { if (i < bx0) bx0 = i; if (j < by0) by0 = j; if (i > bx1) bx1 = i; if (j > by1) by1 = j; }
@@ -82,35 +96,42 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, saved = null, searc
 
   function integrate(pts, p, origin) {
     const c = Math.cos(p.h), s = Math.sin(p.h);
-    const ox = p.x + origin.x * c - origin.y * s, oy = p.y + origin.x * s + origin.y * c;
-    const i0 = ix(ox), j0 = iy(oy);
-    const hit = new Set();
+    const hit = new Set(), gone = new Set();
     for (const q of pts) {
-      const i1 = ix(p.x + q.x * c - q.y * s), j1 = iy(p.y + q.x * s + q.y * c);
+      const lx = q.ox === undefined ? origin.x : q.ox, ly = q.oy === undefined ? origin.y : q.oy;   // the LiDAR that saw it
+      const i0 = ix(p.x + lx * c - ly * s), j0 = iy(p.y + lx * s + ly * c);
+      const far = Math.hypot(q.x - lx, q.y - ly), cut = far > mapRange ? mapRange / far : 1;
+      const ex = lx + (q.x - lx) * cut, ey = ly + (q.y - ly) * cut;
+      const i1 = ix(p.x + ex * c - ey * s), j1 = iy(p.y + ex * s + ey * c);
       if (!inside(i1, j1)) continue;
       // free cells along the ray (Bresenham), not the end cell
       let x = i0, y = j0;
       const dx = Math.abs(i1 - i0), dy = -Math.abs(j1 - j0), sx = i0 < i1 ? 1 : -1, sy = j0 < j1 ? 1 : -1;
       let err = dx + dy;
       while (!(x === i1 && y === j1)) {
-        if (inside(x, y)) { const k = y * N + x; lo[k] = Math.max(L_MIN, lo[k] + L_MISS); touch(x, y); }
+        if (inside(x, y)) {
+          const k = y * N + x, was = lo[k]; lo[k] = Math.max(L_MIN, was + L_MISS); touch(x, y);
+          if (kind(was) !== kind(lo[k])) { changed.add(k); if (was > OCC) gone.add(k); }
+        }
         const e2 = 2 * err;
         if (e2 >= dy) { err += dy; x += sx; }
         if (e2 <= dx) { err += dx; y += sy; }
       }
-      hit.add(j1 * N + i1);
+      if (cut === 1) hit.add(j1 * N + i1);
     }
     for (const k of hit) {
       const was = lo[k];
       lo[k] = Math.min(L_MAX, lo[k] + L_HIT - L_MISS);   // undo this turn's miss on it too
       const i = k % N, j = (k - i) / N;
       touch(i, j);
-      if (lo[k] > OCC && !(was > OCC)) stamp(i, j);
+      if (kind(was) !== kind(lo[k])) changed.add(k);
+      if (lo[k] > OCC && !(was > OCC)) { stamp(i, j); gone.delete(k); }
     }
+    for (const k of gone) if (!(lo[k] > OCC)) unstamp(k % N, (k - k % N) / N);
   }
 
   function update(points, odom, t, origin = { x: 0, y: 0 }) {
-    const pts = points.filter(q => Number.isFinite(q.x) && Number.isFinite(q.y) && Math.hypot(q.x - origin.x, q.y - origin.y) <= maxRange);
+    const pts = points.filter(q => Number.isFinite(q.x) && Number.isFinite(q.y) && Math.hypot(q.x - (q.ox === undefined ? origin.x : q.ox), q.y - (q.oy === undefined ? origin.y : q.oy)) <= maxRange);
     // predict from the wheels: the odometry change since last turn, in the robot's own frame, applied to the map pose
     let guess = pose;
     if (lastOdom && odom) {
@@ -122,7 +143,7 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, saved = null, searc
     if (odom) lastOdom = { ...odom };
     if (pts.length < 20) { pose = guess; return { pose: { ...pose }, score: 0, matched: false }; }
     let r = { pose: guess, score: 0 };
-    if (turns >= 3) r = match(pts, guess);
+    if (turns >= 3) r = match(pts.length > matchPoints ? pts.filter((_, k) => k * matchPoints % pts.length < matchPoints) : pts, guess);   // evenly thinned
     const ok = turns < youngTurns || r.score >= minScore;
     pose = ok ? r.pose : guess;
     if (ok) integrate(pts, pose, origin);
@@ -150,11 +171,16 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, saved = null, searc
     update, image, occupied, known,
     get pose() { return { ...pose }; },
     get turns() { return turns; },
-    setPose(p) { pose = { ...p }; },
+    get id() { return id; },
+    get n() { return N; },
+    /** odom: the wheel reading that goes with p (left out = keep following from the last one). */
+    setPose(p, odom) { pose = { ...p }; if (odom) lastOdom = { ...odom }; },
+    kindAt: k => kind(lo[k]),
+    takeChanges() { const a = [...changed]; changed.clear(); return a; },
     toJSON() {
       const b = Buffer.alloc(N * N);
       for (let k = 0; k < N * N; k++) b[k] = Math.max(-127, Math.min(127, Math.round(lo[k] * 30))) & 255;
-      return { cell, n: N, pose, turns, lo8: b.toString('base64') };
+      return { cell, n: N, id, pose, turns, lo8: b.toString('base64') };
     }
   };
 }

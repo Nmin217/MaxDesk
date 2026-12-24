@@ -190,6 +190,7 @@ function mapKey(){return 'summonMap:'+sceneKey}
 function clearMapArrays(){smap.fill(0);seen.fill(0);traffic.fill(0);mapBorn.fill(-1e9);seenAt.fill(-1e9);lfAt=-99;mapChanged=false}   // lfAt: rebuild the matching field from the new map
 function forgetMap(){clearMapArrays();try{localStorage.removeItem(mapKey())}catch(e){}}
 function saveMap(){
+  if(extMap)return;
   try{
     const n=GW*GH,a=new Uint8Array(3*n);
     for(let i=0;i<n;i++){a[i]=smap[i]>0?1:0;a[n+i]=seen[i];a[2*n+i]=Math.min(255,Math.round(traffic[i]*6))}
@@ -339,6 +340,7 @@ function spanRect(ox,oy,c,s,r){
   return t0>t1?null:[t0,t1];
 }
 function mapUpdate(){
+  if(extMap)return;   // the office map is kept by robot/pi/office_pose.js
   if(locLost||locSuspect)return;   // lost, or the scan disagrees with the map: anything drawn now would land in the wrong place
   for(const[ox,oy,c,s,d0,d1]of clrRays)for(let d=d0;d<d1;d+=5){
     const gx=(ox+c*d)/CS|0,gy=(oy+s*d)/CS|0;
@@ -394,6 +396,18 @@ function hwScan(rays){if(!HWIN||!Array.isArray(rays))return;HWIN.rays=rays;HWIN.
 // and the swept-footprint check only: never matched to the map or stored in it (a table edge isn't a floor-level wall).
 function hwUpperScan(rays){if(!HWIN||!Array.isArray(rays))return;HWIN.up=rays;HWIN.upAt={x:T.x,y:T.y,th:T.th}}
 function hwBattery(b){if(HWIN)HWIN.bat=b&&typeof b==='object'?b:null}
+// Office map (2026-12-24, robot/pi/office_pose.js): the map recorded by driving round, and the position found on it, come from
+// outside. The brain then neither draws its own map, nor saves it, nor matches the scan itself: it plans on what it is given.
+let extMap=false;
+function hwOfficeMap(on){extMap=!!on;if(extMap){clearMapArrays();planG=null;rp=0;locLost=true;locState='lost'}}
+// list: [cell, kind, cell, kind, ...]: 0 = unknown, 1 = floor, 2 = wall or thing
+function hwMapCells(list){if(!extMap)return;for(let i=0;i<list.length;i+=2){const k=list[i],v=list[i+1];if(!(k>=0&&k<GW*GH))continue;
+  smap[k]=v===2?.001:0;seen[k]=v?1:0}}
+function hwPose(x,y,th){if(!HWIN||!extMap||![x,y,th].every(Number.isFinite))return;   // metres; th keeps its number of full turns
+  T.x=x/M_PER_PX;T.y=y/M_PER_PX;T.th+=ang(th,T.th);
+  if(locLost){locLost=false;locState='locked';headTarget=T.th;setSt(active?'Found my position again: carrying on':'Found my position on the office map','ok')}}
+function hwLost(text){if(!extMap)return;if(!locLost){locLost=true;path=[];rp=0;setSt('Lost: the LiDAR no longer matches the office map. Stopped','bad')}locState='lost';if(text)batAlert(text)}
+function hwHome(x,y){HOME.x=((x/M_PER_PX/CS|0)+.5)*CS;HOME.y=((y/M_PER_PX/CS|0)+.5)*CS;homeDistAt=-99}
 // Desk frame (metres) -> map (px) at pose P. The desk's forward is screen -y at th=0, th is clockwise on the y-down map.
 function deskToWorld(p,q,P){const c=Math.cos(P.th),s=Math.sin(P.th);return[P.x+(p*s-q*c)/M_PER_PX,P.y+(-p*c-q*s)/M_PER_PX]}
 // The real scan, placed where the desk was when it arrived, becomes this step's hits and free-space rays.
@@ -551,6 +565,7 @@ function acceptGlobal(g){
   setSt(active?'Found my position again: carrying on':'Found my position again','ok');
   return true}
 function locStep(dt){
+  if(extMap)return false;   // hwPose() / hwLost() say where it is
   if((G===T&&!HWIN)||!locOn()){locState='off';locLost=false;locSuspect=false;return false}
   if(jolt){jolt=false;locSuspect=true;locT=.2}   // felt a shove: stop mapping and check the position right now
   if(!locLost)gsJob=null;
@@ -728,13 +743,17 @@ function markZones(occ){for(const z of zones){const x0=Math.max(0,Math.floor(z.x
 const BAT_PER_PX=0.0105,BAT_DETOUR=1.4,BAT_RESERVE=8;
 let homeDist=null,homeDistAt=-99,batCheckAt=-99,alertText='';
 const DIST_DILATE=[];for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)if(a*a+b*b<=4)DIST_DILATE.push([a,b]);
-function computeHomeDist(){   // Dijkstra over free cells (obstacles grown ~ by the desk's half-width) from the dock
+let homeDistG=null;   // real desk: a rebuild in progress, a few ms per control step (it takes 25 ms in one go on the office floor)
+function computeHomeDist(){const g=homeDistJob(Infinity);while(!g.next().done);}
+function* homeDistJob(budgetMs){   // Dijkstra over free cells (obstacles grown ~ by the desk's half-width) from the dock
   const occ=buildOccupancy(),blk=new Uint8Array(GW*GH);
   for(let i=0;i<GW*GH;i++)if(occ[i]){const cx=i%GW,cy=i/GW|0;for(const[a,b]of DIST_DILATE){const x=cx+a,y=cy+b;if(x>=0&&x<GW&&y>=0&&y<GH)blk[y*GW+x]=1}}
   const D=new Float64Array(GW*GH).fill(Infinity),hx=Math.min(GW-1,HOME.x/CS|0),hy=Math.min(GH-1,HOME.y/CS|0),h0=hy*GW+hx;blk[h0]=0;D[h0]=0;
   const Q=[[0,h0]],push=(d,i)=>{Q.push([d,i]);let k=Q.length-1;while(k>0){const p=(k-1)>>1;if(Q[p][0]<=Q[k][0])break;[Q[p],Q[k]]=[Q[k],Q[p]];k=p}},
     pop=()=>{const t=Q[0],l=Q.pop();if(Q.length){Q[0]=l;let k=0;for(;;){const a=2*k+1,b=a+1;let m=k;if(a<Q.length&&Q[a][0]<Q[m][0])m=a;if(b<Q.length&&Q[b][0]<Q[m][0])m=b;if(m===k)break;[Q[m],Q[k]]=[Q[k],Q[m]];k=m}}return t};
-  while(Q.length){const[d,i]=pop();if(d>D[i])continue;const x=i%GW,y=i/GW|0;
+  let tj=performance.now(),nj=0;
+  while(Q.length){if((++nj&255)===0&&performance.now()-tj>budgetMs){yield;tj=performance.now()}
+    const[d,i]=pop();if(d>D[i])continue;const x=i%GW,y=i/GW|0;
     for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=GW||ny>=GH)continue;const j=ny*GW+nx;if(blk[j])continue;
       const nd=d+(dx&&dy?1.414:1)*CS;if(nd<D[j]){D[j]=nd;push(nd,j)}}}
   homeDist=D;homeDistAt=time;
@@ -1458,7 +1477,7 @@ if(active&&!estop&&!recovery){
 batStep(dt);
 // Trip distance, and the "always enough to get home" rule while travelling.
 if(trip){trip.dist+=Math.hypot(T.x-trip.lx,T.y-trip.ly);trip.lx=T.x;trip.ly=T.y;if(!active&&parkTh===null)endTrip('ended')}
-if(time-homeDistAt>1)computeHomeDist();
+if(!HWIN){if(time-homeDistAt>1)computeHomeDist()}else{if(!homeDistG&&time-homeDistAt>1)homeDistG=homeDistJob(2);if(homeDistG&&homeDistG.next().done)homeDistG=null}
 if(active&&!estop&&(mode==='user'||mode==='tour')&&time-batCheckAt>.5){batCheckAt=time;
   if(bat.r<batteryNeedHome(T.x,T.y)+BAT_RESERVE){const wasExploring=mode==='tour'&&frontierMode();endTrip('battery');batAlert('Battery low: heading back to the charger. It won\'t come to you until it has charged.');startReturn();setSt('Battery low - heading back to the charger','warn');if(wasExploring){resumeExplore=true;batAlert(manualDock()?'Battery low: plug me in at the dock. Unplug me once I\'m charged and I\'ll carry on learning the room.':'Battery low: charging, then I\'ll carry on learning the room.')}}}
 // Recharge and resume: an exploration the battery cut short carries on from where it was once the desk is back to 80%.

@@ -14,7 +14,8 @@
  *     "pins": { "front": 5, "back": 6, "left": 12, "right": 26, "estop": 27, "cord": 4 },
  *     "lidars": [ { "name": "low_fl", "port": "/dev/lidar_low_fl", "layer": "low", "x": -0.254, "y": 0.572, "yaw": 0 }, ... ],
  *     "lidarBaud": 460800, "port": 8787,
- *     "maxSpeed": 1.0 }   (fastest any wheel may go, m/s: 1.0 is the most, lower for a careful test)
+ *     "maxSpeed": 1.0,    (fastest any wheel may go, m/s: 1.0 is the most, lower for a careful test)
+ *     "officeMap": true } (use the map recorded with tools/pi_bench.js --map, office-map.json in this folder: office_pose.js)
  * List only the LiDARs actually fitted in "lidars": a listed unit that never sends holds the wheels (safe, on purpose).
  * A LiDAR entry may have "ignore": [[from, to, range], ...] = where it sees the desk itself (lidar_bus.js; find them
  * with `node tools/lidar_check.js --find-ignore`, docs/PI5-SETUP.md section 6).
@@ -90,7 +91,9 @@ function waitForBridge(port, tries = 150) {
 (async () => {
   const s = loadSettings();
   console.log(`MaxDesk ${SIM ? '(PRETEND hardware)' : `(CAN ${s.can.iface}, SPARK firmware ${s.can.firmware})`}, ${s.frameInfo.label}`);
-  const bridge = spawn(process.execPath, [path.join(root, 'bridge/bridge_sim.js')], { env: { ...process.env, PORT: String(s.port) }, stdio: ['ignore', 'inherit', 'inherit'] });
+  const mapFile = s.officeMap && !SIM ? path.join(dataDir, 'office-map.json') : null, officeMap = mapFile && fs.existsSync(mapFile) ? mapFile : null;
+  if (mapFile && !officeMap) console.log(`"officeMap" is on but there is no ${mapFile}: using the app's own room map.`);
+  const bridge = spawn(process.execPath, [path.join(root, 'bridge/bridge_sim.js')], { env: { ...process.env, PORT: String(s.port), ...(officeMap ? { MAXDESK_ROOM: 'office' } : {}) }, stdio: ['ignore', 'inherit', 'inherit'] });
   // The service runs this at raised priority (Nice=-10, systemd/maxdesk.service); the phone-app server goes back to
   // normal, so a busy phone can't delay a control step. Lowering a child's priority needs no special rights.
   try { if (os.getPriority(process.pid) < 0) os.setPriority(bridge.pid, 0); } catch (_) { /* not allowed or gone: harmless */ }
@@ -108,7 +111,7 @@ function waitForBridge(port, tries = 150) {
   if (!token) try { token = fs.readFileSync(path.join(dataDir, 'bridge-token.txt'), 'utf8').trim(); } catch (_) {}
   const mapDir = SIM ? fs.mkdtempSync(path.join(os.tmpdir(), 'maxdesk-sim-')) : dataDir;
   // Wheel problems history (jams, stalls, faults, missing) kept with the desk's other files, so it survives restarts.
-  const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + s.port, dataDir: mapDir, token: token || undefined, bay: s.bayOptions,
+  const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + s.port, dataDir: mapDir, token: token || undefined, bay: s.bayOptions, officeMap,
     expectedModules: s.moduleList.map(m => m.name), wheelEventsFile: path.join(mapDir, 'wheel-events.json') });
   if (!(await rt.start())) { console.error('The desk software could not reach the bridge.'); return shutdown(1); }
   console.log('Running. Pair a phone with the code the bridge printed. Ctrl+C (or systemctl stop maxdesk) to stop.');
@@ -123,7 +126,7 @@ function waitForBridge(port, tries = 150) {
     try { rt.stop(); } catch (_) {}
     for (const p of [bus, lidar, inputs]) { try { p.close(); } catch (_) {} }   // helpers stop; SPARKs disable within 0.1 s
     try { bridge.kill(); } catch (_) {}
-    setTimeout(() => process.exit(code), 300);
+    Promise.all([rt.closeOffice(), new Promise(r => setTimeout(r, 300))]).then(() => process.exit(code));   // the office map gets saved first
   }
   process.on('SIGINT', () => shutdown(0));
   process.on('SIGTERM', () => shutdown(0));

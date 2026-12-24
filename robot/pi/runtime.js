@@ -13,6 +13,7 @@ const { createBayWatch } = require('./bay_watch');
 const { createWheelWatch } = require('./wheel_watch');
 const { closestGap } = require('./clearance');
 const { createSurfaceMap } = require('./surface_map');
+const { createOfficeLink } = require('./office_link');
 const { createWheelCheck } = require('./wheel_check');
 const { stopReason } = require('./stop_reason');
 const { createBatteryLog } = require('./battery_log');
@@ -112,6 +113,9 @@ function loadSim() {
       hwUpperScan: function (rays) { hwUpperScan(rays); },
       hwUpperToMap: function (on) { upToMap = !!on; },   // bench only (tools/pi_dry_run.js --real-lidar): upper points become walls
       hwBattery: function (b) { hwBattery(b); },
+      hwOfficeMap: function (on) { hwOfficeMap(on); }, hwMapCells: function (l) { hwMapCells(l); }, hwHome: function (x, y) { hwHome(x, y); },
+      hwPose: function (x, y, th) { hwPose(x, y, th); }, hwLost: function (t) { hwLost(t); },
+      roomSize: function () { return { w: W * 0.02, h: H * 0.02, cell: CS * 0.02, gw: GW, gh: GH }; },
       getExtras: function () { return extraStateJSON(); },
       getPerf: function () { return perfMs; },   // ms in the brain's big jobs this step (dry run timing)
       // The room plan the app draws (same format as the browser simulator's /v1/sim/map): '#' obstacle,
@@ -184,6 +188,8 @@ function createRuntime({
   bay = {},   // bay watch options (bay_watch.js); null turns it off. Only used with real sensors (hardware input).
   batteryLogFile,    // where the battery graph is saved (default <dataDir>/battery-log.json; null = memory only)
   wheelEventsFile,   // where the Wheel problems history is saved (default <dataDir>/wheel-events.json; null = memory only)
+  officeMap = null,  // the office map file made by tools/pi_bench.js --map (office_pose.js); null = the app's own room map
+  officeSync = false, // tests: do the office map's work in this thread
   onSimCommand = null,   // the dry run: app commands for its pretend room (sim_me, sim_strangers)
   blackBox = true,   // record the last 60 s and save it to <dataDir>/blackbox when something goes wrong (black_box.js)
   expectedModules = (process.env.MAXDESK_MODULES || 'FL,FR,RL,RR').split(',').map(x => x.trim()).filter(Boolean)   // the hardware check expects these
@@ -197,7 +203,9 @@ function createRuntime({
   if (!Number.isFinite(hz) || hz <= 0) throw new Error('hz must be positive');
 
   global.localStorage = createStorage(dataDir);
-  const sim = loadSim();
+  const roomWas = globalThis.MAXDESK_ROOM;
+  if (officeMap) globalThis.MAXDESK_ROOM = 'office';   // the app's big room (32 x 20 m): the office map goes in it
+  let sim; try { sim = loadSim(); } finally { globalThis.MAXDESK_ROOM = roomWas; }
   const slew = createSlewLimiter();
   const jam = createJamDetector();
   // Each wheel's direction / speed / state for the app, and the saved list of wheel problems (wheel_watch.js).
@@ -226,6 +234,18 @@ function createRuntime({
   // Hardware input: an IO that drives real motors (pi_io.js) also feeds the brain real sensors instead of its pretend room.
   const hwMode = !!io.isHardware;
   if (hwMode) sim.setHardwareInput(true);
+  // Office map: the position and the walls come from it instead of from the brain's own map (office_pose.js).
+  const office = officeMap && hwMode ? createOfficeLink({ file: officeMap, room: sim.roomSize(), sync: officeSync }) : null;
+  if (office) sim.hwOfficeMap(true);   // lost until it has found itself
+  let officeOdom = null;
+  function officeStep() {              // every tick: pass on whatever the map side has worked out since
+    const r = office.poll(officeOdom, nowMs() / 1000); if (!r) return;
+    if (r.cells) sim.hwMapCells(r.cells);
+    if (r.home) sim.hwHome(r.home.x, r.home.y);
+    if (r.lost) sim.hwLost();
+    if (r.pose) sim.hwPose(r.pose.x, r.pose.y, r.pose.th);
+    if (r.help) sim.hwLost(r.help);
+  }
   let lastPose = null, lastScanSeq, lidarAgeMs = Infinity, batT = 0, lastUpSeq, upAgeMs = null;   // upAgeMs null = no upper LiDARs
   let viewLow = null, viewHigh = null, lastViewMs = -Infinity;   // the last real scans, for the app's LiDAR view
   // Walls where the LiDARs really hit them, in 5 cm cells, sent with the room plan so the app draws them in the right place.
@@ -303,6 +323,7 @@ function createRuntime({
         sim.hwOdometry(c * dxF + sn * dyF, -sn * dxF + c * dyF, wrapPi(p.theta - lastPose.theta));
       }
       lastPose = p;
+      officeOdom = { x: p.x, y: p.y, h: p.theta + Math.PI / 2 };
     }
     // LiDAR: a new scan goes to the brain without the returns that land on the desk itself.
     let l = null;
@@ -313,7 +334,9 @@ function createRuntime({
       if (l.seq !== lastScanSeq) {
         lastScanSeq = l.seq;
         bayRays = l.rays;
-        sim.hwScan(l.rays.filter(r => !(r[4] && Math.abs(r[2]) <= DESK_HALF_FWD && Math.abs(r[3]) <= DESK_HALF_LEFT)));
+        const rays = l.rays.filter(r => !(r[4] && Math.abs(r[2]) <= DESK_HALF_FWD && Math.abs(r[3]) <= DESK_HALF_LEFT));
+        if (office && officeOdom) office.push(rays, officeOdom, nowMs() / 1000);
+        sim.hwScan(rays);
       }
     } else { lidarAgeMs = Infinity; viewLow = null; }
     // The LiDARs under the desk top, if fitted: obstacles at desk-top height (tables, counters) for the planner only.
@@ -331,6 +354,7 @@ function createRuntime({
     let lu = null;
     if (typeof io.readLidarUnits === 'function') { try { lu = io.readLidarUnits(); } catch (_) { lu = null; } }
     lidarUnits = Array.isArray(lu) && lu.length ? lu : null;
+    if (office) officeStep();
     if ((batT -= dt) <= 0) { batT = 1; try { lastBattery = io.readBattery(); sim.hwBattery(lastBattery); } catch (_) {} }
   }
   let connected = false;
@@ -416,7 +440,7 @@ function createRuntime({
       // The room plan: without it the app drew the bridge's own idle practice room (only the part seen from its dock).
       if (r.status === 200 && nowMs() - lastMapPushMs >= MAP_PUSH_MS) {
         lastMapPushMs = nowMs();
-        try { const m = sim.getMap(); await httpJson('POST', bridgeUrl + '/v1/sim/map', token, { ...m, surface: surfaceMap.json(m) }); } catch (_) {}
+        try { const m = sim.getMap(); await httpJson('POST', bridgeUrl + '/v1/sim/map', token, { ...m, surface: office ? office.surface() : surfaceMap.json(m) }); } catch (_) {}
       }
       return r.status === 200;
     } catch (_) { return false; }
@@ -676,6 +700,8 @@ function createRuntime({
     get connected() { return connected; },
     get followOn() { return follow.on; },
     get sim() { return sim; },
+    get office() { return office; },
+    closeOffice() { return office ? office.close().catch(e => console.log('Office map: not saved: ' + e.message)) : Promise.resolve(); },   // after stop()
     get hardware() { return { ...hwState, lidarAgeMs, hwMode }; },
     get blackBox() { return bb; },
     // Bench setup (2026-12-10): the real modules' state from the roboRIO (mirror_link.py -> bridge -> pi_dry_run.js),

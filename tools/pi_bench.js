@@ -766,7 +766,7 @@ function main() {
       mapFile = opt('--map-file', '') || path.join(require('os').homedir(), '.maxdesk', 'office-map.json');
       let saved = null;
       if (!argv.includes('--map-new')) try { saved = JSON.parse(fs.readFileSync(mapFile, 'utf8')); } catch (_) { saved = null; }
-      try { slam = createSlam({ saved }); } catch (e) { console.log('Office map: the saved map could not be used (' + e.message + '): starting a new one.'); slam = createSlam(); saved = null; }
+      try { slam = createSlam({ saved, mapRange: 6 }); } catch (e) { console.log('Office map: the saved map could not be used (' + e.message + '): starting a new one.'); slam = createSlam({ mapRange: 6 }); saved = null; }
       console.log(saved ? `Office map: carrying on with the saved map (${mapFile}). It assumes the robot was not moved while off.`
         : 'Office map: starting a NEW map here. Drive slowly round the office; it is saved every 30 s.');
       if (!saved && fs.existsSync(mapFile)) { fs.copyFileSync(mapFile, mapFile + '.old'); console.log('Office map: the old map is kept as ' + mapFile + '.old'); }
