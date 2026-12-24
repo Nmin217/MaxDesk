@@ -279,7 +279,7 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
  <section class="panel plan-panel">
   <div class="panel-head"><h2 class="eyebrow">Room plan · live</h2><span><span id="closestGap" class="closest" hidden></span> <span class="eyebrow" style="color:var(--faint)">1 m grid</span></span></div><div id="stopWhy" class="stop-why" role="status" hidden></div>
   <div class="plan"><canvas id="map" aria-label="Room plan. Tap to set where to summon the desk."></canvas><div class="plan-hint"><b class="simtag" id="planTag">SIM</b> Tap to place yourself</div></div>
-  <div class="legend"><span><i style="background:var(--wall)"></i>Wall / object</span><span><i style="background:var(--floor);outline:1px solid var(--line2)"></i>Seen floor</span><span class="plan-key" hidden><i style="background:#58c7e8"></i>Short wall: clear panel</span><span class="plan-key" hidden><i style="background:#8fa3ad"></i>Short wall: rail</span><span class="plan-key" hidden><i style="background:#c98b52"></i>Door</span><span class="plan-key" hidden><i style="outline:1px dashed #a9b8bd"></i>From video, about here</span><span><i style="background:var(--busy)"></i>Busy</span><span><i class="dot" style="background:var(--lidar)"></i>LiDAR</span><span><i style="background:var(--accent)"></i>Desk</span><span><i class="dot" style="background:var(--ink)"></i>You</span><span><i style="background:var(--zone)"></i>No-go</span></div>
+  <div class="legend"><span><i style="background:var(--wall)"></i>Wall / object</span><span><i style="background:var(--floor);outline:1px solid var(--line2)"></i>Seen floor</span><span class="plan-key" hidden><i style="background:#58c7e8"></i>Short wall: clear panel</span><span class="plan-key" hidden><i style="background:#8fa3ad"></i>Short wall: rail</span><span class="plan-key" hidden><i style="background:#c98b52"></i>Door</span><span class="plan-key" hidden><i style="background:#3c6874;border-radius:50%"></i>Something else scanned</span><span class="plan-key" hidden><i style="outline:1px dashed #a9b8bd"></i>From video, about here</span><span><i style="background:var(--busy)"></i>Busy</span><span><i class="dot" style="background:var(--lidar)"></i>LiDAR</span><span><i style="background:var(--accent)"></i>Desk</span><span><i class="dot" style="background:var(--ink)"></i>You</span><span><i style="background:var(--zone)"></i>No-go</span></div>
   <button class="btn subtle small" id="planScan" type="button" style="margin-top:10px" hidden>Show raw scan</button>
   <div id="mapinfo">The map fills in as the desk explores.</div>
   <div class="zones">
@@ -325,7 +325,7 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
   <div class="lidar-stats"><div><span class="eyebrow">Points</span><strong id="lidarPoints">—</strong></div><div><span class="eyebrow">Farthest</span><strong id="lidarRange">—</strong></div><div><span class="eyebrow">Updated</span><strong id="lidarAge">Waiting</strong></div></div>
   <div class="lidar-wrap"><canvas id="lidarCanvas" aria-label="3D view of the LiDAR points around the desk"></canvas><button id="lidarFollowBtn" class="lidar-follow" type="button" hidden>Follow desk</button><button id="lidarByUnitBtn" class="lidar-byunit" type="button" aria-pressed="false" title="Each LiDAR in its own colour: a wall drawn twice in two colours means a LiDAR's mounting setting is off">Colour each LiDAR</button><div class="lidar-legend" id="lidarLegend"><span class="by-layer"><i class="lidar-key low"></i>Floor LiDARs (23 cm)</span><span class="by-layer"><i class="lidar-key high"></i>Under the desk top</span><span class="by-unit"><i class="lidar-key" style="background:linear-gradient(90deg,#4fd8ff 25%,#ff5fd2 25% 50%,#a6f04a 50% 75%,#ffd23f 75%)"></i>Each LiDAR (puck = same colour)</span><span><i class="lidar-key wall"></i>Walls &amp; objects</span><span><i class="lidar-key person"></i>Person</span><span><i class="lidar-key robot"></i>Desk</span></div></div>
   <div id="lidarStatus" class="lidar-status" role="status" aria-live="polite">Waiting for the LiDARs…</div>
-  <p class="small lidar-note">Each RPLIDAR C1 sees one flat slice at its own height: about 500 points a turn, up to 12 m, within a few cm. Anything above or below its slice (a tabletop, a low box) is invisible to it. Walls and objects are the saved map stood up as blocks, all drawn 1 m tall (the LiDARs see where things are, not how tall they are). A person is drawn where the LiDARs see legs. <b>Colour each LiDAR</b> (top left): if a wall shows twice in two colours, one LiDAR's mounting setting is off; on the Pi run <code>node tools/lidar_check.js --align</code>. A picture of the scans, not a safety system.</p>
+  <p class="small lidar-note">Each RPLIDAR C1 sees one flat slice at its own height: about 500 points a turn, up to 12 m, within a few cm. Anything above or below its slice (a tabletop, a low box) is invisible to it. Walls and objects are the saved map stood up as tidy blocks; their heights are made up (the LiDARs see where things are, not how tall they are). A person is drawn where the LiDARs see legs. <b>Colour each LiDAR</b> (top left): if a wall shows twice in two colours, one LiDAR's mounting setting is off; on the Pi run <code>node tools/lidar_check.js --align</code>. A picture of the scans, not a safety system.</p>
  </section>
 </section>
 
@@ -595,6 +595,36 @@ const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim
 // The drawn floor plan (robot/pi/office_plan.js) goes over the scan when the desk sends one. Its clear panels and low rail are short walls the desk won't cross; the rest is only a picture.
 let showScan=localStorage.getItem('planScan')==='1';
 const planOn=()=>!showScan&&mapData&&Array.isArray(mapData.plan)&&mapData.plan.length>0;
+// ---- Tidy scan: the LiDAR map's 5 cm cells as straight, clean strokes instead of thousands of dots (picture only; the desk still steers by the full scan).
+function segDist(x,y,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy,u=l?Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/l)):0;return Math.hypot(x-a[0]-u*dx,y-a[1]-u*dy)}
+function inShape(x,y,pts){let c=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const a=pts[i],b=pts[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+// -> [[x0,y0,x1,y1,width]] in room metres. With a drawn plan: only what is inside its rooms and not already drawn there.
+function tidyScan(fine,plan){
+ const q=fine.cell_m,cl=fine.cells,left=new Map(),segs=[],areas=['floor','item','low','ramp'],has=Array.isArray(plan)&&plan.length>0,floors=has?plan.filter(s=>s.kind==='floor'):[];
+ const drawnAlready=(x,y)=>plan.some(s=>{if(s.kind==='floor'||s.kind==='note')return false;const n=s.pts.length,area=areas.includes(s.kind);if(area&&inShape(x,y,s.pts))return true;for(let i=area?0:1;i<n;i++)if(segDist(x,y,s.pts[(i+n-1)%n],s.pts[i])<.3)return true;return false});
+ for(let k=0;k+1<cl.length;k+=2){const x=(cl[k]+.5)*q,y=(cl[k+1]+.5)*q;if(has&&((floors.length&&!floors.some(s=>inShape(x,y,s.pts)))||drawnAlready(x,y)))continue;left.set(cl[k]+cl[k+1]*100000,[x,y])}
+ const fit=P=>{let mx=0,my=0,xx=0,xy=0,yy=0;for(const p of P){mx+=p[0];my+=p[1]}mx/=P.length;my/=P.length;for(const p of P){const a=p[0]-mx,b=p[1]-my;xx+=a*a;xy+=a*b;yy+=b*b}
+  const th=.5*Math.atan2(2*xy,xx-yy),c=Math.cos(th),s=Math.sin(th);let a0=1e9,a1=-1e9,b0=1e9,b1=-1e9;for(const p of P){const a=(p[0]-mx)*c+(p[1]-my)*s,b=(p[1]-my)*c-(p[0]-mx)*s;a0=Math.min(a0,a);a1=Math.max(a1,a);b0=Math.min(b0,b);b1=Math.max(b1,b)}
+  return{mx,my,c,s,a0,a1,b0,b1,len:a1-a0,wide:b1-b0}};
+ const add=(P,depth)=>{const f=fit(P);
+  if(f.wide>.22&&f.len>.4&&depth<9&&P.length>5){let best=null;for(let u=1;u<8;u++){const at=f.a0+f.len*u/8,A=[],B=[];for(const p of P)((p[0]-f.mx)*f.c+(p[1]-f.my)*f.s<at?A:B).push(p);if(!A.length||!B.length)continue;const fa=fit(A),fb=fit(B),cost=fa.wide*fa.len+fb.wide*fb.len+.02*Math.abs(u-4);if(!best||cost<best.cost)best={cost,A,B}}
+   if(best){add(best.A,depth+1);add(best.B,depth+1);return}}
+  if(P.length<3)return;
+  const m=(f.b0+f.b1)/2,at=a=>[f.mx+a*f.c-m*f.s,f.my+a*f.s+m*f.c],a=at(f.a0),b=at(f.a1);segs.push([a[0],a[1],b[0],b[1],Math.max(.12,Math.min(.18,f.wide))])};
+ while(left.size){const[k0,p0]=left.entries().next().value;left.delete(k0);const P=[p0],st=[k0];
+  while(st.length){const k=st.pop();for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const n=k+dx+dy*100000,p=left.get(n);if(p){left.delete(n);P.push(p);st.push(n)}}}
+  if(P.length>=5)add(P,0)}
+ // Nearly level or upright strokes are made exactly so, and pieces of one wall become one stroke.
+ const flat=[[],[]],rest=[];
+ for(const s of segs){const dx=Math.abs(s[2]-s[0]),dy=Math.abs(s[3]-s[1]),l=Math.hypot(dx,dy);if(l>.5&&Math.min(dx,dy)<l*.16){const v=dy>dx?1:0;flat[v].push({c:(s[1-v]+s[3-v])/2,a:Math.min(s[v],s[2+v]),b:Math.max(s[v],s[2+v]),w:s[4]})}else rest.push(s)}
+ flat.forEach((L,v)=>{L.sort((p,r)=>p.a-r.a);for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;){const p=L[i],r=L[j];if(Math.abs(p.c-r.c)<.15&&r.a-p.b<.45){const lp=p.b-p.a,lr=r.b-r.a;p.c=(p.c*lp+r.c*lr)/(lp+lr);p.b=Math.max(p.b,r.b);p.w=Math.max(p.w,r.w);L.splice(j,1);j=i+1}else j++}
+  for(const p of L)rest.push(v?[p.c,p.a,p.c,p.b,p.w]:[p.a,p.c,p.b,p.c,p.w])});
+ return rest}
+let tidyFor=null,tidySegs=[];
+function tidyOf(m){if(tidyFor!==m){tidyFor=m;tidySegs=tidyScan(m.surface,m.plan)}return tidySegs}
+const fineOf=m=>m&&m.surface&&Array.isArray(m.surface.cells)&&m.surface.cells.length?m.surface:null;
+// Live laser hits that sit side by side on one surface, joined: [[[x,y],...]], one point = a hit on its own.
+function joinHits(hits){const H=hits.slice().sort((a,b)=>a.a-b.a),out=[];let run=null,last=null;for(const h of H){if(last&&Math.hypot(h.x-last.x,h.y-last.y)<.15+.045*h.r)run.push([h.x,h.y]);else out.push(run=[[h.x,h.y]]);last=h}return out}
 function planPath(g,s,sx,sy){g.beginPath();s.pts.forEach((p,i)=>i?g.lineTo(p[0]*sx,p[1]*sy):g.moveTo(p[0]*sx,p[1]*sy));if(s.kind==='floor'||s.kind==='item'||s.kind==='low'||s.kind==='ramp')g.closePath()}
 function drawPlanShapes(g,plan,sx,sy,W){
  const k=Math.min(2,window.devicePixelRatio||1),line={wall:[css('--wall'),.16],door:['#c98b52',.16],clear:['#58c7e8',.09],rail:['#8fa3ad',.09]};
@@ -611,17 +641,22 @@ function drawPlanShapes(g,plan,sx,sy,W){
    used.push(b);g.fillStyle='rgba(6,19,26,.72)';g.fillRect(b[0],b[1],w,h);g.fillStyle=css('--ink');g.fillText(s.name,x,y);break}}
  g.restore()}
 $('planScan').addEventListener('click',()=>{showScan=!showScan;localStorage.setItem('planScan',showScan?'1':'0');mapLayer=null;planKeys()});
-function planKeys(){const has=!!(mapData&&Array.isArray(mapData.plan)&&mapData.plan.length);$('planScan').hidden=!has;$('planScan').textContent=showScan?'Show floor plan':'Show raw scan';document.querySelectorAll('.plan-key').forEach(e=>{e.hidden=!planOn()})}
+function planKeys(){const has=!!(mapData&&Array.isArray(mapData.plan)&&mapData.plan.length);$('planScan').hidden=!has&&!fineOf(mapData);$('planScan').textContent=showScan?(has?'Show floor plan':'Show tidy map'):'Show raw scan';document.querySelectorAll('.plan-key').forEach(e=>{e.hidden=!planOn()})}
 function buildMapLayer(Wp,Hp){const m=mapData;if(!m)return null;const drawn=planOn();const c=document.createElement('canvas');c.width=Wp;c.height=Hp;const g=c.getContext('2d');
  g.fillStyle=css('--unknown');g.fillRect(0,0,Wp,Hp);const cw=Wp/m.gw,ch=Hp/m.gh,floor=css('--floor'),wall=css('--wall'),busyC=css('--busy');
+ const bare=!drawn&&!showScan&&fineOf(m),rooms=drawn&&m.plan.some(s=>s.kind==='floor');   // bare: no plan, tidy lines on plain floor. rooms: the drawn floor is enough
  if(drawn){g.fillStyle='#1b434a';for(const s of m.plan)if(s.kind==='floor'){planPath(g,s,cw*m.gw/m.width_m,ch*m.gh/m.height_m);g.fill()}g.globalAlpha=.45}   // outside the drawn rooms: only faintly
- for(let y=0;y<m.gh;y++){const row=m.rows[y];for(let x=0;x<m.gw;x++){const v=row[x];if(v==='.'||v==='#')continue;g.fillStyle=v==='+'?busyC:floor;g.fillRect(Math.floor(x*cw),Math.floor(y*ch),Math.ceil(cw),Math.ceil(ch))}}
+ for(let y=0;y<m.gh;y++){const row=m.rows[y];for(let x=0;x<m.gw;x++){let v=row[x];if(v==='#'&&bare){let n=0;for(let dy=-1;dy<2;dy++)for(let dx=-1;dx<2;dx++){const w=(m.rows[y+dy]||'')[x+dx];if(w&&w!=='.'&&w!=='#')n++}if(n>3)v=' '}if(v==='.'||v==='#'||(rooms&&v!=='+'))continue;g.fillStyle=v==='+'?busyC:floor;g.fillRect(Math.floor(x*cw),Math.floor(y*ch),Math.ceil(cw),Math.ceil(ch))}}
  g.globalAlpha=1;g.strokeStyle=css('--grid');g.lineWidth=1;g.beginPath();const sx=Wp/m.width_m,sy=Hp/m.height_m;for(let mx=1;mx<m.width_m;mx++){g.moveTo(Math.round(mx*sx)+.5,0);g.lineTo(Math.round(mx*sx)+.5,Hp)}for(let my=1;my<m.height_m;my++){g.moveTo(0,Math.round(my*sy)+.5);g.lineTo(Wp,Math.round(my*sy)+.5)}g.stroke();
- const fine=m.surface&&Array.isArray(m.surface.cells)&&m.surface.cells.length?m.surface:null;
- g.fillStyle=wall;g.globalAlpha=drawn?(fine?0:.3):fine?0.28:1;for(let y=0;y<m.gh;y++){const row=m.rows[y];for(let x=0;x<m.gw;x++)if(row[x]==='#')g.fillRect(Math.floor(x*cw),Math.floor(y*ch),Math.ceil(cw),Math.ceil(ch))}
- g.globalAlpha=drawn?.4:1;
+ const fine=fineOf(m),tidy=fine&&!showScan;
+ g.fillStyle=wall;g.globalAlpha=tidy?0:drawn?.3:fine?0.28:1;for(let y=0;y<m.gh;y++){const row=m.rows[y];for(let x=0;x<m.gw;x++)if(row[x]==='#')g.fillRect(Math.floor(x*cw),Math.floor(y*ch),Math.ceil(cw),Math.ceil(ch))}
+ g.globalAlpha=1;
  // Where the LiDARs really hit (5 cm cells from the Pi): drawn solid, so walls sit where they are, not a whole 20 cm square inward.
- if(fine){const fw=fine.cell_m*sx,fh=fine.cell_m*sy,cl=fine.cells;for(let k=0;k+1<cl.length;k+=2)g.fillRect(Math.floor(cl[k]*fw),Math.floor(cl[k+1]*fh),Math.max(1,Math.ceil(fw)),Math.max(1,Math.ceil(fh)))}
+ if(tidy){   // with a drawn plan: soft patches for things that are not on it; without: the walls themselves
+  const c2=document.createElement('canvas');c2.width=Wp;c2.height=Hp;const q=c2.getContext('2d');q.lineCap='round';q.strokeStyle=drawn?'#4b7f8e':wall;
+  for(const s of tidyOf(m)){q.lineWidth=Math.max(2,(drawn?.45:s[4])*sx);q.beginPath();q.moveTo(s[0]*sx,s[1]*sy);q.lineTo(s[2]*sx+.01,s[3]*sy);q.stroke()}
+  g.globalAlpha=drawn?.6:1;g.drawImage(c2,0,0)}
+ else if(fine){const fw=fine.cell_m*sx,fh=fine.cell_m*sy,cl=fine.cells;for(let k=0;k+1<cl.length;k+=2)g.fillRect(Math.floor(cl[k]*fw),Math.floor(cl[k+1]*fh),Math.max(1,Math.ceil(fw)),Math.max(1,Math.ceil(fh)))}
  g.globalAlpha=1;if(drawn)drawPlanShapes(g,m.plan,sx,sy,Wp);
  return c}
 function drawPlan(){
@@ -634,7 +669,8 @@ function drawPlan(){
   const x=z.x*sx,y=z.y*sy,w=z.w*sx,h=z.h*sy;g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.strokeStyle='rgba(255,107,143,.35)';g.lineWidth=1.5*dpr;g.beginPath();for(let k=-h;k<w;k+=8*dpr){g.moveTo(x+k,y+h);g.lineTo(x+k+h,y)}g.stroke();g.restore();
   g.strokeStyle=zc;g.lineWidth=1.5*dpr;g.setLineDash([5*dpr,4*dpr]);g.strokeRect(x,y,w,h);g.setLineDash([]);if(z.name){g.fillStyle=zc;g.font=`600 ${11*dpr}px ${css('--mono')}`;g.fillText(z.name,x+4*dpr,y+13*dpr)}}
  if(trail.length>1){g.strokeStyle='rgba(47,212,176,.5)';g.lineWidth=2*dpr;g.setLineDash([4*dpr,4*dpr]);g.beginPath();trail.forEach((q,i)=>i?g.lineTo(q.x*sx,q.y*sy):g.moveTo(q.x*sx,q.y*sy));if(p)g.lineTo(p.x*sx,p.y*sy);g.stroke();g.setLineDash([])}
- if(p&&s&&Array.isArray(s.lidar)){const cyan=css('--lidar'),warn=css('--warn');for(const h of s.lidar){const a=p.th+(+h.angle)*Math.PI/180,rr=+h.range;if(!Number.isFinite(a)||!Number.isFinite(rr))continue;g.fillStyle=h.type==='person'?warn:cyan;g.fillRect((p.x+Math.cos(a)*rr)*sx-1.5*dpr,(p.y+Math.sin(a)*rr)*sy-1.5*dpr,3*dpr,3*dpr)}}
+ if(p&&s&&Array.isArray(s.lidar)){const cyan=css('--lidar'),warn=css('--warn'),walls=[];for(const h of s.lidar){const a=p.th+(+h.angle)*Math.PI/180,rr=+h.range;if(!Number.isFinite(a)||!Number.isFinite(rr))continue;const x=p.x+Math.cos(a)*rr,y=p.y+Math.sin(a)*rr;if(h.type!=='person'&&!showScan){walls.push({a:+h.angle,r:rr,x,y});continue}g.fillStyle=h.type==='person'?warn:cyan;g.fillRect(x*sx-1.5*dpr,y*sy-1.5*dpr,3*dpr,3*dpr)}
+  g.save();g.strokeStyle=g.fillStyle=cyan;g.lineWidth=2*dpr;g.lineCap=g.lineJoin='round';for(const run of joinHits(walls)){g.beginPath();if(run.length<2){g.arc(run[0][0]*sx,run[0][1]*sy,1.2*dpr,0,7);g.fill()}else{run.forEach((q,i)=>i?g.lineTo(q[0]*sx,q[1]*sy):g.moveTo(q[0]*sx,q[1]*sy));g.stroke()}}g.restore()}
  const tx=Number($('x').value),ty=Number($('y').value);
  if(Number.isFinite(tx)&&Number.isFinite(ty)){const px=tx*sx,py=ty*sy,k=10*dpr;g.strokeStyle=css('--accent');g.lineWidth=2*dpr;g.beginPath();g.arc(px,py,k,0,7);g.moveTo(px-k*1.7,py);g.lineTo(px-k*.6,py);g.moveTo(px+k*.6,py);g.lineTo(px+k*1.7,py);g.moveTo(px,py-k*1.7);g.lineTo(px,py-k*.6);g.moveTo(px,py+k*.6);g.lineTo(px,py+k*1.7);g.stroke()}
  if(s&&s.user&&Number.isFinite(+s.user.x)){g.fillStyle=css('--ink');g.beginPath();g.arc(s.user.x*sx,s.user.y*sy,6*dpr,0,7);g.fill();g.strokeStyle=css('--bg');g.lineWidth=2*dpr;g.stroke()}
@@ -757,15 +793,15 @@ function disposeObj(o){if(!o)return;if(o.parent)o.parent.remove(o);if(o.geometry
 // The saved map as a faint flat floor under the points (context only: the LiDARs themselves see slices, not blocks).
 function buildLidarFloor(m){
   var fine=m.surface&&Array.isArray(m.surface.cells)&&m.surface.cells.length?m.surface:null;
-  var sig=[m.gw,m.gh,m.width_m,m.height_m].concat(m.rows).join('|')+(fine?'|'+fine.cells.join(','):'')+(m.plan?JSON.stringify(m.plan):''); if(sig===lidarMapSig) return; lidarMapSig=sig;
+  var sig=[m.gw,m.gh,m.width_m,m.height_m].concat(m.rows).join('|')+(fine?'|'+fine.cells.join(','):'')+(m.plan?JSON.stringify(m.plan):'')+showScan; if(sig===lidarMapSig) return; lidarMapSig=sig;
   disposeObj(lidarFloor); lidarFloor=null;
   // With the Pi's 5 cm surface map the texture is drawn at that size: the 20 cm wall squares go faint and the real
   // surfaces are solid, so walls line up with the LiDAR dots.
   var k=fine?Math.max(1,Math.round((+m.cell_m||m.width_m/m.gw)/fine.cell_m))||1:1;
   var c=document.createElement('canvas'); c.width=m.gw*k; c.height=m.gh*k; var g=c.getContext('2d');
   for(var y=0;y<m.gh;y++){var row=m.rows[y];for(var x=0;x<m.gw;x++){var v=row[x];
-    if(v==='.')continue; g.fillStyle=v==='#'?(fine?'rgba(224,168,62,0.16)':'rgba(224,168,62,0.55)'):v==='+'?'rgba(189,70,90,0.35)':'rgba(40,90,104,0.22)'; g.fillRect(x*k,y*k,k,k)}}
-  if(fine){g.fillStyle='rgba(224,168,62,0.85)';for(var q=0;q+1<fine.cells.length;q+=2)g.fillRect(fine.cells[q],fine.cells[q+1],1,1)}
+    if(v==='.')continue; if(v==='#'&&fine&&!showScan)v=' '; g.fillStyle=v==='#'?(fine?'rgba(224,168,62,0.16)':'rgba(224,168,62,0.55)'):v==='+'?'rgba(189,70,90,0.35)':'rgba(40,90,104,0.22)'; g.fillRect(x*k,y*k,k,k)}}
+  if(fine&&showScan){g.fillStyle='rgba(224,168,62,0.85)';for(var q=0;q+1<fine.cells.length;q+=2)g.fillRect(fine.cells[q],fine.cells[q+1],1,1)}
   var tex=new THREE.CanvasTexture(c); tex.magFilter=THREE.NearestFilter; tex.minFilter=THREE.NearestFilter;
   lidarFloor=new THREE.Mesh(new THREE.PlaneGeometry(m.width_m,m.height_m),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false}));
   lidarMapSize={w:m.width_m,h:m.height_m};
@@ -783,10 +819,27 @@ function buildShortWalls(m){
       mesh.position.set((a[0]+b[0])/2,SHORT_H_3D/2,(a[1]+b[1])/2); mesh.rotation.y=-Math.atan2(dz,dx); lidarScene.add(mesh); lidarShort.push(mesh)}});
 }
 
+// The tidy version of the walls: straight blocks along the drawn plan's walls and things, and along the scan's clean strokes.
+function buildTidyWalls(m){
+  var blocks=[], col={wall:0xd99a3a,door:0x9a6a3c,item:0x4b7f8e,scan:0x6f929c}, plan=Array.isArray(m.plan)?m.plan:[], has=plan.length>0;
+  function line(a,b,w,h,c,grow){blocks.push({x:(a[0]+b[0])/2,z:(a[1]+b[1])/2,l:Math.hypot(b[0]-a[0],b[1]-a[1])+grow,w:w,h:h,r:-Math.atan2(b[1]-a[1],b[0]-a[0]),c:c})}
+  plan.forEach(function(s){
+    if(s.kind==='wall'||s.kind==='door')for(var i=1;i<s.pts.length;i++)line(s.pts[i-1],s.pts[i],s.kind==='door'?0.18:0.15,WALL_H_3D,col[s.kind],s.kind==='wall'?0.15:0);
+    if(s.kind==='item'||s.kind==='low'){var xs=s.pts.map(function(p){return p[0]}),zs=s.pts.map(function(p){return p[1]}),x0=Math.min.apply(null,xs),x1=Math.max.apply(null,xs),z=(Math.min.apply(null,zs)+Math.max.apply(null,zs))/2;
+      blocks.push({x:(x0+x1)/2,z:z,l:x1-x0,w:Math.max.apply(null,zs)-Math.min.apply(null,zs),h:s.kind==='low'?0.12:0.7,r:0,c:col.item})}});
+  tidyOf(m).forEach(function(s){line([s[0],s[1]],[s[2],s[3]],s[4],has?0.6:WALL_H_3D,has?col.scan:col.wall,0.05)});
+  if(!blocks.length) return;
+  var mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.75,metalness:0.05,transparent:true,opacity:0.9}),blocks.length), o=new THREE.Object3D(), c=new THREE.Color();
+  blocks.forEach(function(b,n){o.position.set(b.x,b.h/2,b.z);o.rotation.y=b.r;o.scale.set(Math.max(0.05,b.l),b.h,Math.max(0.05,b.w));o.updateMatrix();mesh.setMatrixAt(n,o.matrix);mesh.setColorAt(n,c.setHex(b.c))});
+  mesh.instanceMatrix.needsUpdate=true; if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+  lidarWalls=mesh; lidarScene.add(mesh);
+}
+
 // Walls and objects stood up as blocks: the Pi's 5 cm cells where the LiDARs hit (or the 20 cm wall squares from older
 // desk software). Cells side by side are joined into one block, so a whole room is a few hundred blocks.
 function buildLidarWalls(m,fine){
   disposeObj(lidarWalls); lidarWalls=null; buildShortWalls(m);
+  if(fine&&!showScan){buildTidyWalls(m);return}
   var cell, list=[];
   if(fine){cell=fine.cell_m; for(var q=0;q+1<fine.cells.length;q+=2)list.push([fine.cells[q],fine.cells[q+1]])}
   else{cell=+m.cell_m||m.width_m/m.gw; for(var y=0;y<m.gh;y++)for(var x=0;x<m.gw;x++)if(m.rows[y][x]==='#')list.push([x,y])}

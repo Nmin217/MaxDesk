@@ -9,6 +9,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   itself from the LiDAR, plans round the real walls and keeps the map up to date. Details in NEXT-SESSION.
 - **The map now looks like the office in the owner's video:** a drawn floor plan with names over the scan, on the phone and laptop.
   Clear panels and the low rail now count as short walls (owner): the desk goes round by the openings, and crosses the ramp in each opening straight and square. Laptop only, not on the Pi. Things too low for the LiDAR (lumber, frames, ramp) are placed by eye.
+- **Tidy map drawing** (owner: "still rough and just a lot of dots"): the app draws the scan as clean straight lines, on the floor plan and in 3D, and joins the live
+  laser hits. With a drawn plan, only things the plan doesn't show appear, as soft patches. Picture only: the desk still steers by the full scan ("Show raw scan").
+  Part of the cause: an older demo still held port 8787. The demo now moves to the next free port and says so.
 - Messy scan: the fans came from rays slipping through gaps and from drawing things over 6 m away. Now cut from the saved map, and
   neither the app nor `pi_bench.js --map` draws past 6 m any more. A moved chair no longer leaves a ghost that pulls the position.
 - Tested on the owner's office (map recovered from the 23 Dec picture) with a pretend desk: summons arrived with no contacts and

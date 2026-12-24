@@ -22,6 +22,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   `tools/bench_app.js --office-map`. Off by default. Reads `office-map.json`; the untouched map stays as `office-map.raw.json`.
   Home = where it first finds itself. It won't take a summon until it has found itself.
 - Try it without the robot: `node tools/office_demo.js <office-map.json>`, then http://localhost:8787.
+- The app draws the scan as tidy lines (`tidyScan` in `mobile/index.html`), with or without a drawn plan; specks under 5 cells (5 cm each) are left out of the
+  picture but the desk still avoids them. "Show raw scan" shows everything.
 - **Drawn floor plan over the map** (owner asked for the map to look like their video): `office-plan.json` next to `office-map.json`
   (`robot/pi/office_plan.js`). Walls, doors, desks and names are a picture only. Dashed = placed by eye from the video. "Show raw
   scan" button under the map. Refused if its walls do not lie on the map. The file is on the owner's laptop only

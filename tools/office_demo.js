@@ -4,7 +4,7 @@
  * The real desk app on YOUR recorded office, with a pretend desk: nothing moves, no robot needed.
  *
  *   node tools/office_demo.js office-map.json        then open http://localhost:8787 and type the code it prints
- *   ... --port 8799    another port        --tidy out.json    only write the tidied map and stop
+ *   ... --port 8799    another port (a busy one, say an older demo, moves on to the next free one)        --tidy out.json    only write the tidied map and stop
  *
  * office-plan.json next to the map file (or --plan file) is drawn on top of it: robot/pi/office_plan.js.
  *
@@ -16,7 +16,7 @@ const { spawn } = require('child_process');
 const root = path.join(__dirname, '..'), pi = f => require(path.join(root, 'robot/pi', f));
 
 const argv = process.argv.slice(2), opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
-const file = argv.find((a, i) => !a.startsWith('--') && !['--port', '--tidy', '--plan'].includes(argv[i - 1])), port = +opt('--port', '8787');
+const file = argv.find((a, i) => !a.startsWith('--') && !['--port', '--tidy', '--plan'].includes(argv[i - 1])), wanted = +opt('--port', '8787');
 if (!file) { console.error('usage: node tools/office_demo.js office-map.json'); process.exit(2); }
 const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
 if (opt('--tidy', '')) { const c = pi('office_map').cleanMap(saved); fs.writeFileSync(opt('--tidy', ''), JSON.stringify(c.saved)); console.log(c.stats); process.exit(0); }
@@ -26,12 +26,16 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maxdesk-demo-')), mapFile = p
 fs.writeFileSync(mapFile, JSON.stringify(saved));
 const planFile = opt('--plan', path.join(path.dirname(path.resolve(file)), 'office-plan.json'));   // the drawn floor plan, if there is one
 if (fs.existsSync(planFile)) fs.copyFileSync(planFile, path.join(dir, 'office-plan.json'));
-const env = { ...process.env, PORT: String(port), MAXDESK_ROOM: 'office', MAXDESK_DATA_DIR: dir };
-const bridge = spawn(process.execPath, [path.join(root, 'bridge/bridge_sim.js')], { env, stdio: 'inherit' });
-bridge.on('exit', c => process.exit(c || 0));
-for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { bridge.kill(); process.exit(0); });
+const isFree = p => new Promise(r => { const s = require('net').createServer(); s.once('error', () => r(false)); s.listen(p, '0.0.0.0', () => s.close(() => r(true))); });
 
 (async () => {
+  let port = wanted; while (port < wanted + 20 && !(await isFree(port))) port++;
+  if (port !== wanted) console.log(`Port ${wanted} is taken (an older demo still running?), so this one is on http://localhost:${port}`);
+  const env = { ...process.env, PORT: String(port), MAXDESK_ROOM: 'office', MAXDESK_DATA_DIR: dir };
+  const bridge = spawn(process.execPath, [path.join(root, 'bridge/bridge_sim.js')], { env, stdio: 'inherit' });
+  bridge.on('exit', c => process.exit(c || 0));
+  for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { bridge.kill(); process.exit(0); });
+
   for (let k = 0; ; k++) {   // until the bridge answers
     if (await new Promise(r => http.get({ host: '127.0.0.1', port, path: '/v1/health' }, q => { q.resume(); r(true); }).on('error', () => r(false)))) break;
     if (k > 100) { console.error('the bridge did not start (is port ' + port + ' in use?)'); process.exit(1); }

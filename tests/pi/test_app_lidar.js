@@ -24,6 +24,38 @@ const units = (over = {}) => [
 ].map(u => ({ ...u, ...(over[u.name] || {}) }));
 const plain = x => JSON.parse(JSON.stringify(x));   // arrays from the vm context -> this realm, for deepEqual
 
+// The tidy map: segDist .. joinHits, also free of the browser.
+const c = html.indexOf('function segDist('), d = html.indexOf('function planPath(');
+assert.ok(c > 0 && d > c, 'found the tidy map functions');
+const ctx2 = {}; vm.runInNewContext(html.slice(c, d) + '\nthis.f={tidyScan,joinHits};', ctx2);
+const cellsOf = list => ({ cell_m: 0.05, cells: list.flat() });
+
+test('tidy map: a ragged L of scan cells becomes two straight lines, a stray speck goes', () => {
+  const L = [];
+  for (let i = 0; i < 100; i++) if (i % 9) L.push([20 + i, 40 + (i % 3 ? 0 : 1)]);        // 5 m along, wobbling, with gaps
+  for (let j = 2; j < 60; j++) if (j % 7) L.push([20 + (j % 4 ? 0 : 1), 40 + j]);          // 3 m down from its left end
+  L.push([200, 200], [201, 200]);
+  const s = plain(ctx2.f.tidyScan(cellsOf(L), null)), long = s.filter(q => Math.hypot(q[2] - q[0], q[3] - q[1]) > 1);
+  assert.equal(long.length, 2);
+  for (const q of long) assert.ok(q[0] === q[2] || q[1] === q[3], 'exactly level or upright');
+  assert.ok(!s.some(q => q[0] > 8), 'the speck is gone');
+  assert.ok(long.reduce((n, q) => n + Math.hypot(q[2] - q[0], q[3] - q[1]), 0) > 7, 'and the walls keep their length');
+});
+
+test('tidy map over a drawn plan: only things inside the rooms that the plan does not show', () => {
+  const plan = [{ kind: 'floor', pts: [[0, 0], [10, 0], [10, 10], [0, 10]] }, { kind: 'wall', pts: [[0, 2], [10, 2]] }], L = [];
+  for (let i = 0; i < 20; i++) L.push([20 + i, 41], [100 + i, 100], [300 + i, 100]);      // on the drawn wall, a new thing, outside the rooms
+  const s = plain(ctx2.f.tidyScan(cellsOf(L), plan));
+  assert.equal(s.length, 1);
+  assert.ok(Math.abs(s[0][1] - 5.025) < 0.03 && s[0][0] > 4.9 && s[0][2] < 6.1);
+});
+
+test('live hits side by side are joined, one on its own stays a point', () => {
+  const hits = []; for (let a = -20; a <= 20; a += 2) hits.push({ a, r: 2 / Math.cos(a * Math.PI / 180), x: 2, y: 2 * Math.tan(a * Math.PI / 180) });
+  hits.push({ a: 90, r: 3, x: 0, y: 3 });
+  assert.deepEqual(plain(ctx2.f.joinHits(hits)).map(r => r.length), [21, 1]);
+});
+
 test('no per-unit field (simulator / older Pi code): the same one line as before, and no list', () => {
   assert.deepEqual(plain(lidarSummary(base)), ['Floor + desk-top: OK', 'good']);
   assert.deepEqual(plain(lidarSummary({ ...base, upper_lidar_ms: null })), ['Floor: OK', 'good']);
