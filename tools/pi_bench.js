@@ -853,13 +853,19 @@ function main() {
     console.log(`HANDS-FREE FOLLOW: no controller needed. ${argv.includes('--follow-roll') ? 'It TURNS AND DRIVES toward you (0.25 m/s at most, wall stop on)' : 'The wheels turn to point at you (no rolling)'}. ${untilStop ? 'NO time limit: runs only while the laptop page is open' : `Stops by itself in ${autoS} s`}. STOP button on the laptop page, or the breaker.`);
     if (!untilStop) setTimeout(() => { console.log(`Hands-free Follow: ${autoS} s up, stopping.`); quit(); }, autoS * 1000);
   }
+  // Battery volts and amps, one line a second, for every real drive (robot/pi/power_log.js). --no-power-log turns it off.
+  const offsetV = user.battery && Number.isFinite(user.battery.offsetV) ? user.battery.offsetV : -1;
+  const power = sim || argv.includes('--no-power-log') ? null : require(path.join(__dirname, '..', 'robot', 'pi', 'power_log.js'))
+    .createPowerLog({ bus, ids: mods.flatMap(m => [m.driveId, m.turnId]), now, offsetV, log: m => console.log(m),
+      label: () => { const s = bench.status(); return s.mode + (bench.enabled ? '' : ' (off)'); } });
   let lastAlive = true;
   const timer = setInterval(() => {
     bench.step();
+    if (power) power.step();
     if (pad.setStatus) pad.setStatus(bench.status());
     if (lastAlive && !bus.alive) { lastAlive = false; console.error('The SPARK helper stopped: motors disabled. ' + (bus.error || '')); }
   }, 20);
-  const quit = () => { try { saveMap(); } catch (_) { /* best effort */ } clearInterval(timer); bus.close(); pad.close(); if (lidar) lidar.close(); setTimeout(() => process.exit(0), 200); };
+  const quit = () => { try { saveMap(); } catch (_) { /* best effort */ } clearInterval(timer); if (power) power.close(); bus.close(); pad.close(); if (lidar) lidar.close(); setTimeout(() => process.exit(0), 200); };
   process.on('SIGINT', quit);
   process.on('SIGTERM', quit);
 }

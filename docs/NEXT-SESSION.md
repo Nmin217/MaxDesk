@@ -15,7 +15,9 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - Shopping sheet updated 24 Dec (221-412 WAGOs, fuse holders, diode, 5 A charger instead of 10 A, camera, wire lengths).
 - **`docs/WIRING.md` is the wiring guide for the final desk** (diagram, wire table, checks). Not wired yet.
 - Camera: owner wants it on the bench frame first as a TEST (flat on the front rail, no post), then under the desk top (`camera_mount/FIT.md`). Not bought or printed. Pi 5 not officially confirmed: use the powered hub.
-- **No battery data exists from floor driving**: run `python3 tools/battery_log.py --interval 1` beside the next drive.
+- **Next = `docs/BEFORE-DISASSEMBLY.md`**, in order. Volts and amps now record on every real drive (`robot/pi/power_log.js` -> `~/maxdesk-power/*.csv`); older floor drives have none.
+- Real desk app on the bench frame: `tools/bench_app.js`, FRAME ON BLOCKS (one LiDAR, 0.3 m/s, E-stop = jumper GPIO 27 to GND). Not run on the robot yet.
+- **Gap:** the desk app (`runtime.js` / `sim_core.js`) uses a fixed 16 x 10 m room with the desk starting 1.7 m / 1.9 m from a corner. The office map, Places and Follow exist only in `pi_bench.js`. They must be joined before the finished desk can be summoned across the office.
 - Charging plan: 5 A charger at the wall, 12 V plug at the back of the frame, second battery as a swap. No UPS on the desk. The plug and its switch are not chosen yet.
 - Final wiring: Pi and hub are fed from before the E-stop contactor (docs/ASSEMBLY-GUIDE.md stages 4 and 6).
 

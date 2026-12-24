@@ -43,7 +43,7 @@ function createSafetyInputs({ pins = DESK_PINS, sim = false, noEstop = false, py
     if (m.in && typeof m.in === 'object') { state = m.in; at = nowMs(); }
   }
 
-  if (spawnImpl) {
+  if (spawnImpl && Object.keys(fitted).length) {   // nothing fitted (bench, on purpose): no helper to run
     const args = ['-B', HELPER, ...(sim ? ['--sim'] : []), ...Object.entries(fitted).flatMap(([k, v]) => ['--pin', `${k}=${sim ? '' : v}`])];
     child = spawnImpl(python, args, { stdio: ['pipe', 'pipe', 'inherit'] });
     child.stdout.setEncoding('utf8');

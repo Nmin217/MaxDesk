@@ -13,7 +13,8 @@
  *     "modules": [ { "name": "FL", "driveId": 1, "turnId": 2, "angleOffsetDeg": -90 }, ... ],
  *     "pins": { "front": 5, "back": 6, "left": 12, "right": 26, "estop": 27, "cord": 4 },
  *     "lidars": [ { "name": "low_fl", "port": "/dev/lidar_low_fl", "layer": "low", "x": -0.254, "y": 0.572, "yaw": 0 }, ... ],
- *     "lidarBaud": 460800, "port": 8787 }
+ *     "lidarBaud": 460800, "port": 8787,
+ *     "maxSpeed": 1.0 }   (fastest any wheel may go, m/s: 1.0 is the most, lower for a careful test)
  * List only the LiDARs actually fitted in "lidars": a listed unit that never sends holds the wheels (safe, on purpose).
  * A LiDAR entry may have "ignore": [[from, to, range], ...] = where it sees the desk itself (lidar_bus.js; find them
  * with `node tools/lidar_check.js --find-ignore`, docs/PI5-SETUP.md section 6).
@@ -32,6 +33,7 @@ const { createRuntime } = require('./runtime');
 const { createPiIO, DEFAULT_MODULES } = require('./pi_io');
 const { createSparkBus } = require('./spark_bus');
 const { createLidarBus } = require('./lidar_bus');
+const { createPowerLog } = require('./power_log');
 const { createSafetyInputs, DESK_PINS } = require('./safety_inputs');
 const { checkBayOptions } = require('./bay_watch');
 const { getFrame } = require('./frames');
@@ -48,7 +50,8 @@ const DEFAULTS = {
   // The SPARKs read the battery about 1 V high (2026-12-09, against the Driver Station): corrected for the app's %.
   // MEASURE: compare the app's volts with a meter at the battery and set "battery": { "offsetV": ... } in desk.json.
   battery: { offsetV: -1.0 },
-  port: 8787
+  port: 8787,
+  maxSpeed: 1.0
 };
 
 function loadSettings() {
@@ -69,6 +72,7 @@ function loadSettings() {
     const o = (s.modules || [])[i] || {};
     return { ...m, ...spots[i], ...o, angleOffset: (o.angleOffsetDeg !== undefined ? o.angleOffsetDeg : 0) * Math.PI / 180 };
   });
+  if (!(s.maxSpeed >= 0.1 && s.maxSpeed <= 1.0)) throw new Error(`${file}: "maxSpeed" must be 0.1 to 1.0 (m/s)`);
   const bay = checkBayOptions(user.bay);
   if (bay instanceof Error) throw new Error(`${file}: ${bay.message}`);
   s.bayOptions = { ...s.frameInfo.bay, ...bay };
@@ -98,7 +102,7 @@ function waitForBridge(port, tries = 150) {
   const bus = createSparkBus({ iface: s.can.iface, firmware: s.can.firmware, sim: SIM, log });
   const lidar = createLidarBus({ units: s.lidars, baud: s.lidarBaud, sim: SIM, log });
   const inputs = createSafetyInputs({ pins: s.pins, noEstop: s.noEstop, sim: SIM, log });
-  const io = createPiIO({ bus, lidar, inputs, modules: s.moduleList, battery: SIM ? { ...s.battery, offsetV: 0 } : s.battery });   // pretend SPARKs read true
+  const io = createPiIO({ bus, lidar, inputs, modules: s.moduleList, maxSpeed: s.maxSpeed, battery: SIM ? { ...s.battery, offsetV: 0 } : s.battery });   // pretend SPARKs read true
   // --sim: the pretend LiDARs' map in a new empty folder, so it never mixes with (or loads into) the real desk's map.
   let token = process.env.SUMMON_TOKEN || '';
   if (!token) try { token = fs.readFileSync(path.join(dataDir, 'bridge-token.txt'), 'utf8').trim(); } catch (_) {}
@@ -109,8 +113,13 @@ function waitForBridge(port, tries = 150) {
   if (!(await rt.start())) { console.error('The desk software could not reach the bridge.'); return shutdown(1); }
   console.log('Running. Pair a phone with the code the bridge printed. Ctrl+C (or systemctl stop maxdesk) to stop.');
 
+  // Battery volts and amps, one line a second, in ~/maxdesk-power (power_log.js).
+  const power = SIM ? null : createPowerLog({ bus, ids: s.moduleList.flatMap(m => [m.driveId, m.turnId]), offsetV: s.battery.offsetV, label: () => 'desk app', log });
+  const powerTimer = power && setInterval(() => power.step(), 20);
+
   function shutdown(code) {
     if (stopping) return; stopping = true;
+    if (power) { clearInterval(powerTimer); power.close(); }
     try { rt.stop(); } catch (_) {}
     for (const p of [bus, lidar, inputs]) { try { p.close(); } catch (_) {} }   // helpers stop; SPARKs disable within 0.1 s
     try { bridge.kill(); } catch (_) {}

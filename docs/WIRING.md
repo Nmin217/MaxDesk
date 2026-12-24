@@ -81,14 +81,8 @@ Each is a loop from a GPIO pin, through normally-closed contacts, back to a GND 
 - The plug, its switch and holder are not chosen or designed yet.
 
 ## Recording how much power it uses
-Older driving recordings hold no battery numbers. In a second terminal, while the desk is running:
-
-```
-ssh maxdesk@maxdesk5.local
-cd ~/MaxDesk && python3 tools/battery_log.py --interval 1
-```
-
-It only listens, and writes `~/battery_<date>_<time>.csv`. It counts the motors, not the Pi, LiDARs or contactor.
+Automatic since 24 Dec: every real drive writes volts and amps, one line a second, to `~/maxdesk-power/` on the Pi. It counts the motors, not
+the Pi, LiDARs or contactor. Older driving recordings hold no battery numbers.
 
 ## The camera, later
 It needs a powered USB 3 hub port, and four LiDARs fill the hub. Move one LiDAR straight into a Pi USB port (the bench one already works that way).

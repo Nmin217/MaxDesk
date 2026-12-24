@@ -17,6 +17,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **`docs/WIRING.md`** written: one page with diagram, wire table, CAN order, checks, charging. Not tried on the real desk.
 - **Camera (owner):** test it on the bench frame first, then move it to the desk top; no post. `camera_frame_base` bolts flat on the front rail, same cradle. Clash checks pass; not printed.
 - **Power data:** the floor-driving recordings hold LiDAR and position only, no volts or amps. Only the Dec 9-10 test on blocks has any.
+- **Power recorder** added to pi_bench and desk.js (one line a second), **`tools/bench_app.js`** (real app on the bench frame) and `docs/BEFORE-DISASSEMBLY.md`. Laptop tests pass; not run on the robot (Pi was off). Simulated app with one LiDAR: 6 of 6 trips arrived, no contact, but the sim has no blind spot, so blocks only.
 
 ## 2026-12-23: CAN HAT on the Pi 5
 
