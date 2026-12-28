@@ -48,8 +48,8 @@ BAR_REACH = RAIL_OUT + 31.75 + 5.0
 def check(c):
     c.say(FLOOR_Z - GRIP_FLOOR > BAR_TOP + 2, f"grip's underside {FLOOR_Z - GRIP_FLOOR - BAR_TOP:.1f} mm above the back bumper bar")
     c.say(ARM_S < BAR_REACH, f"with nothing plugged in the bumper bar sticks out {BAR_REACH - ARM_S:.0f} mm further than the holder")
-    left = 2.75 * IN - HEAD_Z - 2 * IN - 3.2
-    c.say(left >= 6.1, f"#10-32 x 2-3/4 in through rail and pan: {left:.1f} mm left for the nylock (6.1 needed)")
+    left = 3.0 * IN - HEAD_Z - 2 * IN - 6.35 - 1.2            # rail, 1/4 in belly pan, washer
+    c.say(left >= 6.1, f"#10-32 x 3 in through rail, pan and washer: {left:.1f} mm left for the nylock (6.1 needed)")
     c.say(TIP_S - 2 > GRIP_S0 + 2 and TIP_S > PP_L + 2, "the lever touches only the grip, never the holder's own connectors")
     c.say(HOLE_Z - ADJ / 2 - FREE < GRIP_TOP - 2, "the lever hangs into the grip's path when nothing is plugged in")
     c.say(SW_V - 1.8 > PP_W / 2 + 0.5 and HOLE_Z - 7.0 > FLOOR_Z + PP_H, "the lever hangs beside the connectors, the switch sits above them")

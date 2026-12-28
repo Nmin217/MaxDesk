@@ -11,7 +11,7 @@ right end (35), y from the BACK edge (0) to the FRONT (11). The pan lies under t
 brace (y 10-11), between the two back swerve modules.
 
 Sizes marked "maker" come from the maker's drawing, "measure" ones are allowances: the holes for those parts are in a
-PRINTED plate, not in the aluminium, so a wrong allowance costs a reprint and not a new pan.
+PRINTED plate, not in the pan itself, so a wrong allowance costs a reprint and not a new pan.
 """
 import math
 import os
@@ -20,7 +20,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 MM = 25.4
 
-PAN_W, PAN_D, PAN_T, PAN_R = 35.0, 11.0, 0.125, 0.25
+PAN_W, PAN_D, PAN_T, PAN_R = 35.0, 11.0, 0.25, 0.25
+MATERIAL, LB_IN3, E_MPA = "1/4 in polycarbonate", 0.0434, 2300      # owner, 28 Dec: easier to cut. (1/8 in 5052: 0.0968, 69000)
 FRAME_W, MOD = 43.375, 3.96
 RAIL = 1.0
 BRACE_Y = 10.0
@@ -160,7 +161,12 @@ def check():
                     say(False, f"zip-tie hole ({x:.2f},{y:.2f}) is under {m}")
     say(SLOT_L - HOLE >= 0.5, f"rail slots: {SLOT_L - HOLE:.2f} in of travel, a 1/2 in hole pitch always lines up")
     kg = {"Battery": 13.5, "PDH": 1.14}
-    alu = (PAN_W * PAN_D) * PAN_T * 0.0968
+    alu = (PAN_W * PAN_D) * PAN_T * LB_IN3
+    # sag under the battery: a 10 in wide strip from back rail to brace, its ends free to tilt (worst case; bolted down it is less)
+    a, L = (bat["y"] - RAIL / 2) * MM, BRACE_Y * MM
+    sag = 13.5 * 4.448 * a ** 2 * (L - a) ** 2 / (3 * E_MPA * (10 * MM * (PAN_T * MM) ** 3 / 12) * L)
+    say(sag < 1.5, f"{MATERIAL}: sags at most {sag:.1f} mm under the battery, standing still")
+    say(25.4 - PAN_T * MM - 6 - 6.1 > 1, f"#10-32 x 1 in through pan + 6 mm of print: {25.4 - PAN_T * MM - 6:.1f} mm left for the nylock (6.1 needed)")
     print(f"        pan weighs {alu:.1f} lb; battery {kg['Battery']} lb, centred left to right, {15 - bat['y']:.0f} in "
           f"behind the middle of the desk")
     print(f"        {len(HOLES)} holes dia {HOLE}, {len(SLOTS)} slots {HOLE} wide (3/16 in or smaller end mill)")
@@ -377,7 +383,7 @@ def pictures():
     import textwrap
     text = "\n".join("\n      ".join(textwrap.wrap(r, 175, break_long_words=False)) for r in rows)
     ax.text(-1.0, -1.1, text, fontsize=8.6, va="top", family="monospace")
-    ax.set_title("MaxDesk belly pan. 1/8 in 5052 aluminium, 1 off. INCHES. Seen from the parts side (top). "
+    ax.set_title("MaxDesk belly pan. 1/4 in polycarbonate, 1 off. INCHES. Seen from the parts side (top). "
                  "All holes 0.201 through. Deburr both sides. Cut from belly_pan.dxf.", fontsize=11)
     ax.set_xlim(-1.4, 35.6)
     ax.set_ylim(-8.2, 12.2)

@@ -25,7 +25,7 @@ At each unit drill **3/8 in** through the bar, centred **1/2 in from its back ed
 - **Desk top:** open side up, 2 x #8 x 3/4 in wood screws. The unit's front edge sits 5/32 in (4 mm) **inside** the desk's edge.
 - **Side rails:** under the rail, open side up. Nylocks go in the hex pockets, bolts come down from the top. One of the two bolts is the SPARK
   holder's inner one: use **#10-32 x 2-3/4 in button head** there, 2-1/2 in for the other. Bolt middle to outer face of the rail: 1/2 in.
-- **Back rail:** on top of the rail, open side down, 2 x #10-32 x 2-3/4 in through rail and belly pan.
+- **Back rail:** on top of the rail, open side down, 2 x #10-32 x **3 in** through rail and belly pan, washer against the pan.
 - The guide bolt's nylock: stop just before it grips. The bar must slide by itself.
 
 ## Test each unit (meter on beep, COM and NC)

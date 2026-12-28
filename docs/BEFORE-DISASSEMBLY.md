@@ -23,7 +23,7 @@ Shut the Pi down before every breaker-off: `ssh maxdesk@maxdesk5.local "sudo shu
 ## 3. Same again with weight on (the most useful test)
 Strap something heavy **flat and low** on the frame, starting with about half the weight of the real top and legs. Slow speed.
 - [ ] 5 minutes of driving, some of it turning on the spot. Battery size and fuses depend on this.
-- [ ] The small ramp, slowly. Measure the gap under the frame at its lowest: the belly pan will hang 1/8 in below the rails.
+- [ ] The small ramp, slowly. Measure the gap under the frame at its lowest: the belly pan will hang 1/4 in below the rails.
 - [ ] Nothing bends, no module creaks or leans.
 
 ## 4. The real desk app, FRAME ON BLOCKS

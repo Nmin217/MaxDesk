@@ -4,7 +4,7 @@
 
 Uses what is already on the list: Powerpoles and one of the bumper switches. **Print 1 of each** (`charge_holder.stl`, `charge_grip.stl`).
 
-- **Holder:** on the back rail, 12-1/2 in from the right end of the frame (as you sit), 2 x #10-32 x 2-3/4 in through rail and belly pan (its slots are there).
+- **Holder:** on the back rail, 12-1/2 in from the right end of the frame (as you sit), 2 x #10-32 x 3 in through rail and belly pan (its slots are there), washer against the pan.
 - A red + black Powerpole pair in each part, one **M2 x 16** screw through the round hole between the two housings, a zip tie over them.
   Same colours on both: red +, black -.
 - **Wires:** holder's pair to the battery through the 10 A fuse close to battery + (`docs/WIRING.md`, wire 10); grip's pair to the 5 A charger.

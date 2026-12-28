@@ -13,7 +13,7 @@ The same print fits everywhere, open side against the surface it is fixed to:
   desk top     under the edge, two #8 x 3/4 in wood screws up; the unit's u = DESK_EDGE_U is on the desk's edge
   side rails   under the rail, #10-32 bolts down through it, nylocks in the unit's hex pockets; u = 0 on the rail's outer
                face. One of the two bolts is the SPARK holder's own (2-3/4 in instead of 2-1/2), the other is 2-1/2 in
-  back rail    on top of the rail, two #10-32 x 2-3/4 in bolts down through rail AND belly pan; u = 0 on the outer face
+  back rail    on top of the rail, two #10-32 x 3 in bolts down through rail AND belly pan; u = 0 on the outer face
 Print: PETG, flat side down, no supports, 4 walls, 40 %.
 
 Millimetres. u = outward, v = along the edge, w = 0 on the inside floor, w = H at the surface it is fixed to.
@@ -48,6 +48,7 @@ SPR_V, SPR_W = 17.8, 7.2
 FIX_U, FIX_V, FIX_D = -12.7, 31.75, 5.3      # 2-1/2 in apart: meets the tube's 1/2 in hole pattern
 FIX_HEX, FIX_LEFT = 9.8, 6.0                 # hex pocket across its flats: a #10 nylock can't turn in it, a screw or bolt head fits too
 DESK_EDGE_U = 21.0
+PAN = 6.35                                   # belly pan, 1/4 in polycarbonate
 SPARK_LEFT = 3.0                             # plastic under the bolt head in the SPARK holder
 TRIM, TRIM_IN, TRIM_H = 5.0, 10.0, 7.5       # rubber in front of the bar, how far its lips reach back, its height (about)
 CAP_LIP = 14.6                               # how far the corner caps' lip sticks out of the frame (its trim is the same)
@@ -62,7 +63,7 @@ def check(c):
     c.say(PAD + BAR_T + 1.2 + 2.9 < H, f"button head + washer on the bar: {PAD + BAR_T + 4.1:.1f} of the {H:.0f} mm under the desk top")
     c.say(PIN_U + 6.4 < DESK_EDGE_U, "desk top: the whole guide bolt is hidden under the edge")
     c.say(HOLE_LINE - SW_TERM > U0 + 5, f"wires: {HOLE_LINE - SW_TERM - U0:.0f} mm behind the switch's terminals")
-    for n, extra, L in (("side rail", 0, 2.5), ("side rail, through the SPARK holder", SPARK_LEFT, 2.75), ("back rail + pan", 3.2, 2.75)):
+    for n, extra, L in (("side rail", 0, 2.5), ("side rail, through the SPARK holder", SPARK_LEFT, 2.75), ("back rail + pan + washer", PAN + 1.2, 3.0)):
         left = L * IN - FIX_LEFT - 2 * IN - extra
         c.say(left >= 6.1, f"{n}: #10-32 x {L} in leaves {left:.1f} mm for the nylock (6.1 needed)")
     c.say(BAR_W - PLAY > CAP_LIP, f"frame: the bar sticks out {BAR_W:.0f} mm, pushed in {BAR_W - PLAY:.0f}, still past the corner caps' {CAP_LIP:.0f}")

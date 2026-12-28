@@ -14,11 +14,14 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   `bumper/` (14 units, seven sliding bars), `leg_plate/` (DRAFT), `whole_desk/` (STEP, pictures, clash check of 99 parts: none).
 - **Owner must measure the desk leg:** four M8 holes (both spacings), thread depth, column front to back, column's middle to the top's back edge; also the
   top's thickness and the crossbeam/brackets under it. Then `leg_plate.py` and `COL_Y` in `whole_desk.py`.
+- **Belly pan is now 1/4 in POLYCARBONATE** (owner: easier to cut), not 1/8 in aluminium. Leg plates stay 1/4 in aluminium. Update the sheet.
+- On the frame the legs start 5 in off the floor: if the feet are ~1-1/4 in (guess) the desk's lowest height goes from ~27 to ~31 in. Owner will measure
+  the lowest height and the foot BEFORE cutting. Too tall to sit at = the legs need a lower mount.
 - **The belly pan file changed** (6 more slots along the back rail): use the new `belly_pan.dxf`.
 - C1 screw holes are 43 mm apart (datasheet), not 40.6: tower and bracket corrected. Screws M2.5 x 8, at most 4 mm into the LiDAR.
 - LiDAR 0-degree mark goes to the BACK of the desk (away from the sitter) for `yaw` 0; the tower guide said front.
 - To buy for these (NOT in the sheet yet): 1-1/4 x 1/8 in aluminium bar 5 x 6 ft; 28 soft springs 1/4 x 1 in; #10-32 x 3/4 in button head x 14 + 1/2 in washers + nylocks;
-  #10-32 x 2-3/4 in button head x 16 (6 back rail, 4 leg plates, 4 SPARK holders, 2 spare); M2.5 x 8 x 8; M2 x 16 + nuts x 4; M8 x 20 countersunk x 8;
+  #10-32 x 3 in x 6 (back rail) and 2-3/4 in button head x 10 (4 leg plates, 4 SPARK holders, 2 spare); M2.5 x 8 x 8; M2 x 16 + nuts x 4; M8 x 20 countersunk x 8;
   #8 x 3/4 in wood screws x 32; 1/4 in aluminium for 2 plates of 3 x 5 in. Switches: 15 of the 16 are used.
 - With the bars the desk is 49.4 x 32.3 in; the planner still uses 48 x 30.
 

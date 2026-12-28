@@ -4,11 +4,16 @@
 
 1/4 in aluminium, 2 pieces, between each desk leg and its side rail. The script refuses to write the CNC file until the leg is measured.
 
+**Keep these two in aluminium, not polycarbonate** (asked 28 Dec): they carry the whole desk through four countersunk screws, whose cone heads split
+plastic, and plastic under a tight bolt slowly creeps and comes loose. It is about 30 times less stiff, so the desk would wobble.
+By hand: 3 x 1/4 in 6061 flat bar, two pieces, 11/32 in holes, a 90 degree countersink.
+
 **Measure on the leg, with the T-foot off (inches or mm):**
 1. The four M8 holes, centre to centre: left-right, and front-back.
 2. The column, front to back.
 3. The column's middle to the **back edge of the desk top** (12 in is a guess).
 4. How deep the M8 threads go: at least 14 mm needed.
+5. Desk's lowest height as it is now, and how thick a foot is under the leg: on the frame the desk sits higher (the leg starts 5 in off the floor).
 
 Put 1 and 2 in `leg_plate.py`, set `MEASURED = True`, run it: `leg_plate.dxf` appears. Put 3 in `whole_desk/whole_desk.py` (`COL_Y`), run that: it says what hits.
 
