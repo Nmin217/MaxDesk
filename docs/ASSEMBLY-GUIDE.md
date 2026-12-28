@@ -104,6 +104,11 @@ between its plates and stops against the body. So a rail between two modules is 
 nylock nuts, crush sleeves, the desk legs' M8 bolts, belly pan sheet, rivets (or bolts), grommets.
 
 ### Cut list (47 in tubes)
+> **STOP, DON'T CUT (28 Dec): the lengths below are wrong.** REV's drawing (REV-21-3005-DR) shows the tube going in to **3-1/2 in** from the module's outside
+> edge, not 3.96, and the module's tabs reaching 5.24 in, with 3 bolt holes at 4, 4-1/2 and 5 in. So a rail is the frame size **minus 7 in**. For those holes to meet
+> the tube's 1/2 in hole pattern the frame should be **43-1/2 in** wide instead of 43-3/8. Proposed (owner to confirm): back rail **36-1/2**, side rails **23** (2),
+> cross brace **41-1/2**. The belly pan, SPARK holders and side bumper units must be changed for the tabs too: don't cut or print those yet.
+
 | Piece | Length | How many | From |
 |---|---|---|---|
 | Back rail (between the two back modules) | **35-7/16 in** | 1 | tube 1 |
@@ -126,8 +131,9 @@ See it built in 3D, step by step with the sizes labelled: https://claude.ai/arti
   legs, the side rails and the cross brace make one stiff box.
 
 ### Assembly
-0. **Crush sleeves first.** The tube wall is thin (1/16 in): every bolt that goes through the 2 in height gets a 1-7/8 in sleeve (AndyMark am-1571)
-   inside the tube. Slide them in from the open ends and line them up with the holes, bolt through to hold them, before the modules and
+0. **Crush sleeves first.** The tube wall is thin (1/16 in): every bolt that goes through the 2 in height gets a crush support (REV MAXTube
+   Internal Support, 2x1, 1/16 in wall; or a 1-7/8 in sleeve, AndyMark am-1571) inside the tube. At every module: the first 3 holes, 1/2, 1 and 1-1/2 in
+   from the tube's end. Slide them in from the open ends and line them up with the holes, bolt through to hold them, before the modules and
    tube plugs close the ends. A bolt that goes through a tube plug needs no sleeve.
 1. **Rails onto the modules.** Bolt the 35-7/16 in back rail between the two back modules and a 22 in side rail from
    each back module to its front module, the same way the tube attaches on your bench frame. That gives a U with a

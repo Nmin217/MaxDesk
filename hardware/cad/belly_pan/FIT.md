@@ -1,5 +1,7 @@
 # Belly pan: what goes where, and what to check before cutting
 
+**DON'T CUT YET (28 Dec):** the two back corners run into the swerve modules' tabs under the back rail. Drawing, DXF and G-code will change.
+
 Files: `belly_pan.dxf` (for the CNC, inches, layers OUTSIDE_CUT / HOLES_0.201 / SLOTS_0.201), `belly_pan.step`,
 `belly_pan_drawing.png` (sizes and hole list), `belly_pan_layout.png` (where the parts sit). Change numbers at the top
 of `belly_pan.py` and run it again: it checks for clashes and rewrites everything.

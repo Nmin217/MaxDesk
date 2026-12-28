@@ -9,6 +9,14 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-28: the missing CAD pieces, whole desk in 3D
 
+- **MISTAKE FOUND, FIX FIRST: the CAD left out the swerve modules' tabs.** REV-21-3005-DR, measured off the PDF's lines: the tube ends 3.5 in from the module's outside
+  edge (not 3.96); tabs above and below the tube reach 5.24 in; 3 holes at 4.0, 4.5, 5.0 in. What that breaks:
+  - cut list: rails = frame - 7 in. Frame 43.5 in wide (not 43.375) so both ends meet the 1/2 in hole pattern: back rail 36.5, sides 23, brace 41.5 (owner to confirm)
+  - belly pan: its two back corners run into the tabs under the back rail (needs notches): do NOT cut the pan; the DXF and G-code are out of date
+  - SPARK holders sit on the tabs: move them inwards; the side bumper units share their bolt and move too (watch the brace, gussets and leg plate)
+  - whole_desk.py: draw the tabs so the clash check sees them; also build-view.html, frame_layout.py
+  - crush supports: about 48, not 30 (18 at the modules). Tube plugs TTB-0260 are made for 1/8 in wall and need printed sleeves for 1/16; AndyMark am-5456 is the 1/16 one (was out of stock)
+
 - Owner's order for the day: CAD first, then the rest: **fix the parts list**, second LiDAR in `pi_bench.js`, saved Places in the real app.
 - New in `hardware/cad/`, each with a `FIT.md`; **nothing printed or cut yet:** `under_desk_lidar/` (print 2), `estop_mount/` (1), `charge_plug/` (holder + grip),
   `bumper/` (14 units, seven sliding bars), `leg_plate/` (DRAFT), `whole_desk/` (STEP, pictures, clash check of 117 parts, and `whole_desk_3d.html`: a 3D view for the browser: none).
