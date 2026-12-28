@@ -47,7 +47,8 @@ sideways through a slot in the foot's outer face (2026-12-16; picture: `nut_slot
    should bite and pull the nut down onto its floor.
 4. Push a bolt **1/2 in longer than the module's own** (**#10-32 x 2-1/2 in** socket head) up from underneath through the module, the cap and the
    tower's foot into the nut, and tighten it **from underneath** with a 5/32 in hex key. Snug, not tight.
-5. Drop the LiDAR in, its **0 degree mark facing the desk's front**, cable out through one of the four notches.
+5. Drop the LiDAR in, its **0 degree mark facing the BACK of the desk** (away from where you sit: the software's forward, `yaw` 0), cable
+   out through one of the four notches. (Corrected 28 Dec: this said "front". Mark towards you = `yaw` 180 degrees in desk.json.)
    Loose? One layer of electrical tape round its base. Tight? File the pocket.
 6. Then `node tools/lidar_check.js` on the Pi, and set its position in `~/.maxdesk/desk.json`.
 

@@ -1,0 +1,16 @@
+# Leg plate: DRAFT, don't cut yet
+
+![plate](leg_plate_DRAFT.png)
+
+1/4 in aluminium, 2 pieces, between each desk leg and its side rail. The script refuses to write the CNC file until the leg is measured.
+
+**Measure on the leg, with the T-foot off (inches or mm):**
+1. The four M8 holes, centre to centre: left-right, and front-back.
+2. The column, front to back.
+3. The column's middle to the **back edge of the desk top** (12 in is a guess).
+4. How deep the M8 threads go: at least 14 mm needed.
+
+Put 1 and 2 in `leg_plate.py`, set `MEASURED = True`, run it: `leg_plate.dxf` appears. Put 3 in `whole_desk/whole_desk.py` (`COL_Y`), run that: it says what hits.
+
+**Bolts per leg:** 4 x M8 x 20 **countersunk** (flat head, 5 mm hex), 2 x #10-32 x 2-3/4 in + nylocks.
+**Top gusset:** at 12 in the plate lies right on top of the brace joint, where the top gusset was going to be. Leave that gusset off, or move it, once 3 is known.

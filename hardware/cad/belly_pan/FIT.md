@@ -34,4 +34,5 @@ check it, then the other.
 head, 16 socket head). Heads underneath, nuts on top; about 1/2 in of thread sticks up, so tape or cap any near a live
 terminal. 3/4 in also works. 1/2 in is too short: 1/8 in of pan, 4-6 mm of plastic and a nylock.
 
-**Pan to frame:** 8 slots along each rail. A slot always shows one of the tube's pre-drilled holes. Rivet or bolt there.
+**Pan to frame:** 8 slots along each rail, plus 6 more along the back rail (28 Dec) for the two back bumper units and the charging socket
+(`../bumper`, `../charge_plug`): their bolts go through rail and pan, so leave those six empty until then. A slot always shows one of the tube's pre-drilled holes. Rivet or bolt there.

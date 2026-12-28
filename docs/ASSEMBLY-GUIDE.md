@@ -27,6 +27,8 @@ The FRC team or a makerspace probably has the Powerpole crimper and the saw.
 
 ---
 
+**The whole desk in one 3D file:** `hardware/cad/whole_desk/` (STEP for Onshape / Fusion / FreeCAD, pictures, clash check).
+
 ## 1. The Pi on the bench (no frame yet)
 
 **Parts:** Pi 5, active cooler, microSD, CAN HAT (or CANable USB adapter), 2 extra-tall stacking headers (one as a
@@ -140,7 +142,8 @@ See it built in 3D, step by step with the sizes labelled: https://claude.ai/arti
      under each head;
    - holes wider than the rail (most likely): a **leg plate** (1/4 in aluminium, about 3 x 4 in) on top of the rail,
      bolted down through the rail with 2 x #10-32 x 2-1/2 in + nylocks, and the column bolted to the plate's
-     overhanging holes with 4 x M8 from underneath. (To be finalised once the holes are measured.)
+     overhanging holes with 4 x M8 from underneath. Draft: `hardware/cad/leg_plate/` (its `FIT.md` lists what to measure;
+     don't cut before that). It lies where the top gusset of the cross brace goes: leave that gusset off.
 6. **Belly pan:** `hardware/cad/belly_pan/` (CNC file, drawing, layout; read its `FIT.md` before cutting). 35 x 11 in, under
    the back rail and the cross brace, between the two back modules (not under them: the wheels are there). Fix it through the slots along
    both rails, with rivets or long bolts + nylocks. No wire goes down through the pan; where one crosses a cut edge, use a grommet.
@@ -191,7 +194,7 @@ Then battery on: every SPARK LED lights, the Pi boots.
    motor top, the motor blocks a slice of the view and reads as an obstacle a few cm away; much lower (under ~8 in),
    the chair check sees the chair's star base instead of its single column and thinks someone is sitting there.
    Bolt the post to the tube; the LiDAR screws on top, cable down the post.
-2. **Upper pair** (when you buy them): the printed brackets screwed under the desk top at front-right and back-left;
+2. **Upper pair** (when you buy them): the printed brackets (`hardware/cad/under_desk_lidar/FIT.md`) screwed under the desk top at front-right and back-left;
    the LiDAR hangs upside down, its window clear of the edge. 6 ft USB cables down to the hub, with slack for the
    desk-top movement.
 3. **Hub:** on a tray, 12 V in from its PDH channel (stage 4.5), its USB cable to a blue USB 3 port on the Pi.
@@ -214,8 +217,8 @@ Each side (front, back, left, right) is one chain of **normally-closed (NC)** sw
 circuit is closed when nothing is touched; any press opens it and the desk stops. A broken wire also opens it, so a
 fault stops the desk too.
 
-1. Clip the switches into the printed holders along the edge, levers outward, then the soft trim over them so a
-   bump presses a lever.
+1. Each side has a sliding aluminium bar with the soft trim on it and two printed units with the switches behind it: sizes, drilling and
+   the test in `hardware/cad/bumper/FIT.md`. E-stop button: `hardware/cad/estop_mount/FIT.md`.
 2. Each microswitch has 3 terminals: **COM, NO, NC. Use COM and NC only.**
 3. Chain: Pi pin → switch 1 COM, switch 1 NC → switch 2 COM, … last switch NC → a GND pin.
 4. Into the GPIO terminal HAT, `docs/PI5-SETUP.md` step 4: front GPIO 5, back 6, left 12, right 26; grounds to any

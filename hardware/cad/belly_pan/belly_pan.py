@@ -89,6 +89,11 @@ RAIL_N, SLOT_L = 8, 0.75
 for y in (RAIL / 2, BRACE_Y + RAIL / 2):
     for i in range(RAIL_N):
         SLOTS.append((1.5 + i * (PAN_W - 3.0) / (RAIL_N - 1), y, SLOT_L, HOLE, "Rail"))
+# Back bumper units and the charging socket: bolts down through back rail AND pan (../bumper, ../charge_plug)
+UNIT_X, UNIT_DX, PLUG_X, PLUG_DX = (3.786, 31.214), 2.5, 8.357, 2.0
+for x, dx, n in ((UNIT_X[0], UNIT_DX, "Bumper"), (UNIT_X[1], UNIT_DX, "Bumper"), (PLUG_X, PLUG_DX, "Charge plug")):
+    for s in (-1, 1):
+        SLOTS.append((x + s * dx / 2, RAIL / 2, SLOT_L, HOLE, n))
 # battery strap, under the pan and over the battery
 for y in (bat["y"] - bat["d"] / 2 - 0.16, bat["y"] + bat["d"] / 2 + 0.16):
     SLOTS.append((bat["x"], y, 1.70, HOLE, "Strap"))
@@ -365,6 +370,8 @@ def pictures():
         rows.append(f"{names[i]}  {n} ({len(pts)}):  " + "  ".join(f"({x:.3f}, {y:.3f})" for x, y in pts))
     rows.append("Rail slots 0.75 x 0.201, centres at y 0.500 and 10.500, x: "
                 + "  ".join(f"{s[0]:.3f}" for s in SLOTS[:RAIL_N]))
+    rows.append("Bumper and charging socket slots 0.75 x 0.201, centres at y 0.500, x: "
+                + "  ".join(f"{s[0]:.3f}" for s in SLOTS if s[4] in ("Bumper", "Charge plug")))
     rows.append("Strap slots 1.70 x 0.201, centres: " + "  ".join(f"({s[0]:.3f}, {s[1]:.3f})" for s in SLOTS
                                                                  if s[4] == "Strap"))
     import textwrap

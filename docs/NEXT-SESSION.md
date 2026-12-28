@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-12-24)
+# MaxDesk: summary for the next session (latest: 2026-12-28)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,21 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## 2026-12-28: the missing CAD pieces, whole desk in 3D
+
+- Owner's order for the day: CAD first, then the rest: **fix the parts list**, second LiDAR in `pi_bench.js`, saved Places in the real app.
+- New in `hardware/cad/`, each with a `FIT.md`; **nothing printed or cut yet:** `under_desk_lidar/` (print 2), `estop_mount/` (1), `charge_plug/` (holder + grip),
+  `bumper/` (14 units, seven sliding bars), `leg_plate/` (DRAFT), `whole_desk/` (STEP, pictures, clash check of 99 parts: none).
+- **Owner must measure the desk leg:** four M8 holes (both spacings), thread depth, column front to back, column's middle to the top's back edge; also the
+  top's thickness and the crossbeam/brackets under it. Then `leg_plate.py` and `COL_Y` in `whole_desk.py`.
+- **The belly pan file changed** (6 more slots along the back rail): use the new `belly_pan.dxf`.
+- C1 screw holes are 43 mm apart (datasheet), not 40.6: tower and bracket corrected. Screws M2.5 x 8, at most 4 mm into the LiDAR.
+- LiDAR 0-degree mark goes to the BACK of the desk (away from the sitter) for `yaw` 0; the tower guide said front.
+- To buy for these (NOT in the sheet yet): 1-1/4 x 1/8 in aluminium bar 5 x 6 ft; 28 soft springs 1/4 x 1 in; #10-32 x 3/4 in button head x 14 + 1/2 in washers + nylocks;
+  #10-32 x 2-3/4 in button head x 16 (6 back rail, 4 leg plates, 4 SPARK holders, 2 spare); M2.5 x 8 x 8; M2 x 16 + nuts x 4; M8 x 20 countersunk x 8;
+  #8 x 3/4 in wood screws x 32; 1/4 in aluminium for 2 plates of 3 x 5 in. Switches: 15 of the 16 are used.
+- With the bars the desk is 49.4 x 32.3 in; the planner still uses 48 x 30.
 
 ## 2026-12-24: belly pan + camera mount CAD, final frame prep
 
@@ -58,7 +73,7 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   then a slow floor test, best with the second LiDAR. The laptop used a map recovered from the 23 Dec picture (kept on the
   owner's laptop, NOT in this public repo: it is their floor plan).
 - Still only in `pi_bench.js`: Places, WiFi phone finding, unseen-obstacle handling.
-- Charging plan: 5 A charger at the wall, 12 V plug at the back of the frame, second battery as a swap. No UPS on the desk. The plug and its switch are not chosen yet.
+- Charging plan: 5 A charger at the wall, 12 V plug at the back of the frame, second battery as a swap. No UPS on the desk. Plug, switch and holder: `hardware/cad/charge_plug/` (28 Dec).
 - Final wiring: Pi and hub are fed from before the E-stop contactor (docs/ASSEMBLY-GUIDE.md stages 4 and 6).
 
 ## 2026-12-23 (evening): floor driving, hands-free Follow, phone page, summon, OFFICE MAP

@@ -78,7 +78,8 @@ Each is a loop from a GPIO pin, through normally-closed contacts, back to a GND 
 - Shut the Pi down and turn the breaker off to charge. The Pi, LiDARs and contactor use roughly 3 A when on, so little would be left
   for the battery, and the charger may never decide it is full.
 - The plug's little switch (GPIO 4) stops the desk driving with a cable attached.
-- The plug, its switch and holder are not chosen or designed yet.
+- The plug is a Powerpole pair, its switch a spare bumper switch (SS-5GL, COM + NC), the holder and grip are printed:
+  `hardware/cad/charge_plug/FIT.md`.
 
 ## Recording how much power it uses
 Automatic since 24 Dec: every real drive writes volts and amps, one line a second, to `~/maxdesk-power/` on the Pi. It counts the motors, not

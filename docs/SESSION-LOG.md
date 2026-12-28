@@ -3,6 +3,14 @@
 One entry per day worked. Every chat reads the newest entry at the start and adds to today's entry as it works
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
+## 2026-12-28: CAD for the pieces that had none
+
+- Designed: under-desk LiDAR bracket, E-stop holder, charging socket + grip (Powerpoles and a spare bumper switch), bumper units with sliding bars, leg plate
+  (draft, waiting for the owner's measurements), and the whole desk in one STEP file. Computer checks only; nothing printed.
+- The clash check covers 99 parts and finds none; tried with planted mistakes, it named each one. Wires, the desk's crossbeam and most bolts are not in it.
+- Found on the way: C1 holes are 43 mm apart, not 40.6; belly pan got 6 more slots; side bumper units share a bolt with the SPARK holders; the tower
+  guide had the LiDAR's 0 mark the wrong way round.
+
 ## 2026-12-24: planning; belly pan and camera mount CAD; office map in the real app
 
 - **The real desk app can now use the recorded office map** (owner asked; laptop only, not run on the robot). It tidies the map, finds

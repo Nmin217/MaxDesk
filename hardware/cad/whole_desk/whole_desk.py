@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""The whole final desk as one 3D file, and a clash check of every part against every other.
+
+    pip install cadquery matplotlib
+    python3 whole_desk.py            # writes whole_desk.step (open in Onshape / Fusion / FreeCAD) and the pictures
+    python3 whole_desk.py --check    # the clash check only
+
+Our own printed and cut parts are the real models from the folders next to this one. Bought parts (modules, motors, PDH,
+battery, SPARK MAXes, desk legs ...) are plain blocks of the right outside size. NOT in here: wires, the desk's own
+crossbeam and top brackets (not measured), most bolts.
+
+Millimetres. x = your right when you sit at the desk, y = away from you (0 = the frame's back edge, the front is negative),
+z = up from the floor.
+"""
+import itertools
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+for d in ("..", "../belly_pan", "../bumper", "../camera_mount", "../charge_plug", "../corner_cap", "../estop_mount", "../leg_plate",
+          "../spark_max_mount", "../under_desk_lidar"):
+    sys.path.insert(0, os.path.join(HERE, d))
+import belly_pan  # noqa: E402
+import bumper_unit as bu  # noqa: E402
+import cadquery as cq  # noqa: E402
+import camera_mount  # noqa: E402
+import charge_plug  # noqa: E402
+import corner_cap  # noqa: E402
+import estop_mount  # noqa: E402
+import leg_plate  # noqa: E402
+import spark_max_mount  # noqa: E402
+import under_desk_lidar as ud  # noqa: E402
+from cadkit import IN, Checks, overlap, shade  # noqa: E402
+
+W, D, MOD, WHEEL = 43.375, 30.0, 3.96, 1.75
+Z0, Z1 = 2.75 * IN, 4.75 * IN                    # the rails
+TOP_W, TOP_D, TOP_T = 48.0, 30.0, 1.0
+TOP_Z = 29.0                                     # desk top's surface in this picture
+COL_Y = 12.0                                     # leg column from the back edge: a GUESS until measured
+UNDER = (TOP_Z - TOP_T) * IN
+CX = W / 2
+ESTOP_X = CX + 15.5
+CAMERA_IN = 63.0                                 # camera base's middle, in from the front edge (mm): behind the bumper bar
+SIDE_UNITS = (7.23, 22.77)                       # one bolt of each is the SPARK holder's
+TOP_FB, TOP_SIDE, BAR_BACK, BAR_SIDE = 45.5, 29.5, 35.0, 21.5      # bumper bar lengths
+UNITS_FB, UNITS_SIDE = 11.0, (8.0, 22.0)
+
+PARTS = []                                       # (name, solid, colour)
+
+
+def add(name, solid, colour):
+    PARTS.append((name, solid, colour))
+
+
+def box(x0, x1, y0, y1, z0, z1):
+    """inches across and back, mm up. y counted from the back edge towards you."""
+    return cq.Workplane("XY").box((x1 - x0) * IN, (y1 - y0) * IN, z1 - z0, centered=False).translate((x0 * IN, -y1 * IN, z0))
+
+
+def turn(p, deg):
+    return p.rotate((0, 0, 0), (0, 0, 1), deg)
+
+
+def at(p, x, y, z):
+    return p.translate((x * IN, -y * IN, z))
+
+
+def long_bar(length):
+    """Bar + trim along local v, with the two units' holes left out (small)."""
+    b = cq.Workplane("XY").box(bu.BAR_W, length * IN, bu.BAR_T, centered=(False, True, False)).translate((0, 0, bu.PAD))
+    t = (cq.Workplane("XY").box(bu.TRIM + 2, length * IN, bu.TRIM_H, centered=(False, True, True))
+         .translate((bu.BAR_W, 0, bu.PAD + bu.BAR_T / 2)))
+    return b, t
+
+
+def frame():
+    rail, mod = "#9aa5b3", "#e8b93a"
+    add("back rail", box(MOD, W - MOD, 0, 1, Z0, Z1), rail)
+    add("cross brace", box(1, W - 1, 10, 11, Z0, Z1), rail)
+    for n, x in (("left", 0), ("right", W - 1)):
+        add(f"{n} side rail", box(x, x + 1, MOD, D - MOD, Z0, Z1), rail)
+    cap, capl, tower = corner_cap.build(), corner_cap.build(lidar=True), corner_cap.build_tower()
+    top = corner_cap.TOP_TO_FLOOR
+    # module corner -> (x, y, turn so that its local x/y point inward)
+    for n, x, y, a in (("front left", 0, D, 0), ("front right", W, D, 90), ("back right", W, 0, 180), ("back left", 0, 0, 270)):
+        sx, sy = (1 if x == 0 else -1), (1 if y == D else -1)
+        c = (x * IN + sx * WHEEL * IN, -y * IN + sy * WHEEL * IN)
+        x0, y0 = (0 if x == 0 else W - MOD), (D - MOD if y == D else 0)
+        add(f"{n} module", box(x0, x0 + MOD, y0, y0 + MOD, top - 58.7, top), mod)
+        add(f"{n} motor", cq.Workplane("XY", origin=(*c, top)).circle(30).extrude(48), "#444a52")
+        add(f"{n} wheel", cq.Workplane("XZ", origin=(c[0], c[1] + 12.8, 38.1)).circle(38.1).extrude(25.6).cut(
+            box(x0, x0 + MOD, y0, y0 + MOD, top - 58.7, top)), "#222")
+        lidar = n in ("front left", "back right")
+        add(f"{n} corner cap", at(turn(capl if lidar else cap, a), x, y, top), "#e07b2a")
+        if lidar:
+            add(f"{n} LiDAR tower", at(turn(tower, a), x, y, top), "#e07b2a")
+            k = turn(cq.Workplane("XY").box(55.6, 55.6, 23.1, centered=(True, True, False)).edges("|Z").fillet(4)
+                     .union(cq.Workplane("XY", origin=(0, 0, 23.1)).circle(25.5).extrude(18.2))
+                     .translate((corner_cap.LIDAR_C, corner_cap.LIDAR_C, corner_cap.SCAN_H_FLOOR - 29.8 - top)), a)
+            add(f"{n} LiDAR", at(k, x, y, top), "#2b3036")
+    spark = spark_max_mount.build()
+    for n, x, a in (("left", 0.5, 90), ("right", W - 0.5, 90)):
+        for m, y in (("back", MOD + 0.3 + 1.22), ("front", D - MOD - 0.3 - 1.22)):
+            add(f"{m} {n} SPARK holder", at(turn(spark, a), x, y, Z1), "#f2a65a")
+            for i in (-1, 1):
+                add(f"{m} {n} SPARK MAX {'AB'[i > 0]}", at(cq.Workplane("XY").box(35, 70, 25.5, centered=(True, True, False)), x + i * 19.6 / IN, y, Z1 + 6), "#30353b")
+
+
+def pan():
+    s = belly_pan.solids()
+    x0 = (W - belly_pan.PAN_W) / 2                # the pan's own x runs the other way: seen from behind the desk
+    t = belly_pan.PAN_T * IN
+
+    def put(p, x, y, z):
+        return turn(p, 180).translate(((W - x0 - x) * IN, -y * IN, z))
+    add("belly pan", put(s["belly_pan"], 0, 0, Z0 - t), "#c3ccd6")
+    for p in belly_pan.PARTS:
+        b = cq.Workplane("XY").box(p["w"] * IN, p["d"] * IN, p["h"] * IN, centered=(True, True, False))
+        add(p["n"].replace("\n", " "), put(b, p["x"], p["y"], Z0), p["c"])
+    cr = s["battery_cradle"]
+    bat = belly_pan.bat
+    for k in (-1, 1):
+        x = bat["x"] + k * (bat["w"] / 2 + belly_pan.CR_GAP)
+        add(f"battery cradle {'left' if k > 0 else 'right'}", put(cr if k > 0 else turn(cr, 180), x, bat["y"], Z0), "#e07b2a")
+
+
+def legs():
+    plate = leg_plate.build()
+    for n, x in (("left", 0.5), ("right", W - 0.5)):
+        add(f"{n} leg plate (draft)", at(plate, x, COL_Y, Z1), "#7f8c9a")
+        add(f"{n} desk leg", box(x - 1, x + 1, COL_Y - 1.25, COL_Y + 1.25, Z1 + 0.25 * IN, UNDER), "#8d99a6")
+    add("desk top", box(CX - TOP_W / 2, CX + TOP_W / 2, 0, TOP_D, UNDER, TOP_Z * IN), "#d9b98c")
+
+
+def bumpers():
+    unit = bu.build()
+    flip = unit.rotate((0, 0, 0), (0, 1, 0), 180)                          # open side down; u now points -x
+
+    def side(name, length, spots, a, x, y, z, flipped=False):
+        """a: direction u points (degrees from +x). x, y: where u = 0, v = 0 sits. spots: along the bar."""
+        b, t = long_bar(length)
+        q, a2, h = (flip, a + 180, z + bu.H) if flipped else (unit, a, z - bu.H)
+        if flipped:
+            b, t = (p.rotate((0, 0, 0), (0, 1, 0), 180) for p in (b, t))
+        add(f"{name} bumper bar", at(turn(b, a2), x, y, h), "#aebaC7".lower())
+        add(f"{name} bumper trim", at(turn(t, a2), x, y, h), "#d62828")
+        for i, s in enumerate(spots):
+            dx, dy = (s, 0) if a in (90, -90) else (0, s)
+            add(f"{name} bumper unit {i + 1}", at(turn(q, a2), x + dx, y + dy, h), "#e07b2a")
+    e = bu.DESK_EDGE_U / IN
+    side("desk front", TOP_FB, (-UNITS_FB, UNITS_FB), -90, CX, TOP_D - e, UNDER)
+    side("desk back", TOP_FB, (-UNITS_FB, UNITS_FB), 90, CX, e, UNDER)
+    sy = [y - TOP_D / 2 for y in UNITS_SIDE]
+    side("desk left", TOP_SIDE, sy, 180, CX - TOP_W / 2 + e, TOP_D / 2, UNDER)
+    side("desk right", TOP_SIDE, sy, 0, CX + TOP_W / 2 - e, TOP_D / 2, UNDER)
+    sy = [y - D / 2 for y in SIDE_UNITS]
+    side("frame left", BAR_SIDE, sy, 180, 0, D / 2, Z0)
+    side("frame right", BAR_SIDE, sy, 0, W, D / 2, Z0)
+    ux = [CX - belly_pan.PAN_W / 2 + x - CX for x in belly_pan.UNIT_X]
+    side("frame back", BAR_BACK, ux, 90, CX, 0, Z1, flipped=True)
+    # the bolts that go right through a side rail: do their ends hit anything?
+    for n, x in (("left", 0.5), ("right", W - 0.5)):
+        for y in (SIDE_UNITS[0] + 1.25, SIDE_UNITS[1] - 1.25):
+            add(f"bolt head on the {n} rail at {y:.1f} in", at(cq.Workplane("XY").circle(4.8).extrude(5), x, y, Z1), "#555")
+
+
+def rest():
+    h, g = charge_plug.build()
+    px = W - (W - belly_pan.PAN_W) / 2 - belly_pan.PLUG_X
+    # its s points out of the back (+y), its s = RAIL_OUT is the rail's outer face
+    for n, p, c in (("charging holder", h, "#e07b2a"), ("charging connectors", charge_plug.pair(0, True), "#a93226"), ("charging switch", charge_plug.switch(False)[0], "#30353b")):
+        add(n, at(turn(p.translate((-charge_plug.RAIL_OUT, 0, 0)), 90), px, 0, Z1), c)
+    b = ud.build()
+    for n, (x, y) in ud.PLACES.items():
+        X, Y = CX - y / 0.0254, TOP_D / 2 - x / 0.0254
+        add(f"{n} bracket", at(turn(b, 90), X, Y, UNDER), "#e07b2a")
+        k = ud.c1()
+        add(f"{n} LiDAR", at(k[0].union(k[1]).union(k[2]), X, Y, UNDER), "#2b3036")
+    e = estop_mount.build()
+    head, neck, body = estop_mount.button()
+    for n, p, c in (("E-stop holder", e, "#e07b2a"), ("E-stop button", head, "#d62828"), ("E-stop neck", neck, "#e9c46a"), ("E-stop contacts", body, "#30353b")):
+        add(n, at(p, ESTOP_X, TOP_D, UNDER), c)
+    base, cr = camera_mount.build()
+    cam, _, plug = camera_mount.camera()
+    for n, p, c in (("camera base", base, "#e07b2a"), ("camera cradle", camera_mount.place(cr), "#2e86c1"), ("camera", camera_mount.place(cam), "#30353b"),
+                    ("camera plug", camera_mount.place(plug), "#cfd4d8")):
+        add(n, at(CAMERA_TURN(p), CX, TOP_D - CAMERA_IN / IN, UNDER), c)
+
+
+def CAMERA_TURN(p):
+    return turn(p, 180)                          # the camera looks along its own +y: turn it to look out of the front
+
+
+# pairs that touch or sit inside each other on purpose, or are simplified blocks of one bought thing
+FINE = (("module", "motor"), ("module", "wheel"), ("module", "corner cap"), ("corner cap", "LiDAR tower"), ("LiDAR tower", "LiDAR"), ("PDH", "PDH"), ("Battery", "battery cradle"),
+        ("SPARK holder", "SPARK MAX"))
+
+
+def fine(a, b):
+    return any((p in a and q in b) or (p in b and q in a) for p, q in FINE) and not ("tower" in a and "module" in b)
+
+
+def clash(c):
+    boxes = [s.val().BoundingBox() for _, s, _ in PARTS]
+    bad = n = 0
+    for (i, (na, a, _)), (j, (nb, b, _)) in itertools.combinations(enumerate(PARTS), 2):
+        A, B = boxes[i], boxes[j]
+        if A.xmin > B.xmax or B.xmin > A.xmax or A.ymin > B.ymax or B.ymin > A.ymax or A.zmin > B.zmax or B.zmin > A.zmax:
+            continue
+        n += 1
+        v = overlap(a, b)
+        if v > 1.0:
+            if fine(na, nb):
+                print(f"        (expected: {na} / {nb}, {v:.0f} mm3)")
+            else:
+                bad += 1
+                A = a.intersect(b).val().BoundingBox()
+                c.say(False, f"{na} hits {nb}: {v:.0f} mm3, {A.xlen:.1f} x {A.ylen:.1f} x {A.zlen:.1f} mm at x {A.center.x / IN:.1f} in, {-A.center.y / IN:.1f} in from the back")
+    c.say(bad == 0, f"{len(PARTS)} parts, {n} close pairs tested as solids, {bad} clashes")
+
+
+def pictures():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    everything = [(s, k) for _, s, k in PARTS]
+    low = [(s, k) for n, s, k in PARTS if s.val().BoundingBox().zmin < 300 and "desk leg" not in n]
+    for name, items, el, az, t in (("whole_desk", everything, 14, -58, "The whole desk from the front: you sit on this side"),
+                                   ("whole_desk_frame", low, 42, 52, "The frame from behind, without the legs and the top"),
+                                   ("whole_desk_under", [x for x in everything if x[0].val().BoundingBox().zmin > 400], -48, -62, "Looking up at the underside of the desk top, front edge nearest")):
+        fig = plt.figure(figsize=(15, 9))
+        ax = fig.add_subplot(projection="3d")
+        shade(ax, items, el, az, 1.05)
+        ax.set_title(t)
+        fig.savefig(os.path.join(HERE, name + ".png"), dpi=100, bbox_inches="tight")
+
+
+if __name__ == "__main__":
+    for f in (frame, pan, legs, bumpers, rest):
+        f()
+    c = Checks()
+    clash(c)
+    lo = min((s.val().BoundingBox().zmin, n) for n, s, _ in PARTS if "wheel" not in n)
+    print(f"        lowest part above the floor: {lo[1]}, {lo[0]:.0f} mm ({lo[0] / IN:.2f} in)")
+    bb = [s.val().BoundingBox() for _, s, _ in PARTS]
+    print(f"        everything together: {(max(b.xmax for b in bb) - min(b.xmin for b in bb)) / IN:.1f} in wide, {(max(b.ymax for b in bb) - min(b.ymin for b in bb)) / IN:.1f} in deep "
+          f"({max(b.ymax for b in bb) / IN:.1f} in behind the desk top's back edge, {(-min(b.ymin for b in bb)) / IN - TOP_D:.1f} in in front)")
+    if "--check" not in sys.argv:
+        a = cq.Assembly(name="MaxDesk")
+        import matplotlib.colors as mc
+        for n, s, k in PARTS:
+            a.add(s, name=n.replace("/", "-"), color=cq.Color(*mc.to_rgb(k)))
+        a.save(os.path.join(HERE, "whole_desk.step"))
+        pictures()
+    sys.exit(0 if c.ok else 1)
