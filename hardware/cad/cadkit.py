@@ -36,7 +36,7 @@ def save(chk, here, name, part, bed=256):
     return vol * 1.27e-3
 
 
-def shade(ax, items, elev, azim, size=(1500, 1150), labels=()):
+def shade(ax, items, elev, azim, size=(1500, 1150), labels=(), zoom=1.12):
     """Draws items [(cadquery part, colour)] with real depth and outlined edges (VTK comes with cadquery), in place of
     the empty axes `ax`. Returns the new axes. labels: [(text, (x, y, z), (dx, dy))], the offset in parts of the picture."""
     import math
@@ -90,7 +90,7 @@ def shade(ax, items, elev, azim, size=(1500, 1150), labels=()):
     cam.SetPosition(mid[0] + math.cos(el) * math.cos(az), mid[1] + math.cos(el) * math.sin(az), mid[2] + math.sin(el))
     cam.SetViewUp(0, 0, 1), cam.SetViewAngle(18)
     ren.ResetCamera()
-    cam.Zoom(1.12)
+    cam.Zoom(zoom)
     ren.ResetCameraClippingRange()
     win.Render()
     grab = vtk.vtkWindowToImageFilter()

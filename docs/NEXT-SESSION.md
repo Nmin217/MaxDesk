@@ -17,6 +17,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **Belly pan is now 1/4 in POLYCARBONATE** (owner: easier to cut), not 1/8 in aluminium. Leg plates stay 1/4 in aluminium. Update the sheet.
 - On the frame the legs start 5 in off the floor: if the feet are ~1-1/4 in (guess) the desk's lowest height goes from ~27 to ~31 in. Owner will measure
   the lowest height and the foot BEFORE cutting. Too tall to sit at = the legs need a lower mount.
+- Picture of every custom part with how many: `hardware/cad/whole_desk/parts_print_1.png`, `parts_print_2.png`, `parts_cut.png` (`parts_sheet.py`).
+  The owner uses Fusion for CAM and a 1/8 in single-flute bit.
 - **G-code for the pan** (owner has a Sienci AltMill 4x4 with gSender): `hardware/cad/belly_pan/cam/`. Simulated only; test piece first. Leg plate G-code
   after the leg is measured. If `belly_pan.py` changes, run `cam/pan_cam.py` again.
 - **The belly pan file changed** (6 more slots along the back rail): use the new `belly_pan.dxf`.
