@@ -22,7 +22,7 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   `bumper/` (14 units, seven sliding bars), `leg_plate/` (DRAFT), `whole_desk/` (STEP, pictures, clash check of 180 parts, and `whole_desk_3d.html`: a 3D view for the browser: none).
 - **Owner must measure the desk leg:** four M8 holes (both spacings), thread depth, column front to back, column's middle to the top's back edge; also the
   top's thickness and the crossbeam/brackets under it. Then `leg_plate.py` and `COL_Y` in `whole_desk.py`.
-- **Battery and PDH lead have Anderson SB50 plugs** (owner, 28 Dec). The PDH's big + and - are lever clamps for one bare wire each (REV docs), no lugs. `docs/WIRING.md` changed for both.
+- **Battery plug: SB120 with 4 AWG for the final desk** (owner has a crimper and parts at the Refinery, 28 Dec); the bench frame keeps its SB50 plugs. The PDH's big + and - are lever clamps for one bare wire each (REV docs), no lugs. `docs/WIRING.md` changed for both.
 - **Belly pan is now 1/4 in POLYCARBONATE** (owner: easier to cut), not 1/8 in aluminium. Leg plates stay 1/4 in aluminium.
 - On the frame the legs start 5 in off the floor: if the feet are ~1-1/4 in (guess) the desk's lowest height goes from ~27 to ~31 in. Owner will measure
   the lowest height and the foot BEFORE cutting. Too tall to sit at = the legs need a lower mount.
@@ -35,7 +35,7 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **The belly pan file changed** (6 more slots along the back rail): use the new `belly_pan.dxf`.
 - C1 screw holes are 43 mm apart (datasheet), not 40.6: tower and bracket corrected. Screws M2.5 x 8, at most 4 mm into the LiDAR.
 - LiDAR 0-degree mark goes to the BACK of the desk (away from the sitter) for `yaw` 0; the tower guide said front.
-- **Parts list (Google Sheet) updated 28 Dec** with everything for the new pieces: Refinery $311.41, outside $1,316.46, still to order $1,089.42.
+- **Parts list (Google Sheet) updated 28 Dec** with everything for the new pieces: Refinery $345.66, outside $1,316.46, still to order $1,123.67.
   Changed on the way: rivets must be the .250-.438 grip type (pan is 1/4 in now); bumper bars fit on 4 x 6 ft, not 5; **frame tube = thin 1/16 in wall (owner)**, with printed supports and plugs (3 filament spools; metal fallback: AndyMark am-1571, 1-7/8 in);
   17 mm standoffs 0. Prices for wood screws, metric kit, springs and leg bar are guesses. Leg bar and M8 screws wait for the leg measurements.
   2-3/4 in button heads: 8 needed, only 8 in stock on 2 Dec. Filament x 2 is on the list: owner may already have some.

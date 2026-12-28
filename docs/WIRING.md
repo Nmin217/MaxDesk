@@ -6,9 +6,9 @@ Where each part sits: `hardware/cad/belly_pan/belly_pan_layout.png`; what every 
 **Nothing on this page has been wired yet.** The bench frame is wired differently: no contactor, Pi powered straight off the battery side.
 
 ## Before you touch a wire
-1. `ssh maxdesk@maxdesk5.local "sudo shutdown now"`, wait 10 s, breaker off, **pull the battery's SB50 plug**.
+1. `ssh maxdesk@maxdesk5.local "sudo shutdown now"`, wait 10 s, breaker off, **pull the battery's SB120 plug**.
 2. Rings and tools off your hands and wrists. A spanner across the battery's two posts will weld itself on.
-3. Connect the battery **last**: push the two SB50 halves together until they seat.
+3. Connect the battery **last**: push the two SB120 halves together until they seat.
 
 ## What stays, what gets longer
 Each module keeps its own 2 SPARKs beside it, so only the wires that cross the frame change.
@@ -19,17 +19,17 @@ Each module keeps its own 2 SPARKs beside it, so only the wires that cross the f
 | CAN between the 2 SPARKs of one module | Leave as is |
 | CAN from corner to corner, to the Pi and to the PDH | Longer: splice in CAN wire with WAGO 221-412 |
 | Power, PDH to SPARK (8) | Reuse a lead that reaches. Too short: make a new one-piece 12 AWG lead, Powerpole at the SPARK end. No WAGOs here |
-| Battery cable with its SB50 (Anderson) plug | **Keep it, don't cut the plug off.** The desk side: red to the breaker, black to the PDH. Too short: new cable, never a splice. SB50 contacts take 6 AWG at most, not 4 |
+| Battery cables | **New, 4 AWG, with an Anderson SB120 plug** (below). Keep the SB50 leads as they are for the bench frame |
 
 ## Every power wire
 Lengths are estimates from the drawing. Lay a string along the real path, add 6 in, then cut.
 
 | # | From | To | Wire | Fuse | About |
 |---|---|---|---|---|---|
-| 1 | Battery's SB50 plug, red | Main breaker, battery side | the SB50 lead you have, ring lug at the breaker | none, keep it short | 1 ft |
+| 1 | Battery +, through the SB120 plug | Main breaker, battery side | 4 AWG red, ring lugs at battery and breaker | none, keep it short | 2 ft with the plug |
 | 2 | Main breaker, output side | Contactor, big stud A | 4 AWG red, ring lug both ends | the 120 A breaker | 1 ft |
 | 3 | Contactor, big stud B | PDH + | 4 AWG red: ring lug at the contactor, **bare end** at the PDH | same | 1 ft |
-| 4 | Battery's SB50 plug, black | PDH - | the SB50 lead you have, **bare end** at the PDH | none | 2 ft |
+| 4 | Battery -, through the SB120 plug | PDH - | 4 AWG black, ring lug at the battery, **bare end** at the PDH | none | 3 ft with the plug |
 | 5 | PDH, one channel per SPARK (8) | SPARK MAX, by Powerpole | 12 AWG pair | 40 A breaker in the PDH | 1.5 to 5 ft |
 | 6 | Breaker, **output** side | Pi power module | 18 AWG pair | 10 A inline | 1.5 ft |
 | 7 | Breaker, **output** side | USB hub | 18 AWG pair | 10 A inline | 2 ft |
@@ -46,6 +46,15 @@ Lengths are estimates from the drawing. Lay a string along the real path, add 6 
 - The contactor's coil uses about 0.7 A all the time the desk is on.
 
 **Bench PDH channels in use now:** drive motors 0, 1, 10, 16; steering motors 2, 3, 11, 17. Label each lead before you unplug it.
+
+## The SB120 battery plug
+2 housings of the **same colour**, 4 contacts for **4 AWG**, the Refinery's crimper with its 4 AWG die. An SB50 does not fit an SB120: change every battery and the desk.
+1. **Finish the cables before anything touches the battery.** Slide heat shrink on, strip, crimp a contact, pull hard: it must not move.
+2. Push each contact into the housing until it clicks. The housing is marked + and -: red in +, black in -, **on both halves**.
+3. Desk half: red to the breaker (lug), black to the PDH's big - (bare end). Battery half: a lug on each.
+4. Meter, battery not connected, halves pushed together: red beeps to red, black to black, red to black **no beep**.
+5. Battery: one post at a time, the other one covered. Then cover both posts.
+6. Tie both cables down close to the plug, so pulling on it never pulls on a terminal.
 
 ## CAN (yellow = H, green = L)
 One chain, no branches. Shortest order for this layout:
@@ -88,7 +97,7 @@ Each is a loop from a GPIO pin, through normally-closed contacts, back to a GND 
 ## Charging
 - **5 A charger, not 10 A.** The battery's maker allows 5.4 A at most (MK ES17-12 datasheet).
 - The charger stays at the wall. Only 12 V comes to the desk, so there is no mains voltage on something that drives.
-- Shut the Pi down and turn the breaker off to charge, but **leave the battery's SB50 plugged in**: the socket reaches the battery through it. The Pi, LiDARs and contactor use roughly 3 A when on, so little would be left
+- Shut the Pi down and turn the breaker off to charge, but **leave the battery's SB120 plugged in**: the socket reaches the battery through it. The Pi, LiDARs and contactor use roughly 3 A when on, so little would be left
   for the battery, and the charger may never decide it is full.
 - The plug's little switch (GPIO 4) stops the desk driving with a cable attached.
 - The plug is a Powerpole pair, its switch a spare bumper switch (SS-5GL, COM + NC), the holder and grip are printed:
