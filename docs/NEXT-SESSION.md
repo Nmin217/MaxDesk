@@ -44,6 +44,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **Camera:** the part that finds low things is written and tested in the simulator (`robot/pi/low_sight.js`); the part that reads the OAK-D Lite is not. `io.readCamera()` must return `{ pts: [[x, y, z]...] desk frame m, ageMs, seq }`.
   Decided (owner, 28 Dec): ONE camera. Camera side first switches on by itself once a camera sends pictures (`camLead` in `runtime.js`).
 - **Drives like a swerve (done 28 Dec, simulator only):** straight slides, turns while driving. First time on the real frame: slowly, blocks first, and look whether the wheels keep up when it slides and turns together.
+- **By hand it is a swerve too (28 Dec, simulator only):** stick + turn together keeps going the same way across the room; "Steer like a car" on the page is the old way. Bench tap-to-go slides and turns at once. First try: blocks, then slowest speed.
+  The direction comes from the wheels' own odometry: if it drifts while turning on the real floor, that is slipping wheels (no gyro fitted).
 - **LiDAR height rule:** the beam must not sit within 1 cm of the gate ramp's ridge (6 cm on the drawing; measure ours). Level with it, the ridge looks like a shut gate.
 - **Clear walls:** `pi_bench` tap-to-go drove through them in the simulator until 28 Dec (fixed, not tried on the robot). Without `office-plan.json` next to the map on the Pi it still does not know about them:
   the start-up lines must say "Floor plan: N short walls".

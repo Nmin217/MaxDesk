@@ -34,7 +34,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     for (const n of AXES) { const v = +msg.axes[n]; a[n] = Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0; }
     for (const n of BUTTONS) if (b[n] && !prev[n]) edges.add(n);
     prev = b;
-    state = { b, a, kb: !!msg.kb };   // kb = arrow keys on the laptop, not a controller
+    state = { b, a, kb: !!msg.kb, car: !!msg.car };   // kb = arrow keys on the laptop, not a controller
     at = now();
     return true;
   }
@@ -52,6 +52,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     pressed(n) { if (!pad.connected) return false; const w = edges.has(n); edges.delete(n); return w; },
     feed,
     get keyboard() { return pad.connected && !!state.kb; },
+    get car() { return pad.connected && !!state.car; },   // 'steer like a car' ticked on the page: the direction turns with the robot
     setStatus(s) { status = s; },
     get stopped() { return stopped; },
     takeModeStep() { const v = modeStep; modeStep = 0; return v; },   // Tab / Shift+Tab on the page (once)
@@ -207,15 +208,18 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
  <div style="margin-bottom:8px"><span style="font-size:18px">Drive speed:</span> <button id="dslower" style="font-size:18px;padding:8px 14px;border-radius:10px">Slower</button>
  <b id="dspd" style="font-size:20px;margin:0 8px">?</b><button id="dfaster" style="font-size:18px;padding:8px 14px;border-radius:10px">Faster</button>
  <span style="color:#aaa;font-size:14px">for driving by hand (arrows, buttons, controller); up to full speed 4.46 m/s. Follow speed is separate.</span></div>
+ <div id="stick" style="position:relative;width:200px;height:200px;border-radius:50%;background:#1b1b1b;border:2px solid #555;touch-action:none;display:inline-block;vertical-align:middle;margin:4px 18px 10px 0"><div id="knob" style="position:absolute;width:64px;height:64px;border-radius:50%;background:#ff8a2a;left:68px;top:68px;pointer-events:none"></div></div>
+ <div style="display:inline-block;vertical-align:middle"><button data-d="tl" style="font-size:26px;padding:26px 24px;border-radius:14px">&#8634; Turn</button>
+ <button data-d="tr" style="font-size:26px;padding:26px 24px;border-radius:14px">Turn &#8635;</button><br>
+ <label style="font-size:16px;color:#ddd;display:inline-block;margin-top:10px"><input type="checkbox" id="car"> Steer like a car (direction turns with the robot)</label></div>
+ <div style="color:#aaa;font-size:15px;margin-bottom:8px">Thumb on the circle = drive any way, other thumb on Turn = turn at the same time. It keeps going the same way across the room while it turns.</div>
  <button data-d="fw" style="font-size:22px;padding:12px 22px;border-radius:10px">&#9650; Forward</button>
  <button data-d="bk" style="font-size:22px;padding:12px 22px;border-radius:10px">&#9660; Back</button>
  <button data-d="sl" style="font-size:22px;padding:12px 18px;border-radius:10px">&#9664; Slide left</button>
  <button data-d="sr" style="font-size:22px;padding:12px 18px;border-radius:10px">Slide right &#9654;</button>
- <button data-d="tl" style="font-size:22px;padding:12px 18px;border-radius:10px">&#8634; Turn</button>
- <button data-d="tr" style="font-size:22px;padding:12px 18px;border-radius:10px">Turn &#8635;</button>
  <button id="pushm" style="font-size:22px;padding:12px 18px;border-radius:10px;background:#7a3b00;color:#fff">PUSH: off</button>
  <div style="color:#aaa;font-size:15px">Hold a button to drive (let go = stop). Tap PUSH to turn it on: then the buttons drive with the wall stop OFF at
- half speed, for ramps and tight spots the LiDAR blocks: watch it. Keyboard: arrow keys, A / D = slide left / right, hold Shift too to push.</div></div>
+ half speed, for ramps and tight spots the LiDAR blocks: watch it. Several at once is fine. Keyboard: arrow keys or W / S and Q / E (turn), A / D = slide left / right, hold Shift too to push.</div></div>
  <div id="lan" style="margin-top:10px;font-size:18px;color:#ffd27a"></div>
 <div id="msgs" style="margin-top:14px;font-size:17px;color:#ffd27a;white-space:pre-line"></div><div id="wh" style="margin-top:8px;color:#aaa"></div>
 <p><small>Keep this tab in front: if it's hidden, the computer sleeps or the connection drops, the Pi lets go of RB by
@@ -283,8 +287,14 @@ setInterval(poll,500);poll();
 document.getElementById('stop').onclick=()=>fetch('/stop',{method:'POST'});
 $('slower').onclick=()=>fetch('/slower',{method:'POST'});$('faster').onclick=()=>fetch('/faster',{method:'POST'});
 let pushMode=false;$('pushm').onclick=()=>{pushMode=!pushMode;$('pushm').textContent='PUSH: '+(pushMode?'ON (wall stop off)':'off');$('pushm').style.background=pushMode?'#d1242f':'#7a3b00'};
-const TD={fw:{ly:-0.5,rx:0},bk:{ly:0.5,rx:0},sl:{lx:-0.5,ly:0,rx:0},sr:{lx:0.5,ly:0,rx:0},tl:{ly:0,rx:-0.6},tr:{ly:0,rx:0.6}};
-document.querySelectorAll('#pad button[data-d]').forEach(b=>{const on=e=>{e.preventDefault();touchDrive={...TD[b.dataset.d],push:pushMode}},off=e=>{e.preventDefault();touchDrive=null};
+// Everything held counts together: the circle, the buttons and the keys, so it can drive any way and turn at once.
+const TD={fw:{ly:-0.5},bk:{ly:0.5},sl:{lx:-0.5},sr:{lx:0.5},tl:{rx:-0.6},tr:{rx:0.6}},held={};let stick=null,stickId=null;
+const one=(v,m)=>Math.max(-m,Math.min(m,v)),touching=()=>!!stick||Object.values(held).some(Boolean);
+function stickAt(e){const q=$('stick').getBoundingClientRect(),R=q.width*0.34;let x=(e.clientX-q.left-q.width/2)/R,y=(e.clientY-q.top-q.height/2)/R;const d=Math.max(1,Math.hypot(x,y));stick={x:x/d,y:y/d};$('knob').style.left=(68+stick.x*66)+'px';$('knob').style.top=(68+stick.y*66)+'px'}
+function stickOff(e){if(e&&e.pointerId!==stickId)return;stick=null;stickId=null;$('knob').style.left=$('knob').style.top='68px'}
+$('stick').addEventListener('pointerdown',e=>{e.preventDefault();if(stickId!==null)return;stickId=e.pointerId;try{$('stick').setPointerCapture(e.pointerId)}catch(_){}stickAt(e)});
+$('stick').addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickAt(e)});for(const n of ['pointerup','pointercancel','lostpointercapture'])$('stick').addEventListener(n,stickOff);
+document.querySelectorAll('#pad button[data-d]').forEach(b=>{const on=e=>{e.preventDefault();held[b.dataset.d]=true},off=e=>{e.preventDefault();held[b.dataset.d]=false};
  b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off);b.addEventListener('contextmenu',e=>e.preventDefault())});
 $('dslower').onclick=()=>fetch('/dslower',{method:'POST'});$('dfaster').onclick=()=>fetch('/dfaster',{method:'POST'});
 $('prevm').onclick=()=>fetch('/prev',{method:'POST'});$('nextm').onclick=()=>fetch('/next',{method:'POST'});
@@ -292,23 +302,25 @@ document.getElementById('look').onclick=()=>fetch('/look',{method:'POST'});
 document.getElementById('resume').onclick=()=>fetch('/resume',{method:'POST'});
 document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();fetch('/stop',{method:'POST'})}
  if(e.key==='Tab'){e.preventDefault();if(!e.repeat)fetch(e.shiftKey?'/prev':'/next',{method:'POST'})}});
-// Arrow keys drive (Cart, gentle): Up/Down = forward/back, Left/Right = turn on the spot. Let go = stop.
-const K={};const AK=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','a','d'];let shift=false,touchDrive=null;
+// Keys drive (Cart, gentle): Up/Down or W/S = forward/back, A/D = slide, Left/Right or Q/E = turn, any together. Let go = stop.
+const K={};const AK=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','a','d','w','s','q','e'];let shift=false;
 document.addEventListener('keydown',e=>{if(e.key==='Shift')shift=true});document.addEventListener('keyup',e=>{if(e.key==='Shift')shift=false});
 const kn=e=>e.key.length===1?e.key.toLowerCase():e.key;
 document.addEventListener('keydown',e=>{if(AK.includes(kn(e))){e.preventDefault();K[kn(e)]=true}});
 document.addEventListener('keyup',e=>{if(AK.includes(kn(e))){e.preventDefault();K[kn(e)]=false}});
-window.addEventListener('blur',()=>{AK.forEach(k=>K[k]=false);shift=false;touchDrive=null});
-async function keyTick(){const on=AK.some(k=>K[k])||touchDrive;if(!on)return false;
- let ly=(K.ArrowDown?0.5:0)-(K.ArrowUp?0.5:0),rx=(K.ArrowRight?0.6:0)-(K.ArrowLeft?0.6:0),lx=(K.d?0.5:0)-(K.a?0.5:0),push=shift;
- if(touchDrive){ly=touchDrive.ly;rx=touchDrive.rx;lx=touchDrive.lx||0;push=touchDrive.push}
- const msg={kb:true,buttons:{rb:true,lb:push},axes:{lx,ly,rx,ry:0}};
- d.textContent=(touchDrive?'Phone buttons':'Arrow keys: '+AK.filter(k=>K[k]).map(k=>k.slice(5)).join('+'))+(push?'  + PUSH (wall stop off, half speed)':'');
+window.addEventListener('blur',()=>{AK.forEach(k=>K[k]=false);shift=false;for(const k in held)held[k]=false;stickOff()});
+async function keyTick(){const on=AK.some(k=>K[k])||touching();if(!on)return false;
+ let ly=(K.ArrowDown||K.s?0.5:0)-(K.ArrowUp||K.w?0.5:0),rx=(K.ArrowRight||K.e?0.6:0)-(K.ArrowLeft||K.q?0.6:0),lx=(K.d?0.5:0)-(K.a?0.5:0),push=shift||(touching()&&pushMode);
+ for(const k in held)if(held[k]){lx+=TD[k].lx||0;ly+=TD[k].ly||0;rx+=TD[k].rx||0}
+ if(stick){lx+=stick.x*0.7;ly+=stick.y*0.7}
+ lx=one(lx,0.7);ly=one(ly,0.7);rx=one(rx,0.6);
+ const msg={kb:true,car:$('car').checked,buttons:{rb:true,lb:push},axes:{lx,ly,rx,ry:0}};
+ d.textContent=(touching()?'Phone: '+lx.toFixed(2)+', '+(-ly).toFixed(2)+', turn '+rx.toFixed(2):'Arrow keys: '+AK.filter(k=>K[k]).map(k=>k.replace('Arrow','')).join('+'))+(push?'  + PUSH (wall stop off, half speed)':'');
  try{const r=await fetch('/pad',{method:'POST',body:JSON.stringify(msg)});if(r.ok){try{show(await r.json())}catch(_){}s.textContent='Driving with the arrow keys';s.className='ok'}}catch(_){}
  return true}
 async function tick(){if(await keyTick())return;const g=[...navigator.getGamepads()].find(p=>p&&p.connected);
  if(!g){s.textContent=piOk?'Pi link OK. Controller not seen yet: click on this page, then press A on the controller (or hold the arrow keys to drive).':'No link to the Pi and no controller seen.';s.className='bad';rb.className='rb';return}
- const msg={buttons:{},axes:{}};B.forEach((n,i)=>msg.buttons[n]=!!(g.buttons[i]&&g.buttons[i].pressed));A.forEach((n,i)=>msg.axes[n]=g.axes[i]||0);
+ const msg={car:$('car').checked,buttons:{},axes:{}};B.forEach((n,i)=>msg.buttons[n]=!!(g.buttons[i]&&g.buttons[i].pressed));A.forEach((n,i)=>msg.axes[n]=g.axes[i]||0);
  rb.className='rb'+(msg.buttons.rb?' on':'');d.textContent='left stick '+msg.axes.lx.toFixed(2)+', '+msg.axes.ly.toFixed(2)+'   right stick '+msg.axes.rx.toFixed(2);
  try{const r=await fetch('/pad',{method:'POST',body:JSON.stringify(msg)});if(!r.ok)throw 0;fails=0;try{show(await r.json())}catch(_){}s.textContent='Connected to the Pi: '+g.id.slice(0,40);s.className='ok'}
  catch(e){fails++;s.textContent='No connection to the Pi (is the ssh tunnel running?)';s.className='bad'}}

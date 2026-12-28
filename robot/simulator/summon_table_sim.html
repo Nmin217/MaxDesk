@@ -226,7 +226,7 @@ function nearestAhead(){let bi=Math.min(pathI,path.length-1),bd=1e9;
 let stuckWindowT=0,stuckWindowX=0,stuckWindowY=0,stuckWindowTh=0,stuckCmdTransT=0,stuckCmdRotT=0;
 let headTarget=0.3, headState='SETTLED';
 // Phone joystick commands are simulation-only; values are normalized to [-1, 1].
-let manualDrive={enabled:false,x:0,y:0,turn:0,speed:0.35,lastCommandAt:0};
+let manualDrive={enabled:false,x:0,y:0,turn:0,speed:0.35,lastCommandAt:0},manualRef=null;
 let peopleInPathCount=0, safetyHolds=0, holdLatch=false, squeeze=false, squeezeUntil=0, safetyHoldUntil=0, rotStallT=0, rotStallErr0=0, forceStrictUntil=-99;
 const user={x:USER0.x,y:USER0.y,r:13};
 const modAng=[0,0,0,0];
@@ -1695,13 +1695,16 @@ if(manualDrive.enabled && manualDrive.lastCommandAt && Date.now()-manualDrive.la
   manualDrive.enabled=false;manualDrive.x=manualDrive.y=manualDrive.turn=0;
   setSt(released?'Manual drive: stopped':'Manual drive stopped: the phone stopped sending (connection lost?)',released?'':'warn');
 }
-// Robot-frame: joystick "up" moves the desk toward its FRONT arrow (local -y).
+// Joystick "up" = the way the desk's FRONT arrow (local -y) pointed when the stick was first pushed. That direction is then
+// kept across the room while the stick is held, so turning at the same time doesn't bend the path (a swerve, not a car);
+// let go and "up" is the front again. manualDrive.car = the old way: the direction turns with the desk.
 // Runs before the supervisor, so swept-footprint and yaw checks still apply.
+if(!manualDrive.enabled||(Math.abs(manualDrive.x)<.02&&Math.abs(manualDrive.y)<.02))manualRef=null;else if(manualRef===null||manualDrive.car)manualRef=T.th;
 if(manualDrive.enabled && !estop && !active && !recovery && parkTh===null && !cordLock()){
   const mspd=VMAX*Math.max(0,Math.min(1,manualDrive.speed));
   const ix=Math.max(-1,Math.min(1,manualDrive.x));
   const iy=Math.max(-1,Math.min(1,manualDrive.y));
-  const cosT=Math.cos(T.th), sinT=Math.sin(T.th);
+  const refT=manualRef===null?T.th:manualRef,cosT=Math.cos(refT), sinT=Math.sin(refT);
   cx=(cosT*ix + sinT*iy)*mspd;
   cy=(sinT*ix - cosT*iy)*mspd;
   w =Math.max(-1,Math.min(1,manualDrive.turn))*YAW_RATE_MAX*0.6;
@@ -2166,7 +2169,7 @@ cam.position.set(TX+Math.sin(yaw)*Math.cos(pit)*R,TY+Math.sin(pit)*R,TZ+Math.cos
   function mapSnapshot(){const rows=[];for(let y=0;y<GH;y++){let row='';for(let x=0;x<GW;x++){const i=y*GW+x;row+=smap[i]>0?'#':traffic[i]>2?'+':seen[i]?'_':'.'}rows.push(row)}return {width_m:W*px,height_m:H*px,cell_m:CS*px,gw:GW,gh:GH,rows}}
   function apply(c){
     if(c.type==='summon'){manualDrive.enabled=false;manualDrive.x=manualDrive.y=manualDrive.turn=0;user.x=c.x/px;user.y=c.y/px;$('go').click()}
-    else if(c.type==='drive'){active=false;path=[];parkTh=null;mode='manual';manualDrive.enabled=true;manualDrive.lastCommandAt=Date.now();manualDrive.x=c.x;manualDrive.y=c.y;manualDrive.turn=c.turn;manualDrive.speed=c.speed;if(estop){manualDrive.x=manualDrive.y=manualDrive.turn=0;setSt('E-STOP engaged — manual drive blocked','bad')}}
+    else if(c.type==='drive'){active=false;path=[];parkTh=null;mode='manual';manualDrive.enabled=true;manualDrive.lastCommandAt=Date.now();manualDrive.x=c.x;manualDrive.y=c.y;manualDrive.turn=c.turn;manualDrive.speed=c.speed;manualDrive.car=!!c.car;if(estop){manualDrive.x=manualDrive.y=manualDrive.turn=0;setSt('E-STOP engaged — manual drive blocked','bad')}}
     else if(c.type==='return'){manualDrive.enabled=false;manualDrive.x=manualDrive.y=manualDrive.turn=0;$('back').click()}
     else if(c.type==='learn')$('learn').click();
     else if(c.type==='stop'){manualDrive.enabled=false;manualDrive.x=manualDrive.y=manualDrive.turn=0;$('stop').click()}

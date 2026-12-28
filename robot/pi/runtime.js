@@ -512,7 +512,7 @@ function createRuntime({ camLead = 2,
     else if (c.type === 'zones') sim.setZones(c.zones);
     else if (c.type === 'unseen_clear') sim.clearUnseen();
     else if (c.type === 'drive') sim.setManualDrive({
-      enabled: true, x: c.x, y: c.y, turn: c.turn, speed: c.speed,
+      enabled: true, x: c.x, y: c.y, turn: c.turn, speed: c.speed, car: !!c.car,
       lastCommandAt: Date.now()   // the sim's 750 ms deadman compares against Date.now(), not nowMs
     });
   }

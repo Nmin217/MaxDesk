@@ -40,6 +40,29 @@ test('two LiDARs while turning: the older scan is moved, so a thing both see is 
   for (const p of s.eyes.guard().pts) { near(p.x, x, 1e-9, 'x'); near(p.y, y, 1e-9, 'y'); }
   assert.equal(s.steps.length, 1, 'Follow and the map step once per scan of the first');
 });
+// 28 Dec: swerve driving. By hand: forward + turn at once. Tap-to-go: no stopping to turn first.
+function byHand(car) {
+  const r = sim.rig({ units: [sim.FIRST], room: { w: 12, h: 9, rects: [], circs: [] }, start: { x: 2, y: -4.5, heading: 0 } });
+  r.pad.pressed = n => n === 'start'; for (let k = 0; k < 3; k++) r.run(0.02); r.pad.pressed = () => false;
+  assert.equal(r.bench.mode, 'Cart'); r.pad.car = car; r.pad.buttons.rb = true; r.pad.axes = { ly: -0.8, rx: -0.5 };
+  const a = r.world.pose; let off = 0, turn = 0, h = a.heading;
+  r.run(8, () => { const p = r.world.pose; off = Math.max(off, Math.abs(p.y - a.y)); turn += Math.atan2(Math.sin(p.heading - h), Math.cos(p.heading - h)); h = p.heading; });
+  return { r, along: r.world.pose.x - a.x, off, turn };
+}
+test('by hand: forward and turn together = a straight line across the room while it turns; let go = its front is forward again', () => {
+  const { r, along, off, turn } = byHand(false);
+  assert.ok(turn > 3, 'turned ' + turn); assert.ok(along > 3.5 && off < 0.25, `along ${along}, off the line ${off}`);
+  r.pad.axes = {}; r.run(1); const p = r.world.pose; r.pad.axes = { ly: -0.8 }; r.run(2);
+  const q = r.world.pose, d = Math.atan2(q.y - p.y, q.x - p.x) - q.heading; assert.ok(Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 0.15, 'front first again');
+});
+test("by hand with 'steer like a car' ticked: curves", () => { assert.ok(byHand(true).off > 1.5); });
+for (const [n, units, still] of [['one', [sim.FIRST], 1.5], ['two', [sim.FIRST, sim.SECOND], 0.4]]) test(`tap-to-go to a spot behind, ${n} LiDAR(s): turns while driving`, () => {
+  const r = sim.rig({ units, room: { w: 12, h: 9, rects: [], circs: [] }, start: { x: 8, y: -4.5, heading: 0 }, follow: true }); r.speed(0.4);
+  r.pad.goto = { frame: 'map', ...r.toMap(2.5, -3) }; r.run(0.04); let stood = 0, both = 0, l = r.world.pose;
+  r.run(40, () => { const p = r.world.pose, v = Math.hypot(p.x - l.x, p.y - l.y) / 0.02, w = Math.abs(p.heading - l.heading) / 0.02; if (v < 0.03) stood += 0.02; else if (w > 0.08) both += 0.02; l = p; return !!r.bench.status().summonMap; });
+  assert.ok(Math.hypot(r.world.pose.x - 2.5, r.world.pose.y + 3) < 0.6, 'arrived'); assert.equal(r.world.contacts, 0);
+  assert.ok(stood < still, `stood still ${stood.toFixed(1)} s`); assert.ok(both > 1, `both at once ${both.toFixed(1)} s`);
+});
 test('backing up to a bin in the first one\'s blind wedge: one LiDAR hits it, two stop short', () => {
   const a = sim.backUp([sim.FIRST]), b = sim.backUp([sim.FIRST, sim.SECOND]);
   assert.equal(a.mode, 'Cart'); assert.equal(a.hit, true, 'the wedge is really blind with one');

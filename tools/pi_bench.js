@@ -23,7 +23,8 @@
  *                     PASS/FAIL per module.
  *   Joystick          hold RB: left stick points and drives every wheel the same way (15 % max).
  *                     A/B/X/Y snap all wheels to 0/90/180/270 (A = all straight forward: the alignment check).
- *   Cart              hold RB: real swerve. Left stick drives, right stick turns.
+ *   Cart              hold RB: real swerve. Left stick drives, right stick turns, both at once: it keeps going the same way across
+ *                     the room while it turns ('forward' = the way its front pointed when you started pushing).
  *   Follow            hold RB: the wheels turn to point at the person the LiDAR follows (robot/pi/bench_follow.js:
  *                     walk past within 3 m to be picked). Turning only; with --follow-roll they also roll toward you
  *                     while you're farther than 1.5 m (0.3 m/s at most). Needs the LiDAR (2026-12-23):
@@ -98,7 +99,7 @@ function phoneCode() {
 }
 // Summon (tap a spot on the map): at most 5 m away, 'here' within 0.45 m, then follow whoever is within 1.2 m of the
 // spot; gives up after 6 s unable to move.
-const SUMMON = { maxM: 5, maxMapM: 25, arriveM: 0.45, pickM: 1.2, giveUpS: 6 };
+const SUMMON = { maxM: 5, maxMapM: 25, arriveM: 0.45, pickM: 1.2, giveUpS: 6, seesRad: 1.75 };   // seesRad: one LiDAR facing forward sees this far to each side; two see all round
 const FOLLOW_SPEED = { min: 0.1, max: 0.6, step: 0.05 };
 // Driving by hand (Cart: controller, arrow keys, page buttons): top speed from the page's Drive slower / faster.
 // Steps in m/s; the last is the wheels' full speed. It speeds up and slows down at most accelMS2 (no jolts with a desk
@@ -111,7 +112,7 @@ const MODE_HELP = {
   'Readout': 'Never moves. Shows each wheel\'s angle.',
   'Self test': 'Hold RB: checks every wheel (steers, then drives slowly).',
   'Joystick': 'Hold RB. Left stick: drive, all wheels the same way (no turning). A/B/X/Y: wheels to 0/90/180/270. LB+RB: override the wall stop (half speed).',
-  'Cart': 'Hold RB. Left stick: drive. Right stick left/right: TURN on the spot. LB+RB: override the wall stop (half speed).',
+  'Cart': 'Hold RB. Left stick: drive any way. Right stick left/right: turn, also while driving (it keeps its direction). LB+RB: override the wall stop (half speed).',
   'Follow': 'Hold RB: the wheels point at the person the LiDAR follows (walk past within 3 m), and roll toward you if rolling is on. Y = look for someone new.'
 };
 const SIDE = (x, y) => {   // which way a point is from the frame centre, in words
@@ -212,7 +213,21 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   const mods = modules.map(m => ({ ...m, zero: (m.zeroPointsDeg || 0) * Math.PI / 180 }));
   const kin = S.createKinematics(mods.map(m => ({ x: m.x, y: m.y })));
   const maxSpeed = L.maxDrivePercent * S.WHEEL_FREE_SPEED;
-  let driveStep = 0, cartV = { x: 0, y: 0, w: 0 }, cartT = null;   // hand-driving top speed + the eased command
+  let driveStep = 0, handRef = null;   // hand-driving top speed; the heading 'forward' means while the stick is held
+  // The eased command (hand driving and tap-to-go): at most accelMS2 change a second, turning eased the same way. It is kept
+  // as a direction across the ROOM, so it goes straight while the robot turns under it.
+  let cartV = { x: 0, y: 0, w: 0 }, cartT = null, cartH = 0;
+  function ease(t, want, stopMove, stopTurn) {
+    const dt = cartT === null ? 0.02 : Math.max(0, Math.min(0.1, t - cartT)), old = cartT === null || t - cartT > 0.3;
+    if (old) cartV = { x: 0, y: 0, w: 0 };   // was doing something else: start from standing
+    else { const d = pose.h - cartH, c = Math.cos(d), s = Math.sin(d); cartV = { x: cartV.x * c + cartV.y * s, y: -cartV.x * s + cartV.y * c, w: cartV.w }; }
+    cartT = t; cartH = pose.h;
+    const dv = DRIVE_SPEED.accelMS2 * dt, ex = want.x - cartV.x, ey = want.y - cartV.y, e = Math.hypot(ex, ey), kk = e > dv ? dv / e : 1;
+    cartV = { x: cartV.x + ex * kk, y: cartV.y + ey * kk, w: cartV.w + Math.max(-dv * 3, Math.min(dv * 3, want.w - cartV.w)) };
+    if (stopMove) cartV = { ...cartV, x: 0, y: 0 };   // a wall stop never eases
+    if (stopTurn) cartV.w = 0;
+    return cartV;
+  }
   const driveTop = () => Math.min(S.WHEEL_FREE_SPEED, DRIVE_SPEED.steps[driveStep]);
   const maxOmega = maxSpeed / Math.max(0.05, ...mods.map(m => Math.hypot(m.x, m.y)));
   const maxDuty = Math.min(1, L.maxDrivePercent * 1.2);   // helper-side cap, a little above the speed cap for the loop
@@ -310,7 +325,8 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     return v;
   }
 
-  // Summon (tap on the map): turn toward the spot, drive when facing it, go round things in the way, stop there.
+  // Summon (tap on the map): slide straight toward the spot and turn to face it on the way (swerve), go round things in the
+  // way, stop there. Only the way the LiDAR can't see (behind, with one) is turned to first.
   // Then follow whoever is standing at the spot (the person who tapped). Gives up if blocked for SUMMON.giveUpS.
   function driveSummon(t, f) {
     const P = curPose(), c = Math.cos(P.h), sn = Math.sin(P.h), dx = summon.x - P.x, dy = summon.y - P.y;
@@ -346,12 +362,12 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     const top = followSpeed ? followSpeed.get() : 0.25;
     const want = Math.max(0.08, Math.min(top, 0.5 * (dist - SUMMON.arriveM + 0.1)));
     let w = Math.abs(b) < 0.05 ? 0 : Math.max(-1, Math.min(1, 1.5 * b)) * L.cartTurnScale * maxOmega;
-    let vx = Math.abs(b) < 0.6 ? want * Math.cos(b) : 0, vy = 0;
-    const d = detour(t, b);
-    if (d !== null) { vx = 0.7 * want * Math.cos(d); vy = 0.7 * want * Math.sin(d); }
-    if (Math.hypot(vx, vy) < 1e-6) { const u = slideInstead(t, b, want, true); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
+    const G = guard && guard(), sees = a => (G && G.allRound) || Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) <= SUMMON.seesRad;
+    const d = detour(t, b), a = d === null ? b : d, v = !sees(a) ? 0 : d === null ? want : 0.7 * want;
+    let vx = v * Math.cos(a), vy = v * Math.sin(a);
+    if (v < 1e-6) { const u = slideInstead(t, b, want, true); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
     const g = guarded(t, vx, vy, w);
-    vx *= g.k; vy *= g.k; w *= g.kw;
+    ({ x: vx, y: vy, w } = ease(t, { x: vx * g.k, y: vy * g.k, w: w * g.kw }, g.k === 0, g.kw === 0));
     const moving = Math.hypot(vx, vy) > 0.02 || Math.abs(w) > 0.05;
     if (moving) summon.blockedSince = null;
     else if (summon.blockedSince === null) summon.blockedSince = t;
@@ -667,17 +683,15 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         const k = mag > L.deadband ? (mag - L.deadband) / (1 - L.deadband) / Math.hypot(x, y) : 0;
         x *= k; y *= k;
         const rx = -pad.axis('rx'), w = Math.abs(rx) > L.deadband ? Math.sign(rx) * (Math.abs(rx) - L.deadband) / (1 - L.deadband) : 0;
+        // Real swerve: the stick means a direction across the room, so turning doesn't bend the path. 'Forward' = where the front
+        // pointed when the stick was first pushed; let go and it is the front again. pad.car = the old way (steers like a car).
+        if (!mag || !k) handRef = null; else if (handRef === null || pad.car) handRef = pose.h;
+        if (handRef !== null) { const d = handRef - pose.h, c = Math.cos(d), s = Math.sin(d); [x, y] = [x * c - y * s, x * s + y * c]; }
         const cur = mods.map(angle);
         const top = driveTop(), omegaTop = Math.min(DRIVE_SPEED.turnMaxRadS, maxOmega * top / maxSpeed);
         const gk = guarded(t, x, y, w, top, Math.hypot(cartV.x, cartV.y));
         x *= gk.k; y *= gk.k; const wg = w * gk.kw;
-        // ease toward the command: at most accelMS2 change per second (turning eased the same way)
-        const dt = cartT === null ? 0.02 : Math.max(0, Math.min(0.1, t - cartT)); cartT = t;
-        const want = { x: x * top, y: y * top, w: wg * L.cartTurnScale * omegaTop }, dv = DRIVE_SPEED.accelMS2 * dt;
-        const ex = want.x - cartV.x, ey = want.y - cartV.y, e = Math.hypot(ex, ey), kk = e > dv ? dv / e : 1;
-        cartV = { x: cartV.x + ex * kk, y: cartV.y + ey * kk, w: cartV.w + Math.max(-dv * 3, Math.min(dv * 3, want.w - cartV.w)) };
-        if (gk.k === 0) cartV = { ...cartV, x: 0, y: 0 };   // a wall stop never eases
-        if (gk.kw === 0) cartV.w = 0;
+        ease(t, { x: x * top, y: y * top, w: wg * L.cartTurnScale * omegaTop }, gk.k === 0, gk.kw === 0);
         const states = kin.toModuleStates(cartV.x, cartV.y, cartV.w,
           { maxSpeed: top, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
         mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));

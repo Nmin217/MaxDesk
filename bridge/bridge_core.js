@@ -35,7 +35,7 @@ function drainHeadless(){
       else if(c.type==='learn'){startTour();}
       else if(c.type==='cord'){cordIn=!!c.plugged;setSt(cordIn?'Cord plugged in':'Cord unplugged','');}
       else if(c.type==='zones'){setZonesM(c.zones);}
-      else if(c.type==='drive'){active=false;path=[];parkTh=null;mode='manual';manualDrive.enabled=true;manualDrive.lastCommandAt=Date.now();manualDrive.x=c.x;manualDrive.y=c.y;manualDrive.turn=c.turn;manualDrive.speed=c.speed;}
+      else if(c.type==='drive'){active=false;path=[];parkTh=null;mode='manual';manualDrive.enabled=true;manualDrive.lastCommandAt=Date.now();manualDrive.x=c.x;manualDrive.y=c.y;manualDrive.turn=c.turn;manualDrive.speed=c.speed;manualDrive.car=!!c.car;}
     }catch(e){console.error('drainHeadless failed for',c.type,e.message)}
   }
 }
@@ -122,7 +122,7 @@ const server=require('http').createServer((req,res)=>{
       const sid=typeof body.sid==='string'?body.sid.slice(0,40):'',seq=Number(body.seq);
       if(sid&&Number.isFinite(seq)){const last=driveSeqs.get(sid);if(last!==undefined&&seq<=last)return send(res,409,{accepted:false,status:'Older joystick packet ignored',severity:'info',stale_drive:true});
         driveSeqs.delete(sid);driveSeqs.set(sid,seq);if(driveSeqs.size>50)driveSeqs.delete(driveSeqs.keys().next().value)}
-      command={type:'drive',x:Math.max(-1,Math.min(1,x)),y:Math.max(-1,Math.min(1,y)),turn:Math.max(-1,Math.min(1,turn)),speed:Math.max(0.08,Math.min(1,speed))};
+      command={type:'drive',x:Math.max(-1,Math.min(1,x)),y:Math.max(-1,Math.min(1,y)),turn:Math.max(-1,Math.min(1,turn)),speed:Math.max(0.08,Math.min(1,speed)),car:body.car===true};
     }else if(url==='/v1/return')command={type:'return'};
     else if(url==='/v1/learn')command={type:'learn'};
     else if(url==='/v1/stop')command={type:'stop'};

@@ -30,5 +30,19 @@ const D = 57.3, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   });
   await test('round a wall: smooth, no contact', async () => { const r = await trip({ x: 2.5, y: -5, heading: 0.5 }, { x: 13, y: -5 }, { rects: [{ x0: 7, x1: 7.4, y0: -7.5, y1: -2 }] }), m = JSON.stringify(r); assert.equal(r.end, 'arrived', m); assert.equal(r.contacts, 0); assert.ok(r.stop < 0.5, m); assert.ok(r.bend < 300, m); });
   await test('with the camera: looks where it goes in time, goes round a weight', async () => { for (const h of [0, 1.6, 3.1, -1.6]) { const r = await trip({ x: 2.5, y: -5, heading: h }, { x: 13, y: -5 }, { camera: DESK_CAMERA, low: [{ x0: 7.8, x1: 8.2, y0: -5.2, y1: -4.8, z1: 0.05 }] }), m = JSON.stringify(r); assert.equal(r.end, 'arrived', m); assert.equal(r.hits, 0, 'ran into it from ' + h + ': ' + m); } });
+  // 28 Dec: by hand (the app's Manual drive): stick + rotate together
+  async function hand(cmd, secs, rects = [], start = { x: 3, y: -5, heading: 0 }) {
+    ms = 0; rs = 7; const bus = createFakeSparkBus({ logLimit: 100 }), w = createFakeWorld({ bus, modules: DEFAULT_MODULES, room: { w: 16, h: 10, rects, circs: [], low: [] }, start, maxRange: 10, seed: 3 });
+    const io = createPiIO({ bus, modules: DEFAULT_MODULES, lidar: w.lidar, inputs: { estopEngaged: () => false, readCord: () => ({ plugged: false, interlock_on: false }), readBumpers: () => null } });
+    const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + srv.address().port, token: 't', statePushMs: 1e12, pollMs: 1e12, nowMs: () => ms, autoLoop: false, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'maxdesk-hand-')) });
+    await rt.start(); const T0 = rt.sim.getState().T; T0.x = start.x / 0.02; T0.y = -start.y / 0.02; T0.th = Math.PI / 2 - start.heading;
+    let n = 0, off = 0, turn = 0, h = start.heading; const step = async () => { w.step(1 / 60); ms += 1000 / 60; if (++n % 6 === 0) { if (n > 60) pend.push({ type: 'drive', x: 0, y: 1, turn: 0, speed: 0.5, ...cmd, epoch: 1, id: n }); await rt.pollNow(); } await rt.tickOnce(1 / 60);
+      const p = w.pose; off = Math.max(off, Math.abs(p.y - start.y)); turn += wrap(p.heading - h); h = p.heading; };
+    for (let i = 0; i < 60 * secs; i++) await step(); rt.stop(); pend.length = 0;
+    return { along: w.pose.x - start.x, off, turn, contacts: w.contacts };
+  }
+  await test('by hand: forward + rotate = straight across the room while turning', async () => { const r = await hand({ turn: 0.6 }, 9), m = JSON.stringify(r); assert.ok(Math.abs(r.turn) > 3, m); assert.ok(r.along > 2 && r.off < 0.3, m); });
+  await test("by hand with 'steer like a car': curves", async () => { const r = await hand({ turn: 0.6, car: true }, 9); assert.ok(r.off > 0.8, JSON.stringify(r)); });
+  await test('by hand: forward + rotate at a wall: no contact', async () => { const r = await hand({ turn: 0.6 }, 9, [{ x0: 5, x1: 5.2, y0: -10, y1: 0 }]); assert.equal(r.contacts, 0, JSON.stringify(r)); });
   console.log(`\n${ok} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
 })();

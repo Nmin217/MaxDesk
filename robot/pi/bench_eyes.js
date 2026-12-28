@@ -78,7 +78,7 @@ function createBenchEyes({ units, rays, now, odom = () => null, bf, slam = null,
     resetFollow() { bf.reset(); last = null; },
     guard() {
       const t = now(), old = eye.reduce((a, e) => (e.at < a.at ? e : a));
-      return { pts: plastic.length ? wallPts.concat(drawn()) : wallPts, ageS: t - old.at, pad: wallPad, silent: two ? old.u.name : null };
+      return { pts: plastic.length ? wallPts.concat(drawn()) : wallPts, ageS: t - old.at, pad: wallPad, silent: two ? old.u.name : null, allRound: two };
     },
     get fit() { return slamFix; }
   };
