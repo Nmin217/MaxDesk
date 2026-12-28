@@ -175,5 +175,10 @@ function scanAt(room, x, y, h, rays = 360) {
     await g.r.summon(u, 40); assert.equal(g.r.w.contacts, 0, 'touched them'); assert.equal(g.through.length, 0, 'went through them');
     g.r.w.setPerson(null); await g.r.run(3); assert.equal(await g.r.summon(u, 120), 'arrived', g.r.rt.sim.getStatusText()); assert.equal(g.r.w.contacts, 0); g.r.rt.stop();
   });
+  await test('field gate closed for now: a no-go zone over it keeps the desk out, taking the zone away lets it through again', async () => {
+    const g = await gateRoom(), u = inRoom(15.8, 5); g.r.rt.sim.setZones([{ x: g.c.x - 0.4, y: -g.c.y - 0.5, w: 0.8, h: 1 }]); assert.equal(g.r.rt.sim.getExtras().zones.length, 1);
+    await g.r.summon(u, 40); assert.equal(g.through.length, 0, 'went through the zone'); assert.equal(g.r.w.contacts, 0);
+    g.r.rt.sim.setZones([]); await g.r.run(2); assert.equal(await g.r.summon(u, 120), 'arrived', g.r.rt.sim.getStatusText()); assert.equal(g.through.length, 1); g.r.rt.stop();
+  });
   srv.close(); process.exit(failed ? 1 : 0);
 })();

@@ -39,6 +39,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   gate ramp 41.5 in wide, 16.2 in into the field, about 34 in in all; field 650 x 317 in. The recorded scan fits that field within ~5 cm. **Still to measure: ridge height, and one gate's width as a check.**
   Causes: (1) the low LiDAR read the slope as a wall AND learnt it into the office map; (2) the planner lost its way when a few cm off the ramp's line. Now: `robot/pi/ramp_sight.js`
   (used by the app and by pi_bench) and driving on the gate's exact centre line. Desk 30 in deep = about 5-3/4 in spare each side (the test uses a tighter 38 in).
+- **Which gates (owner, 28 Dec):** the two on the near side stay open MOST of the time; the two on the far side always stay closed (the room's wall is in the way), drawn as solid rail.
+  When a near gate is closed: draw a No-go zone over it in the app and remove it when the gate opens. A low LiDAR does not see that it is closed.
 - **First ramp try on the robot:** copy the new `office-plan.json` next to `office-map.json` on the Pi (pi_bench then prints "Floor plan: 2 ramps"); gate OPEN, nobody on it, someone at the breaker, slowly.
   **A LiDAR lower than the ridge cannot see that a gate is closed**, and something within 5 cm of the slope's line is not told from the slope. Mounting the LiDAR above the ridge fixes the first.
 - **Battery plug: SB120 with 4 AWG for the final desk** (owner has a crimper and parts at the Refinery, 28 Dec); the bench frame keeps its SB50 plugs. The PDH's big + and - are lever clamps for one bare wire each (REV docs), no lugs. `docs/WIRING.md` changed for both.
