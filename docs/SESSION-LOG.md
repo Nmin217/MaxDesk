@@ -9,6 +9,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   (draft, waiting for the owner's measurements), and the whole desk in one STEP file. Computer checks only; nothing printed.
 - Pictures redrawn with a real 3D renderer, outlines and labels (owner: pieces blended together). Parts unchanged; `shade()` in `hardware/cad/cadkit.py`.
 - Belly pan changed to 1/4 in polycarbonate (owner); leg plates stay aluminium. Told the owner the desk will sit higher on the frame; measurements to come.
+- G-code for the belly pan on the owner's AltMill (gSender): test piece, holes, outline. A separate checker compares the finished files with the drawing. Not run on the machine.
 - The clash check covers 99 parts and finds none; tried with planted mistakes, it named each one. Wires, the desk's crossbeam and most bolts are not in it.
 - Found on the way: C1 holes are 43 mm apart, not 40.6; belly pan got 6 more slots; side bumper units share a bolt with the SPARK holders; the tower
   guide had the LiDAR's 0 mark the wrong way round.

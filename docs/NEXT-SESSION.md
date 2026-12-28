@@ -17,6 +17,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **Belly pan is now 1/4 in POLYCARBONATE** (owner: easier to cut), not 1/8 in aluminium. Leg plates stay 1/4 in aluminium. Update the sheet.
 - On the frame the legs start 5 in off the floor: if the feet are ~1-1/4 in (guess) the desk's lowest height goes from ~27 to ~31 in. Owner will measure
   the lowest height and the foot BEFORE cutting. Too tall to sit at = the legs need a lower mount.
+- **G-code for the pan** (owner has a Sienci AltMill 4x4 with gSender): `hardware/cad/belly_pan/cam/`. Simulated only; test piece first. Leg plate G-code
+  after the leg is measured. If `belly_pan.py` changes, run `cam/pan_cam.py` again.
 - **The belly pan file changed** (6 more slots along the back rail): use the new `belly_pan.dxf`.
 - C1 screw holes are 43 mm apart (datasheet), not 40.6: tower and bracket corrected. Screws M2.5 x 8, at most 4 mm into the LiDAR.
 - LiDAR 0-degree mark goes to the BACK of the desk (away from the sitter) for `yaw` 0; the tower guide said front.

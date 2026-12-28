@@ -6,6 +6,7 @@ of `belly_pan.py` and run it again: it checks for clashes and rewrites everythin
 
 Sheet: **1/4 in polycarbonate** (Lexan / Makrolon), 35 x 11 in (owner, 28 Dec: easier to cut). About 4.2 lb.
 - **Not 1/8 in:** that sags about 7 mm under the battery; 1/4 in about 1 mm. And polycarbonate, not acrylic (plexiglass): acrylic cracks.
+- **Ready G-code for the AltMill 4x4 / gSender: `cam/` (read its README).**
 - Cut on a CNC router (1/8 or 3/16 in end mill, one or two flutes, clear the chips, or it melts), or by hand: jigsaw or table saw with a fine blade,
   then drill. **Not on a laser:** it scorches and gives off bad fumes. Leave the film on until the end.
 - **No threadlocker (Loctite), acetone or brake cleaner on or near it:** they make it crack. Nylocks need none. Clean with soap and water.
