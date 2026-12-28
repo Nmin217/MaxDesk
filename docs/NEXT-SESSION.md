@@ -26,10 +26,11 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **The belly pan file changed** (6 more slots along the back rail): use the new `belly_pan.dxf`.
 - C1 screw holes are 43 mm apart (datasheet), not 40.6: tower and bracket corrected. Screws M2.5 x 8, at most 4 mm into the LiDAR.
 - LiDAR 0-degree mark goes to the BACK of the desk (away from the sitter) for `yaw` 0; the tower guide said front.
-- **Parts list (Google Sheet) updated 28 Dec** with everything for the new pieces: Refinery $308.22, outside $1,346.46, still to order $1,116.23.
-  Changed on the way: rivets must be the .250-.438 grip type (pan is 1/4 in now); bumper bars fit on 4 x 6 ft, not 5; crush sleeves 30 (none with 1/8 in wall tube);
+- **Parts list (Google Sheet) updated 28 Dec** with everything for the new pieces: Refinery $308.22, outside $1,358.06, still to order $1,127.83.
+  Changed on the way: rivets must be the .250-.438 grip type (pan is 1/4 in now); bumper bars fit on 4 x 6 ft, not 5; **frame tube = thin 1/16 in wall (owner)**, so 32 crush sleeves, AndyMark am-1571, 1-7/8 in long (the inside height; 2 in does not fit);
   17 mm standoffs 0. Prices for wood screws, metric kit, springs and leg bar are guesses. Leg bar and M8 screws wait for the leg measurements.
   2-3/4 in button heads: 8 needed, only 8 in stock on 2 Dec. Filament x 2 is on the list: owner may already have some.
+  Yellow rows = buy now, at the top of both Buy tabs; then Wait, Later, Already bought, Not needed. New arrivals: put "Yes" in "Got it?" and move the row down by hand.
 - With the bars the desk is 49.4 x 32.3 in; the planner still uses 48 x 30.
 
 ## 2026-12-24: belly pan + camera mount CAD, final frame prep

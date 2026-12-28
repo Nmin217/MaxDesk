@@ -101,7 +101,7 @@ Each swerve module is a corner: its body is **3.96 in** square (REV drawing REV-
 between its plates and stops against the body. So a rail between two modules is the frame size **minus 7-15/16 in**.
 
 **Parts:** 3 tubes (+1 spare), 2 tube plugs + 4 x #10-32 x 1-1/2 in bolts, 4 gussets, #10-32 x 2-1/2 in bolts,
-nylock nuts, the desk legs' M8 bolts, belly pan sheet, rivets (or bolts), grommets.
+nylock nuts, crush sleeves, the desk legs' M8 bolts, belly pan sheet, rivets (or bolts), grommets.
 
 ### Cut list (47 in tubes)
 | Piece | Length | How many | From |
@@ -126,6 +126,9 @@ See it built in 3D, step by step with the sizes labelled: https://claude.ai/arti
   legs, the side rails and the cross brace make one stiff box.
 
 ### Assembly
+0. **Crush sleeves first.** The tube wall is thin (1/16 in): every bolt that goes through the 2 in height gets a 1-7/8 in sleeve (AndyMark am-1571)
+   inside the tube. Slide them in from the open ends and line them up with the holes, bolt through to hold them, before the modules and
+   tube plugs close the ends. A bolt that goes through a tube plug needs no sleeve.
 1. **Rails onto the modules.** Bolt the 35-7/16 in back rail between the two back modules and a 22 in side rail from
    each back module to its front module, the same way the tube attaches on your bench frame. That gives a U with a
    module at each corner. Square it (measure both diagonals: they must match).
