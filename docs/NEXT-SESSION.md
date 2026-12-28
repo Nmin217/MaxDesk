@@ -35,9 +35,10 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   Places saved with `pi_bench.js` show up too (older ones have no direction: it parks any way round). Code `robot/pi/places.js`, `goPlace()` in the simulator page.
   On the robot: save one, summon it away, send it back, measure how far off it parks.
 - **Ramps fixed in the simulator (28 Dec), NOT tried on the robot.** They are the gates of an FRC field perimeter (AndyMark am-2800): two plates over a low ridge, clear
-  panels either side of the gate that the LiDAR sees through. The scan's posts are 6 ft apart, as in the drawing. The opening is taken as 38 in: **measure it**, plus ridge height and plate length.
+  panels either side of the gate that the LiDAR sees through. The scan's posts are 6 ft apart, as in the drawing. From the 2026 field drawing FE-2026 rev B, sheet 5:
+  gate ramp 41.5 in wide, 16.2 in into the field, about 34 in in all; field 650 x 317 in. The recorded scan fits that field within ~5 cm. **Still to measure: ridge height, and one gate's width as a check.**
   Causes: (1) the low LiDAR read the slope as a wall AND learnt it into the office map; (2) the planner lost its way when a few cm off the ramp's line. Now: `robot/pi/ramp_sight.js`
-  (used by the app and by pi_bench) and driving on the gate's exact centre line. Desk 30 in deep = about 4 in spare each side.
+  (used by the app and by pi_bench) and driving on the gate's exact centre line. Desk 30 in deep = about 5-3/4 in spare each side (the test uses a tighter 38 in).
 - **First ramp try on the robot:** copy the new `office-plan.json` next to `office-map.json` on the Pi (pi_bench then prints "Floor plan: 2 ramps"); gate OPEN, nobody on it, someone at the breaker, slowly.
   **A LiDAR lower than the ridge cannot see that a gate is closed**, and something within 5 cm of the slope's line is not told from the slope. Mounting the LiDAR above the ridge fixes the first.
 - **Battery plug: SB120 with 4 AWG for the final desk** (owner has a crimper and parts at the Refinery, 28 Dec); the bench frame keeps its SB50 plugs. The PDH's big + and - are lever clamps for one bare wire each (REV docs), no lugs. `docs/WIRING.md` changed for both.
