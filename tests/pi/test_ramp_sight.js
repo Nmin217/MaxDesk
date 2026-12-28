@@ -19,6 +19,13 @@ test('the slope from in front, near and far, and the floor from the top: not in 
   for (const lidarH of [0.03, 0.05]) for (const y of [-7.0, -7.4, -7.75, -8.3, -9.3, -9.6]) { const v = look(y, { lidarH }); assert.equal(v.after.length, 0, `${v.after.length} of ${v.before.length} left from ${y}, LiDAR at ${lidarH}`); }
   assert.ok(look(-7.4).before.length > 10, 'the test shows no ramp');
 });
+test('from the side, 3-4 m off, where only a few dots land on it: still a ramp in every scan (it said "no opening" at an open gate); a box on it is not', () => {
+  const mid = (R.y0 + R.y1) / 2; let seen = 0, box = 0, n = 0;
+  for (let k = 0; k < 240; k++) { const side = k % 2 ? 1 : -1, x = MID + side * (2.7 + (k % 12) * 0.06), y = mid + (k % 4 < 2 ? 1 : -1) * (1.6 + (k % 20) * 0.06), h = k * 0.37, on = v => v.after2.filter(p => p.x > R.x0 + 0.08 && p.x < R.x1 - 0.08 && p.y > R.y0 && p.y < R.y1).length;
+    const v = look(y, { x, h }); v.after2 = dropRamp(v.rays, v.at, [R]).filter(q => q[4]).map(v.F); assert.equal(on(v), 0, `ramp taken for a wall from ${(x - MID).toFixed(2)}, ${(y - mid).toFixed(2)}`); seen++;
+    if (k % 6) continue; const b = look(mid + side * 1.3, { x: MID + 0.2, h, lidarH: 0.1, rects: [{ x0: MID - 0.15, x1: MID + 0.15, y0: mid - 0.15, y1: mid + 0.15 }] }); b.after2 = dropRamp(b.rays, b.at, [R]).filter(q => q[4]).map(b.F); n++; if (on(b) >= 3) box++; }
+  assert.equal(box, n, `the box was missed in ${n - box} of ${n}`);
+});
 test('legs, a box and half a line on the ramp still stop it', () => {
   for (const cs of [[{ x: 5.3, y: -8.35, r: 0.06 }, { x: 5.6, y: -8.35, r: 0.06 }], [{ x: MID, y: -8.4, r: 0.15 }]]) assert.ok(look(-7.4, { circs: cs }).after.length >= 3, 'not seen');
   assert.ok(look(-7.4, { rects: [{ x0: 5.1, x1: 5.45, y0: -8.5, y1: -8.4 }], lidarH: 0.2 }).after.length > 3, 'a line over a third of the width was dropped');

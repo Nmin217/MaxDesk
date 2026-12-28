@@ -10,7 +10,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   from one jammed wheel. The desk stops, backs off 40 cm, remembers the spot for 15 min, goes round. 4 hits in 90 s, or stuck both ways: gives up and says so. On a ramp: one more try, nothing remembered (that would
   shut the gate). The app shows the spot in orange with an x ("I moved it"). By hand it only warns. `tests/pi/test_unseen.js` (in verify). Simulator only. Can't tell slipping where the LiDAR sees nothing ahead or behind
   (bare corridor), and a turn on the spot is only stopped once parked or when driven by hand.
-- Open, older than this: from one start spot on the office map the trip back sometimes ends "the short walls leave no opening" though the gate is open (1 of 4 runs with the old code, 1 of 5 with the new).
+- **"The short walls leave no opening" at an open gate: fixed.** Seen from the side and 3-4 m off, only 6-8 LiDAR dots land on a gate's ramp, and `ramp_sight.js` wanted them to cover 60 % of it: 62 cm in one scan, 65 in
+  the next, 63 needed. Each miss put the ramp back as something in the gate. Now the gaps between the dots count at both ends. The trip that failed 1 in 4 arrives 8 of 8, 8 other gate trips too; a box or legs on the
+  ramp close by are seen as before. Not solvable in code: a LiDAR within ~1 cm of the ridge's height can't tell the ridge from a shut gate (28 % of views): mount it clearly lower or higher.
 - **The bench program did not know about clear walls.** Recording a drive for a 3D video, `pi_bench`'s tap-to-go went straight through the field's clear panels (the LiDAR sees through them; only the app read
   the floor plan's short walls). Now `planRoute` takes `barriers` and `ramps` (through a gate only along its middle) and the wall stop holds at the measured ones. Simulator: 5 routes, 10 trips, all by the gate,
   at least 15 cm clear, no contact. Needs `office-plan.json` next to `office-map.json` on the Pi. Video (local, not in the repo): `bench-frame-drive-3d.mp4`.

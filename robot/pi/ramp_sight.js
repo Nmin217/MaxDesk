@@ -39,7 +39,11 @@ function dropRamp(rays, pose, ramps) {
       });
       const L = bestLine(P); if (!L) continue;
       const over = L.in.filter(p => p.w >= w0 && p.w <= w1).map(p => p.w); if (over.length < 4) continue;
-      if (Math.max(...over) - Math.min(...over) < ACROSS * (w1 - w0)) continue;
+      // From the side and a few metres off the dots are 10-20 cm apart, so the line's ends lie somewhere past the last dots: without this
+      // it was a ramp in one scan and a wall in the next, and the open gate counted as blocked (2026-12-28). Close by the dots are dense.
+      over.sort((p, q) => p - q);
+      const gaps = over.slice(1).map((v, k) => v - over[k]).sort((p, q) => q - p), dot = Math.min(0.15, gaps[1]);   // the second widest: two LiDARs' dots come in pairs, and two legs leave only ONE wide gap
+      if (over[over.length - 1] - over[0] + 2 * dot < ACROSS * (w1 - w0)) continue;
       if (!on && Math.abs(L.at((w0 + w1) / 2) - mid) < GATE) continue;   // a closed gate
       for (const p of L.in) drop.add(p.i);
     }
