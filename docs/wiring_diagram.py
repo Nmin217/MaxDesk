@@ -73,7 +73,7 @@ note(15.45, 5.6, "CAN: yellow = H,\ngreen = L\n(order: see the page)", CAN, "rig
 wire([(16.1, 7.4), (16.1, 6.95), (12.5, 6.95), (12.5, 7.4)], CAN, 3)
 note(14.4, 7.13, "CAN, last stop = PDH", CAN)
 # ground
-box(0.0, 2.6, 5.9, 2.4, "Black wires (-)\n\nEverything's black goes back to battery -\n(PDH - by heavy cable; Pi module, hub and coil\nto the same battery - stud).\nThe contactor and fuses are only in the RED side.\nNever use the aluminium pan as a wire.", "#e5e7e9")
+box(0.0, 2.6, 5.9, 2.4, "Black wires (-)\n\nEverything's black goes back to battery -\n(PDH - by heavy cable; Pi module, hub and coil\nto the same battery - stud).\nThe contactor and fuses are only in the RED side.\nNever use the aluminium frame as a wire.", "#e5e7e9")
 ax.set_xlim(-0.1, 17.6), ax.set_ylim(1.0, 10.7), ax.axis("off")
 ax.set_title("MaxDesk wiring: only the motors go through the E-stop contactor; the Pi and hub stay on", fontsize=14)
 fig.savefig(os.path.join(os.path.dirname(os.path.abspath(__file__)), "wiring_diagram.png"), dpi=95, bbox_inches="tight")

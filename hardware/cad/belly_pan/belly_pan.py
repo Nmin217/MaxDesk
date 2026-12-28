@@ -2,7 +2,7 @@
 """Belly pan for the final 43-1/2 x 30 in frame: where every part sits, and the CNC files.
 
     pip install cadquery ezdxf matplotlib
-    python3 belly_pan.py            # checks, then belly_pan.dxf / .step, belly_pan_layout.png, belly_pan_drawing.png,
+    python3 belly_pan.py            # checks, then belly_pan.dxf / .step, belly_pan_layout.png, _labels.png, _drawing.png,
                                     # and the printed parts (.stl / .step)
     python3 belly_pan.py --check    # the checks only
 
@@ -430,6 +430,54 @@ def pictures():
     ax.axis("off")
     fig.tight_layout()
     fig.savefig(os.path.join(HERE, "belly_pan_drawing.png"), dpi=110)
+
+    # 3. the empty pan, every hole and slot named: which hole is for what
+    kinds = {"Rail": "#1f4e9a", "Bumper": "#c0392b", "Charge plug": "#c2570c", "Strap": "#111111", "Zip tie": "#8a8f98", "Battery cradle": "#2c3e50"}
+    col = lambda n: kinds.get(n) or P[n]["c"]
+    fig, ax = plt.subplots(figsize=(18, 8.6))
+    ax.add_patch(Polygon(ring(), fc="#f7f9fb", ec="#111", lw=1.6))
+    for p in PARTS:
+        x0, y0, x1, y1 = rect(p)
+        ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fc=p["c"], ec="none", alpha=0.13))
+        ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fc="none", ec=p["c"], lw=1.6, ls="--"))
+        ax.text(p["x"], p["y"], p["n"].replace("Pi, hub, E-stop coil", "3 inline fuses"), ha="center", va="center", fontsize=12.5 if p["w"] > 5 else 10.5,
+                weight="bold", color=p["c"], rotation=90 if p["n"].startswith("USB") else 0)
+    for x, y, d, n in HOLES:
+        ax.add_patch(Circle((x, y), d / 2, fc="white", ec=col(n), lw=2, zorder=6))
+    for x, y, L, w, n in SLOTS:
+        ax.add_patch(FancyBboxPatch((x - L / 2 + w / 2, y - 0.001), L - w, 0.002, fc="white", ec=col(n), lw=2, zorder=6, boxstyle=f"round,pad={w / 2}"))
+    for x, y in TIE_PAIRS:
+        ax.text(x, y - 0.38, "zip tie", ha="center", va="center", fontsize=8.5, color="#555c66")
+
+    def tag(text, xy, pts, n):
+        for q in pts:
+            ax.annotate("", xy=q, xytext=xy, arrowprops=dict(arrowstyle="-", color=col(n), lw=1.1, shrinkA=0, shrinkB=5), zorder=5)
+        ax.text(*xy, text, ha="center", va="center", fontsize=10.5, color=col(n), weight="bold", zorder=7, bbox=dict(fc="white", ec=col(n), boxstyle="round,pad=0.3"))
+    at = lambda n, lo=0, hi=99: [(s[0], s[1] + (-0.1 if s[1] < 5 else 0.1)) for s in SLOTS if s[4] == n and lo <= s[0] <= hi]
+    front = [q for q in at("Rail") if q[1] > 5]
+    back = [q for q in at("Rail") if q[1] < 5]
+    tag("Front edge: 8 slots, bolt or rivet the pan to the CROSS BRACE", (PAN_W / 2, 12.0), front, "Rail")
+    tag("Back edge: 6 slots, bolt or rivet the pan to the BACK RAIL", (PAN_W / 2, -1.3), back, "Rail")
+    tag("Back bumper unit", (4.0, -2.4), at("Bumper", 0, 10), "Bumper")
+    tag("Back bumper unit", (31.0, -2.4), at("Bumper", 20, 40), "Bumper")
+    tag("Charging socket", (9.4, -2.4), at("Charge plug"), "Charge plug")
+    for x in (0.22, PAN_W - 0.22):
+        ax.text(x, 0.45, "cut-out for\nthe module", ha="center", va="center", fontsize=8.5, color="#555c66")
+    for y, dy in ((SLOTS[-2][1], -0.36), (SLOTS[-1][1], 0.36)):
+        ax.text(bat["x"], y + dy, "battery strap slot", ha="center", va="center", fontsize=9.5, weight="bold")
+    for i, c in enumerate(CR):
+        ax.text(c["bx"] + (-0.75 if i == 0 else 0.0), bat["y"] + (0 if i == 0 else -1.3), "battery\nholder", ha="center", va="center", fontsize=9, color=kinds["Battery cradle"], weight="bold")
+    ax.text(PAN_W / 2, 13.0, "FRONT (where you sit)", ha="center", fontsize=13, weight="bold")
+    ax.text(PAN_W / 2, -3.5, "BACK of the desk", ha="center", fontsize=13, weight="bold")
+    ax.text(-0.4, 5.5, "your RIGHT when you sit", rotation=90, ha="center", va="center", fontsize=10, color="#555c66")
+    ax.text(PAN_W + 0.4, 5.5, "your LEFT when you sit", rotation=90, ha="center", va="center", fontsize=10, color="#555c66")
+    ax.set_title("Belly pan, what every hole is for. Seen from above (parts side). A part's screw holes have the part's colour.", fontsize=13)
+    ax.set_xlim(-1, PAN_W + 1)
+    ax.set_ylim(-3.9, 13.5)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    fig.tight_layout()
+    fig.savefig(os.path.join(HERE, "belly_pan_labels.png"), dpi=110)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 ![wiring diagram](wiring_diagram.png)
 
-Where each part sits: `hardware/cad/belly_pan/belly_pan_layout.png`. How to build the rest: `ASSEMBLY-GUIDE.md`.
+Where each part sits: `hardware/cad/belly_pan/belly_pan_layout.png`; what every hole is for: `belly_pan_labels.png` there. How to build the rest: `ASSEMBLY-GUIDE.md`.
 **Nothing on this page has been wired yet.** The bench frame is wired differently: no contactor, Pi powered straight off the battery side.
 
 ## Before you touch a wire
