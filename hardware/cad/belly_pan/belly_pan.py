@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Belly pan for the final 43-3/8 x 30 in frame: where every part sits, and the CNC files.
+"""Belly pan for the final 43-1/2 x 30 in frame: where every part sits, and the CNC files.
 
     pip install cadquery ezdxf matplotlib
     python3 belly_pan.py            # checks, then belly_pan.dxf / .step, belly_pan_layout.png, belly_pan_drawing.png,
@@ -22,7 +22,9 @@ MM = 25.4
 
 PAN_W, PAN_D, PAN_T, PAN_R = 35.0, 11.0, 0.25, 0.25
 MATERIAL, LB_IN3, E_MPA = "1/4 in polycarbonate", 0.0434, 2300      # owner, 28 Dec: easier to cut. (1/8 in 5052: 0.0968, 69000)
-FRAME_W, MOD = 43.375, 3.96
+FRAME_W, MOD = 43.5, 3.96
+RAIL_AT, TAB_END = 3.5, 5.24      # from the frame's corner: the back rail starts, the module's tabs over and under it end (REV-21-3005-DR)
+NOTCH = 1.15                      # both back corners are cut out this much, square: the lower tab and its bolt heads are there
 RAIL = 1.0
 BRACE_Y = 10.0
 HOLE = 0.201                      # #10 clearance (close fit)
@@ -84,14 +86,16 @@ for p in PARTS:
 for c in CR:
     for s in (-1, 1):
         HOLES.append((c["bx"], bat["y"] + s * CR_BOLT_DY / 2, HOLE, "Battery cradle"))
-# Rail fixings are slots: the tube is pre-drilled every 1/2 in and nobody knows where its holes fall after cutting, so
-# each slot is long enough that a tube hole always shows through it.
-RAIL_N, SLOT_L = 8, 0.75
-for y in (RAIL / 2, BRACE_Y + RAIL / 2):
-    for i in range(RAIL_N):
-        SLOTS.append((1.5 + i * (PAN_W - 3.0) / (RAIL_N - 1), y, SLOT_L, HOLE, "Rail"))
+# Rail fixings: each slot's middle is on a hole of the tube (pre-drilled every 1/2 in, counted from the tube's end); still
+# slots, 0.55 in of travel, in case a tube is cut a little off.
+SLOT_L = 0.75
+RAIL_BACK = (6.25, 10.75, 15.25, 19.75, 24.25, 28.75)
+RAIL_FRONT = (1.25, 6.25, 10.75, 15.25, 19.75, 24.25, 28.75, 33.75)
+for y, xs in ((RAIL / 2, RAIL_BACK), (BRACE_Y + RAIL / 2, RAIL_FRONT)):
+    for x in xs:
+        SLOTS.append((x, y, SLOT_L, HOLE, "Rail"))
 # Back bumper units and the charging socket: bolts down through back rail AND pan (../bumper, ../charge_plug)
-UNIT_X, UNIT_DX, PLUG_X, PLUG_DX = (3.786, 31.214), 2.5, 8.357, 2.0
+UNIT_X, UNIT_DX, PLUG_X, PLUG_DX = (4.0, 31.0), 2.5, 8.25, 2.0
 for x, dx, n in ((UNIT_X[0], UNIT_DX, "Bumper"), (UNIT_X[1], UNIT_DX, "Bumper"), (PLUG_X, PLUG_DX, "Charge plug")):
     for s in (-1, 1):
         SLOTS.append((x + s * dx / 2, RAIL / 2, SLOT_L, HOLE, n))
@@ -133,6 +137,13 @@ def check():
         print(("ok      " if good else "PROBLEM ") + text)
     gap = (FRAME_W - 2 * MOD - PAN_W) / 2
     say(gap >= 0.1, f"pan clears each back module by {gap:.2f} in")
+    pan0 = (FRAME_W - PAN_W) / 2
+    say(pan0 + NOTCH - TAB_END >= 0.12 and NOTCH - RAIL >= 0.12, f"corner cut-outs clear the module's lower tab by {min(pan0 + NOTCH - TAB_END, NOTCH - RAIL):.2f} in")
+    for x, y, _, _, n in SLOTS:
+        if n != "Strap":
+            at = pan0 + x - (RAIL_AT if y < 5 else RAIL)     # from the tube's end
+            if abs(at * 2 - round(at * 2)) > 1e-6:
+                say(False, f"{n} slot at x {x}: not on a tube hole")
     boxes = [(p["n"].replace("\n", " "), rect(p)) for p in PARTS if p["n"] != "Battery"]
     boxes += [(f"Battery cradle {'LR'[i]}", (c["x0"], c["y0"], c["x1"], c["y1"])) for i, c in enumerate(CR)]
     boxes.append(("Battery middle", (CR[0]["x1"], bat["y"] - bat["d"] / 2, CR[1]["x0"], bat["y"] + bat["d"] / 2)))
@@ -152,6 +163,11 @@ def check():
     say(worst[0] >= 0.15, f"thinnest metal between two cuts: {worst[0]:.2f} in ({worst[1]})")
     edge = min((min(a[0], PAN_W - b[0], a[1], PAN_D - a[1]) - r, n) for a, b, r, n in cs)
     say(edge[0] >= 0.25, f"thinnest metal to the pan's edge: {edge[0]:.2f} in ({edge[1]})")
+    n = min((math.hypot(max(0, min(a[0], PAN_W - b[0]) - NOTCH), max(0, a[1] - NOTCH)) - r, n) for a, b, r, n in cs)
+    say(n[0] >= 0.25, f"thinnest metal to the corner cut-outs: {n[0]:.2f} in ({n[1]})")
+    for m, b in boxes:
+        if min(b[0], PAN_W - b[2]) < NOTCH and b[1] < NOTCH:
+            say(False, f"{m} hangs over a corner cut-out")
     for x, y, d, n in HOLES:                                 # nuts and heads must clear the rails and other parts
         if not (y - 0.22 >= RAIL and y + 0.22 <= BRACE_Y):
             say(False, f"{n} hole at ({x:.2f},{y:.2f}): nut would hit a rail")
@@ -161,7 +177,7 @@ def check():
                     say(False, f"zip-tie hole ({x:.2f},{y:.2f}) is under {m}")
     say(SLOT_L - HOLE >= 0.5, f"rail slots: {SLOT_L - HOLE:.2f} in of travel, a 1/2 in hole pitch always lines up")
     kg = {"Battery": 13.5, "PDH": 1.14}
-    alu = (PAN_W * PAN_D) * PAN_T * LB_IN3
+    alu = (PAN_W * PAN_D - 2 * NOTCH ** 2) * PAN_T * LB_IN3
     # sag under the battery: a 10 in wide strip from back rail to brace, its ends free to tilt (worst case; bolted down it is less)
     a, L = (bat["y"] - RAIL / 2) * MM, BRACE_Y * MM
     sag = 13.5 * 4.448 * a ** 2 * (L - a) ** 2 / (3 * E_MPA * (10 * MM * (PAN_T * MM) ** 3 / 12) * L)
@@ -171,6 +187,13 @@ def check():
           f"behind the middle of the desk")
     print(f"        {len(HOLES)} holes dia {HOLE}, {len(SLOTS)} slots {HOLE} wide (3/16 in or smaller end mill)")
     return ok
+
+
+def outline(bulge):
+    """(x, y, bulge) counter-clockwise: a rectangle without its two back corners."""
+    R, W, D, N = PAN_R, PAN_W, PAN_D, NOTCH
+    return [(N + R, 0, 0), (W - N - R, 0, bulge), (W - N, R, 0), (W - N, N - R, -bulge), (W - N + R, N, 0), (W - R, N, bulge), (W, N + R, 0),
+            (W, D - R, bulge), (W - R, D, 0), (R, D, bulge), (0, D - R, 0), (0, N + R, bulge), (R, N, 0), (N - R, N, -bulge), (N, N - R, 0), (N, R, bulge)]
 
 
 # ---- files ------------------------------------------------------------------------------------------------------------
@@ -184,9 +207,7 @@ def write_dxf(path):
         doc.layers.add(name, color=col)
     m = doc.modelspace()
     bulge = math.tan(math.pi / 8)
-    R, W, D = PAN_R, PAN_W, PAN_D
-    m.add_lwpolyline([(R, 0, 0), (W - R, 0, bulge), (W, R, 0), (W, D - R, bulge), (W - R, D, 0), (R, D, bulge),
-                      (0, D - R, 0), (0, R, bulge)], format="xyb", close=True, dxfattribs={"layer": "OUTSIDE_CUT"})
+    m.add_lwpolyline(outline(bulge), format="xyb", close=True, dxfattribs={"layer": "OUTSIDE_CUT"})
     for x, y, d, _ in HOLES:
         m.add_circle((x, y), d / 2, dxfattribs={"layer": "HOLES_0.201"})
     for x, y, L, w, _ in SLOTS:
@@ -206,6 +227,19 @@ def write_dxf(path):
     return good
 
 
+def ring():
+    """The outline as plain points, for the pictures."""
+    out, pts = [], outline(math.tan(math.pi / 8))
+    for (x, y, b), (x1, y1, _) in zip(pts, pts[1:] + pts[:1]):
+        out.append((x, y))
+        if b:                                                # a quarter circle: its middle is square to the chord
+            k = 1 if b > 0 else -1
+            cx, cy = (x + x1) / 2 - k * (y1 - y) / 2, (y + y1) / 2 + k * (x1 - x) / 2
+            a = math.atan2(y - cy, x - cx)
+            out += [(cx + PAN_R * math.cos(a + k * t * math.pi / 16), cy + PAN_R * math.sin(a + k * t * math.pi / 16)) for t in range(1, 8)]
+    return out
+
+
 def solids():
     """Pan and printed parts, in mm."""
     import cadquery as cq
@@ -220,7 +254,10 @@ def solids():
         return [(sx * dx / 2, sy * dy / 2) for sx in (-1, 1) for sy in (-1, 1)]
     out = {}
     k = MM
-    pan = plate(PAN_W * k, PAN_D * k, PAN_T * k, PAN_R * k).translate((PAN_W * k / 2, PAN_D * k / 2, 0))
+    pan = cq.Workplane("XY").rect(PAN_W * k, PAN_D * k).extrude(PAN_T * k).translate((PAN_W * k / 2, PAN_D * k / 2, 0))
+    for x in (0, PAN_W * k):
+        pan = pan.cut(cq.Workplane("XY").center(x, 0).rect(2 * NOTCH * k, 2 * NOTCH * k).extrude(PAN_T * k))
+    pan = pan.edges("|Z").fillet(PAN_R * k)
     pan = drill(pan, [(x * k, y * k) for x, y, _, _ in HOLES], HOLE * k, PAN_T * k)
     for x, y, L, w, _ in SLOTS:
         pan = pan.cut(cq.Workplane("XY").center(x * k, y * k).slot2D(L * k, w * k).extrude(PAN_T * k))
@@ -299,7 +336,7 @@ def pictures():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from matplotlib.patches import Circle, FancyBboxPatch, Rectangle
+    from matplotlib.patches import Circle, FancyBboxPatch, Polygon, Rectangle
     off = (FRAME_W - PAN_W) / 2
 
     def pan_cuts(ax, ec="#222", lw=0.8):
@@ -314,8 +351,10 @@ def pictures():
     for x in (-off, PAN_W + off - MOD):
         ax.add_patch(Rectangle((x, 0), MOD, MOD, fc="#f6c344", ec="#9a7400"))
         ax.text(x + MOD / 2, MOD / 2, "back\nmodule", ha="center", va="center", fontsize=9)
-    ax.add_patch(Rectangle((0, 0), PAN_W, PAN_D, fc="#e6ecf2", ec="#555"))
-    ax.add_patch(Rectangle((MOD - off, 0), FRAME_W - 2 * MOD, RAIL, fc="#8a94a3", ec="#444", alpha=0.45))
+    for x in (MOD - off, PAN_W + off - TAB_END):
+        ax.add_patch(Rectangle((x, 0), TAB_END - MOD, RAIL, fc="#f6c344", ec="#9a7400"))
+    ax.add_patch(Polygon(ring(), fc="#e6ecf2", ec="#555"))
+    ax.add_patch(Rectangle((RAIL_AT - off, 0), FRAME_W - 2 * RAIL_AT, RAIL, fc="#8a94a3", ec="#444", alpha=0.45))
     ax.add_patch(Rectangle((RAIL - off, BRACE_Y), FRAME_W - 2 * RAIL, RAIL, fc="#8a94a3", ec="#444", alpha=0.45))
     for x in (-off, PAN_W + off - RAIL):
         ax.add_patch(Rectangle((x, MOD), RAIL, PAN_D + 1.2 - MOD, fc="#8a94a3", ec="#444", alpha=0.45))
@@ -354,8 +393,8 @@ def pictures():
 
     # 2. the drawing for the shop
     fig, ax = plt.subplots(figsize=(17, 10.5))
-    ax.add_patch(FancyBboxPatch((PAN_R, PAN_R), PAN_W - 2 * PAN_R, PAN_D - 2 * PAN_R, fc="#f4f6f8", ec="#111", lw=1.4,
-                                boxstyle=f"round,pad={PAN_R}"))
+    ax.add_patch(Polygon(ring(), fc="#f4f6f8", ec="#111", lw=1.4))
+    ax.text(NOTCH + 0.1, -0.35, f"corner cut-outs {NOTCH:.3f} x {NOTCH:.3f}, all corners R {PAN_R:.2f}", color="#1f4e9a", fontsize=10, va="center")
     pan_cuts(ax)
 
     def dim(a, b, text, horiz=True):
@@ -374,8 +413,8 @@ def pictures():
         for x, y in pts:
             ax.text(x + 0.13, y + 0.13, names[i], fontsize=8, color="#a93226", zorder=8)
         rows.append(f"{names[i]}  {n} ({len(pts)}):  " + "  ".join(f"({x:.3f}, {y:.3f})" for x, y in pts))
-    rows.append("Rail slots 0.75 x 0.201, centres at y 0.500 and 10.500, x: "
-                + "  ".join(f"{s[0]:.3f}" for s in SLOTS[:RAIL_N]))
+    for y, xs in ((0.5, RAIL_BACK), (10.5, RAIL_FRONT)):
+        rows.append(f"Rail slots 0.75 x 0.201, centres at y {y:.3f}, x: " + "  ".join(f"{x:.3f}" for x in xs))
     rows.append("Bumper and charging socket slots 0.75 x 0.201, centres at y 0.500, x: "
                 + "  ".join(f"{s[0]:.3f}" for s in SLOTS if s[4] in ("Bumper", "Charge plug")))
     rows.append("Strap slots 1.70 x 0.201, centres: " + "  ".join(f"({s[0]:.3f}, {s[1]:.3f})" for s in SLOTS

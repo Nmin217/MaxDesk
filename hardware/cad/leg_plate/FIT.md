@@ -17,5 +17,5 @@ By hand: 3 x 1/4 in 6061 flat bar, two pieces, 11/32 in holes, a 90 degree count
 
 Put 1 and 2 in `leg_plate.py`, set `MEASURED = True`, run it: `leg_plate.dxf` appears. Put 3 in `whole_desk/whole_desk.py` (`COL_Y`), run that: it says what hits.
 
-**Bolts per leg:** 4 x M8 x 20 **countersunk** (flat head, 5 mm hex), 2 x #10-32 x 2-3/4 in + nylocks.
+**Bolts per leg:** 4 x M8 x 20 **countersunk** (flat head, 5 mm hex), 2 x #10-32 x 2-3/4 in + nylocks. The slots are 1/16 in off centre: that side goes OUTWARDS.
 **Top gusset:** at 12 in the plate lies right on top of the brace joint, where the top gusset was going to be. Leave that gusset off, or move it, once 3 is known.

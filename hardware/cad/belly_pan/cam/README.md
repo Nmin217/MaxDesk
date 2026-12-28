@@ -7,8 +7,8 @@
 | File | What | Time |
 |---|---|---|
 | `0_test_piece.nc` | 2 x 1.5 in piece: 2 holes, 1 slot, outline. On scrap, at least 3 x 2.5 in | 1 min |
-| `1_pan_holes_slots.nc` | 56 holes and 24 slots | 14 min |
-| `2_pan_outline.nc` | The outline, with 8 tabs | 8 min |
+| `1_pan_holes_slots.nc` | 56 holes and 22 slots | 13 min |
+| `2_pan_outline.nc` | The outline with its two corner cut-outs, 8 tabs | 8 min |
 
 ## You need
 - 1/4 in polycarbonate, **36 x 12 in** (the pan is 35 x 11). Measure it: over 6.5 mm (0.256 in) thick, change `THICK` in `pan_cam.py` first.

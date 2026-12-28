@@ -1,5 +1,5 @@
 'use strict';
-// robot/pi/frames.js: the two frame versions ("new" 43-3/8 x 30 in, "current" 48 x 30 in).   node tests/pi/test_frames.js
+// robot/pi/frames.js: the two frame versions ("new" 43-1/2 x 30 in, "current" 48 x 30 in).   node tests/pi/test_frames.js
 const assert = require('node:assert/strict');
 const { getFrame, DEFAULT_FRAME, FRAMES } = require('../../robot/pi/frames');
 const S = require('../../robot/pi/swerve');
@@ -19,11 +19,11 @@ test('default is the new frame', () => {
   assert.deepEqual(DESK_LIDARS, getFrame('new').lidars);
 });
 
-test('new frame: wheels 39-7/8 x 26-1/2 in, low LiDARs over the FL and BR module centres', () => {
+test('new frame: wheels 40 x 26-1/2 in, low LiDARs over the FL and BR module centres', () => {
   const f = getFrame('new');
-  near(f.trackWidth, 39.875 * IN); near(f.wheelbase, 26.5 * IN);
+  near(f.trackWidth, 40 * IN); near(f.wheelbase, 26.5 * IN);
   const fl = f.lidars.find(u => u.name === 'low_fl'), br = f.lidars.find(u => u.name === 'low_br');
-  near(fl.x, -(15 - 1.98) * IN); near(fl.y, (43.375 / 2 - 1.98) * IN);
+  near(fl.x, -(15 - 1.98) * IN); near(fl.y, (43.5 / 2 - 1.98) * IN);
   near(br.x, -fl.x); near(br.y, -fl.y);
   // the LiDARs sit inside the 48 x 30 in top's outline, and beyond the wheels (over the module corner)
   for (const u of f.lidars) { assert.ok(Math.abs(u.x) < 15 * IN && Math.abs(u.y) < 24 * IN, u.name + ' inside the top'); }

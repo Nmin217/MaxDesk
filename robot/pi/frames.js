@@ -3,8 +3,8 @@
  * The two drive-frame versions the desk software knows. Pick one in ~/.maxdesk/desk.json with "frame": "new" (the
  * default) or "frame": "current"; tools/pi_dry_run.js takes --frame new|current.
  *
- *   new      43-3/8 x 30 in frame under the 48 x 30 in top (chosen 2026-12-18, docs/ASSEMBLY-GUIDE.md section 3): the
- *            desk legs stand on the side rails, wheels 39-7/8 in apart left-right and 26-1/2 in front-back, the two low
+ *   new      43-1/2 x 30 in frame under the 48 x 30 in top (chosen 2026-12-18, docs/ASSEMBLY-GUIDE.md section 3): the
+ *            desk legs stand on the side rails, wheels 40 in apart left-right and 26-1/2 in front-back, the two low
  *            LiDARs on towers on the front-left and back-right module corner caps.
  *   current  the earlier 48 x 30 in plan (2026-11): the numbers the software used until 2026-12-19.
  *
@@ -27,16 +27,16 @@ const HIGH_LIDARS = [
   { name: 'high_bl', port: '/dev/lidar_high_bl', layer: 'high', x: 0.300, y: 0.528, yaw: 0, upsideDown: true }
 ];
 
-const NEW_W = 43.375, NEW_D = 30;   // in, outside of the frame
+const NEW_W = 43.5, NEW_D = 30;   // in, outside of the frame
 const FRAMES = {
   new: {
-    label: '43-3/8 x 30 in frame (2026-12-18)',
+    label: '43-1/2 x 30 in frame (2026-12-28)',
     wheelbase: (NEW_D - 2 * WHEEL_IN) * IN,          // 26-1/2 in = 0.673 m, front-back between wheel centres
-    trackWidth: (NEW_W - 2 * WHEEL_IN) * IN,         // 39-7/8 in = 1.013 m, left-right
+    trackWidth: (NEW_W - 2 * WHEEL_IN) * IN,         // 40 in = 1.016 m, left-right
     // LiDAR towers stand on the module corner caps: the scan centre is over the module's centre.
     lidars: [...lowLidars((NEW_D / 2 - MODULE / 2) * IN, (NEW_W / 2 - MODULE / 2) * IN), ...HIGH_LIDARS],
     // Bay watch: the open bay runs from the front edge back to the cross brace (its front face 19 in in), between the
-    // side rails (41-3/8 in apart inside: half 0.526 m, less a 3 cm margin as before).
+    // side rails (41-1/2 in apart inside: half 0.527 m, less a 3 cm margin as before).
     bay: { bayDepth: 19 * IN, bayHalfWidth: 0.49 }
   },
   current: {

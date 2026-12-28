@@ -15,8 +15,8 @@ Omron SS-5GL, 2 springs (1/4 in outside, 1 in long, soft: you should be able to 
 |---|---|---|
 | Desk top front, back | 45-1/2 in (2) | 11 in each way |
 | Desk top left, right | 29-1/2 in (2) | 7 in each way |
-| Back rail | 35 in (1) | 13-3/4 in each way (over the slots in the belly pan) |
-| Side rails | 21-1/2 in (2) | 7-3/4 in each way |
+| Back rail | 35 in (1) | 13-1/2 in each way (over the slots in the belly pan) |
+| Side rails | 21-1/2 in (2) | 7-1/4 in each way |
 
 Cuts out of five 6 ft lengths: 45-1/2 + 21-1/2 twice, 35 + 29-1/2, 29-1/2.
 At each unit drill **3/8 in** through the bar, centred **1/2 in from its back edge**. The distance matters: it sets when the switch clicks.

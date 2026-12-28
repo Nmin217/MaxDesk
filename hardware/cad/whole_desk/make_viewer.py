@@ -18,8 +18,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def group(n):
+    if n.startswith("bolt"):
+        return "Bolts"
     for words, g in ((("Pi stack",), "Pi stack"), (("desk top",), "Desk top"), (("leg",), "Desk legs"), (("bumper",), "Bumpers"), (("SPARK",), "SPARK MAXes"),
-                     (("LiDAR", "bracket", "camera"), "LiDARs and camera"), (("module", "motor", "wheel", "corner cap"), "Wheels and motors"),
+                     (("LiDAR", "bracket", "camera"), "LiDARs and camera"), (("module", "motor", "wheel", "corner cap", "tabs"), "Wheels and motors"),
                      (("E-stop", "charging"), "E-stop and charging"), (("rail", "brace"), "Frame")):
         if any(w in n for w in words) and not n.startswith("Pi power module"):
             return g
@@ -55,7 +57,7 @@ def mesh(solid):
 
 
 def main():
-    for f in (wd.frame, wd.pan, wd.legs, wd.bumpers, wd.rest):
+    for f in (wd.frame, wd.pan, wd.legs, wd.bumpers, wd.bolts, wd.rest):
         f()
     assert len(wd.PARTS) < 255
     out = []

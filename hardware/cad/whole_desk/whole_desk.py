@@ -18,7 +18,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for d in ("..", "../belly_pan", "../bumper", "../camera_mount", "../charge_plug", "../corner_cap", "../estop_mount", "../leg_plate",
-          "../pi5_mount", "../spark_max_mount", "../under_desk_lidar"):
+          "../pi5_mount", "../spark_max_mount", "../tube_inserts", "../under_desk_lidar"):
     sys.path.insert(0, os.path.join(HERE, d))
 import belly_pan  # noqa: E402
 import bumper_unit as bu  # noqa: E402
@@ -31,10 +31,15 @@ import leg_plate  # noqa: E402
 import pi5_mount  # noqa: E402
 import spark_max_mount  # noqa: E402
 import stack_roof  # noqa: E402
+import tube_inserts as ti  # noqa: E402
 import under_desk_lidar as ud  # noqa: E402
 from cadkit import IN, Checks, overlap, shade  # noqa: E402
 
-W, D, MOD, WHEEL = 43.375, 30.0, 3.96, 1.75
+W, D, MOD, WHEEL = 43.5, 30.0, 3.96, 1.75
+RAIL_AT, TAB_END, TAB_HOLES = 3.5, 5.24, (4.0, 4.5, 5.0)     # in from a frame corner: the tube starts, the module's tabs end, their bolts
+BACK_LEN, SIDE_LEN, BRACE_LEN = W - 2 * RAIL_AT, D - 2 * RAIL_AT, W - 2
+SPARK_Y = 7.0                                    # middle of a SPARK holder, in from the frame's back (front) edge
+LEG_CC = 42.375                                  # the desk's legs, measured; the side rails are 42.5 apart
 Z0, Z1 = 2.75 * IN, 4.75 * IN                    # the rails
 TOP_W, TOP_D, TOP_T = 48.0, 30.0, 1.0
 TOP_Z = 29.0                                     # desk top's surface in this picture
@@ -43,7 +48,7 @@ UNDER = (TOP_Z - TOP_T) * IN
 CX = W / 2
 ESTOP_X = CX + 15.5
 CAMERA_IN = 63.0                                 # camera base's middle, in from the front edge (mm): behind the bumper bar
-SIDE_UNITS = (7.23, 22.77)                       # one bolt of each is the SPARK holder's
+SIDE_UNITS = (7.75, 22.25)                       # one bolt of each is the SPARK holder's
 TOP_FB, TOP_SIDE, BAR_BACK, BAR_SIDE = 45.5, 29.5, 35.0, 21.5      # bumper bar lengths
 UNITS_FB, UNITS_SIDE = 11.0, (8.0, 22.0)
 
@@ -77,10 +82,20 @@ def long_bar(length):
 
 def frame():
     rail, mod = "#9aa5b3", "#e8b93a"
-    add("back rail", box(MOD, W - MOD, 0, 1, Z0, Z1), rail)
-    add("cross brace", box(1, W - 1, 10, 11, Z0, Z1), rail)
-    for n, x in (("left", 0), ("right", W - 1)):
-        add(f"{n} side rail", box(x, x + 1, MOD, D - MOD, Z0, Z1), rail)
+    zm = (Z0 + Z1) / 2
+    ins, plug = ti.end_insert(), ti.tube_plug()
+    add("back rail", at(ti.tube(BACK_LEN), RAIL_AT, 0.5, zm), rail)
+    add("back rail end insert, left", at(ins, RAIL_AT, 0.5, zm), "#e07b2a")
+    add("back rail end insert, right", at(turn(ins, 180), W - RAIL_AT, 0.5, zm), "#e07b2a")
+    add("back rail socket insert", at(turn(ti.socket_insert(), 180), W - RAIL_AT, 0.5, zm), "#2e86c1")
+    add("cross brace", at(ti.tube(BRACE_LEN), 1, 10.5, zm), rail)
+    add("cross brace tube plug, left", at(plug, 1, 10.5, zm), "#7d3c98")
+    add("cross brace tube plug, right", at(turn(plug, 180), W - 1, 10.5, zm), "#7d3c98")
+    for n, x in (("left", 0.5), ("right", W - 0.5)):
+        add(f"{n} side rail", at(turn(ti.tube(SIDE_LEN, (ti.BRACE_AT,)), -90), x, RAIL_AT, zm), rail)
+        add(f"{n} side rail end insert, back", at(turn(ins, -90), x, RAIL_AT, zm), "#e07b2a")
+        add(f"{n} side rail end insert, front", at(turn(ins, 90), x, D - RAIL_AT, zm), "#e07b2a")
+        add(f"{n} side rail brace insert", at(turn(ti.brace_insert(), -90), x, RAIL_AT, zm), "#2e86c1")
     cap, capl, tower = corner_cap.build(), corner_cap.build(lidar=True), corner_cap.build_tower()
     top = corner_cap.TOP_TO_FLOOR
     # module corner -> (x, y, turn so that its local x/y point inward)
@@ -88,7 +103,16 @@ def frame():
         sx, sy = (1 if x == 0 else -1), (1 if y == D else -1)
         c = (x * IN + sx * WHEEL * IN, -y * IN + sy * WHEEL * IN)
         x0, y0 = (0 if x == 0 else W - MOD), (D - MOD if y == D else 0)
-        add(f"{n} module", box(x0, x0 + MOD, y0, y0 + MOD, top - 58.7, top), mod)
+        ex, ey = (0 if x == 0 else W - 1), (D - 1 if y == D else 0)          # the outer 1 in, where the tubes are
+        rx, ry = (RAIL_AT if x == 0 else W - TAB_END), (RAIL_AT if y == 0 else D - TAB_END)
+        long = TAB_END - RAIL_AT
+        body = box(x0, x0 + MOD, y0, y0 + MOD, top - 58.7, top)
+        tabs = box(rx, rx + long, ey, ey + 1, top - 58.7, top).union(box(ex, ex + 1, ry, ry + long, top - 58.7, top))
+        room = box(rx, rx + long, ey, ey + 1, Z0, Z1).union(box(ex, ex + 1, ry, ry + long, Z0, Z1))
+        holes = [((h if x == 0 else W - h) * IN, -(ey + 0.5) * IN) for h in TAB_HOLES] + [((ex + 0.5) * IN, -(h if y == 0 else D - h) * IN) for h in TAB_HOLES]
+        holes = cq.Workplane("XY").pushPoints(holes).circle(2.6).extrude(200)
+        add(f"{n} module", body.cut(room).cut(holes), mod)
+        add(f"{n} tabs", tabs.cut(room).cut(body).cut(holes), mod)
         add(f"{n} motor", cq.Workplane("XY", origin=(*c, top)).circle(30).extrude(48), "#444a52")
         add(f"{n} wheel", cq.Workplane("XZ", origin=(c[0], c[1] + 12.8, 38.1)).circle(38.1).extrude(25.6).cut(
             box(x0, x0 + MOD, y0, y0 + MOD, top - 58.7, top)), "#222")
@@ -102,7 +126,7 @@ def frame():
             add(f"{n} LiDAR", at(k, x, y, top), "#2b3036")
     spark = spark_max_mount.build()
     for n, x, a in (("left", 0.5, 90), ("right", W - 0.5, 90)):
-        for m, y in (("back", MOD + 0.3 + 1.22), ("front", D - MOD - 0.3 - 1.22)):
+        for m, y in (("back", SPARK_Y), ("front", D - SPARK_Y)):
             add(f"{m} {n} SPARK holder", at(turn(spark, a), x, y, Z1), "#f2a65a")
             for i in (-1, 1):
                 add(f"{m} {n} SPARK MAX {'AB'[i > 0]}", at(cq.Workplane("XY").box(35, 70, 25.5, centered=(True, True, False)), x + i * 19.6 / IN, y, Z1 + 6), "#30353b")
@@ -185,8 +209,8 @@ def pan():
 
 def legs():
     plate = leg_plate.build()
-    for n, x in (("left", 0.5), ("right", W - 0.5)):
-        add(f"{n} leg plate (draft)", at(plate, x, COL_Y, Z1), "#7f8c9a")
+    for n, x, a in (("left", CX - LEG_CC / 2, 180), ("right", CX + LEG_CC / 2, 0)):
+        add(f"{n} leg plate (draft)", at(turn(plate, a), x, COL_Y, Z1), "#7f8c9a")
         add(f"{n} desk leg", box(x - 1, x + 1, COL_Y - 1.25, COL_Y + 1.25, Z1 + 0.25 * IN, UNDER), "#8d99a6")
     add("desk top", box(CX - TOP_W / 2, CX + TOP_W / 2, 0, TOP_D, UNDER, TOP_Z * IN), "#d9b98c")
 
@@ -223,6 +247,46 @@ def bumpers():
             add(f"bolt head on the {n} rail at {y:.1f} in", at(cq.Workplane("XY").circle(4.8).extrude(5), x, y, Z1), "#555")
 
 
+def bolts():
+    """Every bolt that goes through a tube, as a 4.75 mm rod: it has to pass through tube, insert, pan and print without touching."""
+    top, low = corner_cap.TOP_TO_FLOOR, corner_cap.TOP_TO_FLOOR - 58.7
+    pan_t = belly_pan.PAN_T * IN
+    n = 0
+
+    def rod(what, x, y, z0, z1, head=0, nut=0):
+        nonlocal n
+        n += 1
+        p = cq.Workplane("XY").circle(2.375).extrude(z1 - z0)
+        if head:
+            p = p.union(cq.Workplane("XY").circle(4.8).extrude(-3))
+        if nut:
+            p = p.union(cq.Workplane("XY", origin=(0, 0, z1 - z0)).circle(5.5).extrude(6.5))
+        add(f"bolt {n}: {what}", at(p, x, y, z0), "#555")
+    for h in TAB_HOLES:
+        for x in (h, W - h):
+            rod("module", x, 0.5, low, top, 1, 1)
+        for x in (0.5, W - 0.5):
+            for y in (h, D - h):
+                rod("module", x, y, low, top, 1, 1)
+    for x in (0.5, W - 0.5):
+        for y in (SPARK_Y - .5, SPARK_Y + .5, D - SPARK_Y - .5, D - SPARK_Y + .5):
+            rod("SPARK holder", x, y, Z0, Z1 + 2)
+        for y in (SIDE_UNITS[0] + 1.25, SIDE_UNITS[1] - 1.25):
+            rod("side bumper unit", x, y, Z0 - 5, Z1)
+        for y in (COL_Y - 2, COL_Y + 2):
+            rod("leg plate", x, y, Z0, Z1 + 0.25 * IN)
+        for h in (1.5, 2.0):                                             # the plug's first hole lies under the leg plate
+            rod("gusset and tube plug", 1 + h if x < 1 else W - 1 - h, 10.5, Z0 - 3, Z1 + 3)
+        for z in (-.5, .5):
+            n += 1
+            s = 1 if x < 1 else -1
+            add(f"bolt {n}: cross brace", cq.Workplane("YZ", origin=((x - s * .5) * IN - s * 1.2, -10.5 * IN, (Z0 + Z1) / 2 + z * IN)).circle(2.375).extrude(s * 1.5 * IN), "#555")
+    right = W - (W - belly_pan.PAN_W) / 2
+    for q, dx, what in ((belly_pan.UNIT_X[0], 1.25, "back bumper unit"), (belly_pan.UNIT_X[1], 1.25, "back bumper unit"), (belly_pan.PLUG_X, 1.0, "charging holder")):
+        for s in (-1, 1):
+            rod(what, right - q - s * dx, 0.5, Z0 - pan_t - 1, Z1 + 4)
+
+
 def rest():
     h, g = charge_plug.build()
     px = W - (W - belly_pan.PAN_W) / 2 - belly_pan.PLUG_X
@@ -252,7 +316,7 @@ def CAMERA_TURN(p):
 
 # pairs that touch or sit inside each other on purpose, or are simplified blocks of one bought thing
 FINE = (("module", "motor"), ("module", "wheel"), ("module", "corner cap"), ("corner cap", "LiDAR tower"), ("LiDAR tower", "LiDAR"), ("Pi stack", "Pi stack"), ("Battery", "battery cradle"),
-        ("SPARK holder", "SPARK MAX"))
+        ("SPARK holder", "SPARK MAX"), ("module", "tabs"))
 
 
 def fine(a, b):
@@ -312,7 +376,7 @@ def pictures():
 
 
 if __name__ == "__main__":
-    for f in (frame, pan, legs, bumpers, rest):
+    for f in (frame, pan, legs, bumpers, bolts, rest):
         f()
     c = Checks()
     clash(c)

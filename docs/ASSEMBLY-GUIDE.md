@@ -92,32 +92,31 @@ parallel). 120 Ω = one terminator off; 0 = a short; nothing = a break. Then pow
 
 ## 3. The frame
 
-**Sizes (changed 2026-12-18):** the frame is **43-3/8 x 30 in**, the desk top stays 48 x 30 in. The side rails run
+**Sizes (changed 2026-12-28):** the frame is **43-1/2 x 30 in**, the desk top stays 48 x 30 in. The side rails run
 right under the desk's two leg columns (42-3/8 in apart, centre to centre, measured), so the legs bolt straight
-onto the frame: no leg rails, no tie plates. The top overhangs the frame about 2-5/16 in at each end, hiding the
-frame and the corner caps. Wheels: 39-7/8 in apart side to side, 26-1/2 in front to back.
+onto the frame: no leg rails, no tie plates. The top overhangs the frame about 2-1/4 in at each end, hiding the
+frame and the corner caps. Wheels: 40 in apart side to side, 26-1/2 in front to back.
 
-Each swerve module is a corner: its body is **3.96 in** square (REV drawing REV-21-3005-DR), the 2 x 1 tube clamps
-between its plates and stops against the body. So a rail between two modules is the frame size **minus 7-15/16 in**.
+Each swerve module is a corner: the 2 x 1 tube goes in between its upper and lower tabs and ends **3-1/2 in** from the module's
+outside edge (REV drawing REV-21-3005-DR). So a rail between two modules is the frame size **minus 7 in**. The tabs reach 5-1/4 in, with 3 bolt holes
+at 4, 4-1/2 and 5 in: 1/2, 1 and 1-1/2 in from the tube's end.
 
-**Parts:** 3 tubes (+1 spare), 2 tube plugs + 4 x #10-32 x 1-1/2 in bolts, 4 gussets, #10-32 x 2-1/2 in bolts,
-nylock nuts, crush sleeves, the desk legs' M8 bolts, belly pan sheet, rivets (or bolts), grommets.
+**Parts:** 3 tubes (+1 spare), printed tube plugs (2) + 4 x #10-32 x 1-1/2 in bolts, 2 gussets, #10-32 x 2-1/2 in bolts,
+nylock nuts, printed crush supports (`hardware/cad/tube_inserts/`), the desk legs' M8 bolts, belly pan sheet, rivets (or bolts), grommets.
 
 ### Cut list (47 in tubes)
-> **STOP, DON'T CUT (28 Dec): the lengths below are wrong.** REV's drawing (REV-21-3005-DR) shows the tube going in to **3-1/2 in** from the module's outside
-> edge, not 3.96, and the module's tabs reaching 5.24 in, with 3 bolt holes at 4, 4-1/2 and 5 in. So a rail is the frame size **minus 7 in**. For those holes to meet
-> the tube's 1/2 in hole pattern the frame should be **43-1/2 in** wide instead of 43-3/8. Proposed (owner to confirm): back rail **36-1/2**, side rails **23** (2),
-> cross brace **41-1/2**. The belly pan, SPARK holders and side bumper units must be changed for the tabs too: don't cut or print those yet.
+> **Changed 28 Dec.** Older copies said 35-7/16, 22 and 41-3/8: too short, they left out the modules' tabs.
 
 | Piece | Length | How many | From |
 |---|---|---|---|
-| Back rail (between the two back modules) | **35-7/16 in** | 1 | tube 1 |
-| Side rails (back module to front module) | **22 in** | 2 | tube 2 (both) |
-| Cross brace (between the side rails, tube plugs in the ends) | **41-3/8 in** | 1 | tube 3 |
+| Back rail (between the two back modules) | **36-1/2 in** | 1 | tube 1 |
+| Side rails (back module to front module) | **23 in** | 2 | tube 2 (both) |
+| Cross brace (between the side rails, tube plugs in the ends) | **41-1/2 in** | 1 | tube 3 |
 
 Measure from a factory end so the pre-drilled holes line up the same on every piece. Cut, then file the burrs off.
 **Before cutting the back rail:** on the bench frame, check that a tube end really stops against the module body
-(the frame's outside edge about 3-15/16 in past the tube end). If it goes further in, add the difference x 2.
+(the module's outside edge about 3-1/2 in past the tube end), and that the tube's first hole is 1/2 in from its end, under the first hole of the
+module's tab. If either is different, stop and change the lengths first.
 
 ### Layout
 See it built in 3D, step by step with the sizes labelled: https://claude.ai/artifact/3VZa6rN27kqfwtLT4K1jvQ
@@ -131,17 +130,16 @@ See it built in 3D, step by step with the sizes labelled: https://claude.ai/arti
   legs, the side rails and the cross brace make one stiff box.
 
 ### Assembly
-0. **Crush sleeves first.** The tube wall is thin (1/16 in): every bolt that goes through the 2 in height gets a crush support (REV MAXTube
-   Internal Support, 2x1, 1/16 in wall; or a 1-7/8 in sleeve, AndyMark am-1571) inside the tube. At every module: the first 3 holes, 1/2, 1 and 1-1/2 in
-   from the tube's end. Slide them in from the open ends and line them up with the holes, bolt through to hold them, before the modules and
-   tube plugs close the ends. A bolt that goes through a tube plug needs no sleeve.
-1. **Rails onto the modules.** Bolt the 35-7/16 in back rail between the two back modules and a 22 in side rail from
+0. **Crush supports first.** The tube wall is thin (1/16 in): every bolt that goes through a tube needs something solid inside. Print them:
+   `hardware/cad/tube_inserts/` (its `FIT.md` has the order, the picture shows which goes where). They slide in from the ends and their holes line up with
+   the tube's by themselves, so they must go in before the modules and plugs. Print the test block first.
+1. **Rails onto the modules.** Bolt the 36-1/2 in back rail between the two back modules and a 23 in side rail from
    each back module to its front module, the same way the tube attaches on your bench frame. That gives a U with a
    module at each corner. Square it (measure both diagonals: they must match).
-2. **Cross brace.** Push a **2 x 1 in tube plug** into each end of the 41-3/8 in brace, set it between the side rails
+2. **Cross brace.** Push a **2 x 1 in tube plug** into each end of the 41-1/2 in brace, set it between the side rails
    about 11 in in front of the back rail, level with them, and bolt through each side rail into the plug
-   (2 x #10-32 x 1-1/2 in per end).
-3. **Gussets** where the cross brace meets each side rail: one on top, one underneath, a #10-32 x 2-1/2 in bolt
+   (2 x #10-32 x 1-1/2 in per end). Pin the plugs in the brace with 2 x #10-32 x 2-1/2 in, see `hardware/cad/tube_inserts/FIT.md`.
+3. **Gussets** where the cross brace meets each side rail: one **underneath** each joint (the leg plates lie on top), a #10-32 x 2-1/2 in bolt
    through each hole, **nylock nut** on the other side.
 4. **Tightening:** snug the nylocks until the tube just starts to resist, then a quarter turn. Don't crank: the tube
    wall is thin and squashes.
@@ -153,7 +151,7 @@ See it built in 3D, step by step with the sizes labelled: https://claude.ai/arti
    - holes wider than the rail (most likely): a **leg plate** (1/4 in aluminium, about 3 x 4 in) on top of the rail,
      bolted down through the rail with 2 x #10-32 x 2-1/2 in + nylocks, and the column bolted to the plate's
      overhanging holes with 4 x M8 from underneath. Draft: `hardware/cad/leg_plate/` (its `FIT.md` lists what to measure;
-     don't cut before that). It lies where the top gusset of the cross brace goes: leave that gusset off.
+     don't cut before that). It lies on top of the cross brace joint, so no gusset goes there.
 6. **Belly pan:** `hardware/cad/belly_pan/` (CNC file, drawing, layout; read its `FIT.md` before cutting). 35 x 11 in, under
    the back rail and the cross brace, between the two back modules (not under them: the wheels are there). Fix it through the slots along
    both rails, with rivets or long bolts + nylocks. No wire goes down through the pan; where one crosses a cut edge, use a grommet.

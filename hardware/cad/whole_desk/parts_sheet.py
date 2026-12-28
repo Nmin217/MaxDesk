@@ -8,7 +8,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CAD = os.path.join(HERE, "..")
-for d in ("", "belly_pan", "bumper", "leg_plate"):
+for d in ("", "belly_pan", "bumper", "leg_plate", "tube_inserts"):
     sys.path.insert(0, os.path.join(CAD, d))
 import belly_pan  # noqa: E402
 import bumper_unit as bu  # noqa: E402
@@ -32,6 +32,10 @@ FRAME = [
     ("pi5_mount/pi5_mount", "Pi 5 mount", 1, "Pi to belly pan", O, 40, -55),
     ("pi5_mount/stack_roof", "Pi stack roof", 1, "screws on top of the CAN HAT", O, 40, -55),
     ("belly_pan/pdh_cradle", "PDH cradle", 2, "one at each end of the PDH", O, 40, -55),
+    ("tube_inserts/end_insert", "Tube end insert", 6, "both ends of back and side rails", O, 38, -60),
+    ("tube_inserts/brace_insert", "Tube brace insert", 2, "side rails, goes in first", B, 38, -60),
+    ("tube_inserts/socket_insert", "Tube socket insert", 1, "back rail, sitter's right end", B, 38, -60),
+    ("tube_inserts/tube_plug", "Tube plug", 2, "ends of the cross brace", O, 38, -60),
     ("belly_pan/battery_cradle", "Battery cradle", 2, "one at each end of the battery", O, 32, 145),
     ("belly_pan/breaker_plate", "Breaker plate", 1, "main breaker, drill its own holes", O, 40, -55),
     ("belly_pan/usb_hub_tray", "USB hub tray", 1, "USB hub", O, 40, -55),
@@ -80,7 +84,7 @@ def cut():
         ax.text((a + b) / 2, yy, t, ha="center", va="center", fontsize=10.5, color="#1f4e9a", bbox=dict(fc="white", ec="none", pad=1))
     # belly pan
     y -= belly_pan.PAN_D
-    ax.add_patch(Rectangle((0, y), belly_pan.PAN_W, belly_pan.PAN_D, fc="#dcebf5", ec="#222"))
+    ax.add_patch(plt.Polygon([(a, y + b) for a, b in belly_pan.ring()], fc="#dcebf5", ec="#222"))
     for hx, hy, d, _ in belly_pan.HOLES:
         ax.add_patch(Circle((hx, y + hy), d / 2, fc="white", ec="#222", lw=.7))
     for hx, hy, L, w, _ in belly_pan.SLOTS:
@@ -102,7 +106,7 @@ def cut():
     ax.text(cx, py - 2.0, f"1/4 in aluminium, about 3 x {leg_plate.L:.1f} in\nDON'T CUT YET: measure the leg", ha="center", va="top", fontsize=10.5, color="#c0392b")
     y -= 3.2
     # rails
-    for n, L, k, note in (("Cross brace", wd.W - 2, 1, "41-3/8 in"), ("Back rail", wd.W - 2 * wd.MOD, 1, "35-7/16 in"), ("Side rail", 22.0, 2, "22 in")):
+    for n, L, k, note in (("Cross brace", wd.BRACE_LEN, 1, "41-1/2 in"), ("Back rail", wd.BACK_LEN, 1, "36-1/2 in"), ("Side rail", wd.SIDE_LEN, 2, "23 in")):
         ax.add_patch(Rectangle((0, y - 1), L, 2, fc=G, ec="#222"))
         title(n, k, "2 x 1 in tube, seen from the side", y + .3)
         dim(0, L, y, note)
@@ -128,6 +132,6 @@ def cut():
 
 
 if __name__ == "__main__":
-    sheet(FRAME, 4, 3, "Parts to print, 1 of 2: frame and belly pan", "parts_print_1.png")
+    sheet(FRAME, 4, 4, "Parts to print, 1 of 2: frame and belly pan", "parts_print_1.png")
     sheet(TOP, 4, 2, "Parts to print, 2 of 2: bumpers, desk top, charging, camera", "parts_print_2.png")
     cut()

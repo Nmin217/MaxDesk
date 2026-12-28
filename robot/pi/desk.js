@@ -8,7 +8,7 @@
  *   node robot/pi/desk.js --sim      every part in pretend mode (SPARKs, LiDARs, switches): a smoke test, no hardware
  *
  * Settings: defaults below, overridden by ~/.maxdesk/desk.json (or $MAXDESK_DATA_DIR/desk.json) if it exists, e.g.
- *   { "frame": "new",   (frames.js: "new" = 43-3/8 x 30 in, the default; "current" = the earlier 48 x 30 in plan)
+ *   { "frame": "new",   (frames.js: "new" = 43-1/2 x 30 in, the default; "current" = the earlier 48 x 30 in plan)
  *     "can": { "iface": "can0", "firmware": 25 },
  *     "modules": [ { "name": "FL", "driveId": 1, "turnId": 2, "angleOffsetDeg": -90 }, ... ],
  *     "pins": { "front": 5, "back": 6, "left": 12, "right": 26, "estop": 27, "cord": 4 },

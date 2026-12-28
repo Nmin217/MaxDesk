@@ -68,7 +68,7 @@ def check(c):
         c.say(left >= 6.1, f"{n}: #10-32 x {L} in leaves {left:.1f} mm for the nylock (6.1 needed)")
     c.say(BAR_W - PLAY > CAP_LIP, f"frame: the bar sticks out {BAR_W:.0f} mm, pushed in {BAR_W - PLAY:.0f}, still past the corner caps' {CAP_LIP:.0f}")
     c.say(BAR_W - PLAY - TRIM_IN >= max(U1, PIN_U + 6.35), "the trim's lips clear the unit and the washer when the bar is pushed in")
-    out = (48 - 43.375) / 2 * IN
+    out = (48 - 43.5) / 2 * IN
     c.say(BAR_W + TRIM < out, f"side bars with trim: {BAR_W + TRIM:.0f} mm out, under the desk top's overhang ({out:.0f} mm)")
     print(f"        desk top bars stick out {BAR_W - DESK_EDGE_U:.0f} mm + the trim; the back rail's {BAR_W:.0f} mm + the trim")
 

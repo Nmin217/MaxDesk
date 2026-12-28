@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dimensioned drawings of the desk frame (2026-12-18): a top view and a 3D view, for checking the sizes before cutting.
 
-Frame 43-3/8 x 30 in under the 48 x 30 in desk top; the side rails run under the desk's two leg columns
+Frame 43-1/2 x 30 in under the 48 x 30 in desk top; the side rails run under the desk's two leg columns
 (42-3/8 in apart centre to centre, owner's measurement). Module sizes from REV's drawing REV-21-3005-DR.
     python3 frame_layout.py      -> frame_top.png, frame_3d.png
 """
@@ -19,9 +19,11 @@ TOP_W, TOP_D = 48.0, 30.0
 LEG_CC = 42.375                  # leg columns centre to centre (measured)
 COL = 2.0                        # leg column width (owner, 18 Dec)
 RAIL = 1.0                       # 2 x 1 tube: 1 in wide seen from above, 2 in tall
-FRAME_W = LEG_CC + RAIL          # side rails centred under the columns
+FRAME_W = 43.5                   # so the tube's 1/2 in holes meet the modules' at both ends; the columns stand 1/16 in inside the rails' middle
 FRAME_D = 30.0
 MOD = 3.96                       # MAXSwerve body (REV drawing)
+RAIL_AT, TAB_END = 3.5, 5.24     # the tube starts this far in from the frame's corner; the module's tabs over and under it end here
+SPARK_Y = 7.0                    # SPARK holder's middle, in from the frame's edge
 WHEEL_IN = 1.75                  # wheel centre in from the module's outer faces
 BRACE_Y = 10.0                   # cross brace's back face, from the back edge
 PAN_W, PAN_D = 35.0, 11.0
@@ -29,8 +31,8 @@ HOLDER = (81.4 / 25.4, 62 / 25.4)   # SPARK holder footprint: across the rail x 
 COL_Y = 12.0                     # leg column centre from the back edge: NOT MEASURED, drawn as a guess
 TOP_X0 = (FRAME_W - TOP_W) / 2   # the top overhangs equally each side
 
-BACK_RAIL = FRAME_W - 2 * MOD
-SIDE_RAIL = FRAME_D - 2 * MOD
+BACK_RAIL = FRAME_W - 2 * RAIL_AT
+SIDE_RAIL = FRAME_D - 2 * RAIL_AT
 BRACE = FRAME_W - 2 * RAIL
 
 
@@ -72,38 +74,47 @@ def top_view(path):
     ax.text(MOD / 2, FRAME_D - MOD / 2, "MAXSwerve\n3.96 in sq", ha="center", va="center", fontsize=8)
     # rails
     rail_c = "#8a94a3"
-    ax.add_patch(Rectangle((MOD, 0), BACK_RAIL, RAIL, fc=rail_c, ec="#444"))
+    ax.add_patch(Rectangle((RAIL_AT, 0), BACK_RAIL, RAIL, fc=rail_c, ec="#444"))
     for x in (0, FRAME_W - RAIL):
-        ax.add_patch(Rectangle((x, MOD), RAIL, SIDE_RAIL, fc=rail_c, ec="#444"))
+        ax.add_patch(Rectangle((x, RAIL_AT), RAIL, SIDE_RAIL, fc=rail_c, ec="#444"))
     ax.add_patch(Rectangle((RAIL, BRACE_Y), BRACE, RAIL, fc=rail_c, ec="#444"))
+    long = TAB_END - RAIL_AT                     # the modules' tabs, over and under the tube, 3 bolts each
+    for x in (RAIL_AT, FRAME_W - TAB_END):
+        ax.add_patch(Rectangle((x, 0), long, RAIL, fc="#f6c344", ec="#9a7400"))
+    for x in (0, FRAME_W - RAIL):
+        for y in (RAIL_AT, FRAME_D - TAB_END):
+            ax.add_patch(Rectangle((x, y), RAIL, long, fc="#f6c344", ec="#9a7400"))
+    for h in (4.0, 4.5, 5.0):
+        for q in [(x, 0.5) for x in (h, FRAME_W - h)] + [(x, y) for x in (0.5, FRAME_W - 0.5) for y in (h, FRAME_D - h)]:
+            ax.add_patch(Circle(q, 0.1, fc="#333"))
     # leg columns (on the side rails)
-    for cx in (RAIL / 2, FRAME_W - RAIL / 2):
+    for cx in ((FRAME_W - LEG_CC) / 2, (FRAME_W + LEG_CC) / 2):
         ax.add_patch(Rectangle((cx - COL / 2, COL_Y - COL / 2), COL, COL, fc="#c0392b", ec="#7b241c", alpha=0.85))
     ax.text(FRAME_W - RAIL / 2 - 1.3, COL_Y, "desk leg\ncolumn\n2 in", ha="right", va="center", fontsize=8,
             color="#7b241c")
     # SPARK holders beside each module, on the side rails
     hw, hl = HOLDER
     for cx in (RAIL / 2, FRAME_W - RAIL / 2):
-        for y0 in (MOD + 0.3, FRAME_D - MOD - 0.3 - hl):
+        for y0 in (SPARK_Y - hl / 2, FRAME_D - SPARK_Y - hl / 2):
             ax.add_patch(Rectangle((cx - hw / 2, y0), hw, hl, fc="#f28c28", ec="#7a3d00", alpha=0.85))
-    ax.text(RAIL / 2 + hw / 2 + 0.2, MOD + 0.3 + hl / 2, "SPARK holder\n(2 SPARKs)", fontsize=7.5, va="center",
+    ax.text(RAIL / 2 + hw / 2 + 0.2, SPARK_Y, "SPARK holder\n(2 SPARKs)", fontsize=7.5, va="center",
             color="#7a3d00")
 
     # ---- dimensions ----
     dim(ax, 0, -2.0, FRAME_W, -2.0, f"frame width {frac(FRAME_W)}")
     dim(ax, TOP_X0, -3.6, TOP_X0 + TOP_W, -3.6, "desk top 48 in")
     dim(ax, TOP_X0, -1.0, 0, -1.0, frac(-TOP_X0), fs=8, ty=-0.5)
-    dim(ax, MOD, 1.9, MOD + BACK_RAIL, 1.9, f"back rail {frac(BACK_RAIL)}")
-    dim(ax, 2.2, MOD, 2.2, MOD + SIDE_RAIL, "side rail 22 in (22-1/16 exact: cut 22)", horiz=False, tx=2.75)
+    dim(ax, RAIL_AT, 1.9, RAIL_AT + BACK_RAIL, 1.9, f"back rail {frac(BACK_RAIL)}")
+    dim(ax, 4.6, RAIL_AT, 4.6, RAIL_AT + SIDE_RAIL, f"side rail {frac(SIDE_RAIL)}", horiz=False, tx=5.15)
     dim(ax, RAIL, BRACE_Y + 1.9, RAIL + BRACE, BRACE_Y + 1.9, f"cross brace {frac(BRACE)} (tube plugs in the ends)")
-    dim(ax, RAIL / 2, 17.5, FRAME_W - RAIL / 2, 17.5, f"leg columns {frac(LEG_CC)} centre to centre (measured)",
+    dim(ax, (FRAME_W - LEG_CC) / 2, 17.5, (FRAME_W + LEG_CC) / 2, 17.5, f"leg columns {frac(LEG_CC)} centre to centre (measured)",
         color="#a93226")
     dim(ax, FRAME_W + 1.2, 0, FRAME_W + 1.2, FRAME_D, "frame depth 30 in", horiz=False, tx=FRAME_W + 1.75)
     wx0, wx1 = WHEEL_IN, FRAME_W - WHEEL_IN
     dim(ax, wx0, FRAME_D + 1.3, wx1, FRAME_D + 1.3, f"wheels {frac(wx1 - wx0)} centre to centre")
     dim(ax, FRAME_W - 5.6, WHEEL_IN, FRAME_W - 5.6, FRAME_D - WHEEL_IN, f"wheels {frac(FRAME_D - 2 * WHEEL_IN)}",
         horiz=False, tx=FRAME_W - 6.15)
-    dim(ax, 6.0, 0, 6.0, BRACE_Y, f"{frac(BRACE_Y)}", horiz=False, tx=6.5, fs=8)
+    dim(ax, 7.6, 0, 7.6, BRACE_Y, f"{frac(BRACE_Y)}", horiz=False, tx=8.1, fs=8)
     ax.text(FRAME_W + 1.0, COL_Y, f"column {COL_Y:.0f} in from the back:\na GUESS, not measured", fontsize=7.5,
             color="#a93226", va="center")
 
@@ -141,21 +152,21 @@ def view_3d(path):
             cx = WHEEL_IN if mx == 0 else FRAME_W - WHEEL_IN
             cy = WHEEL_IN if my == 0 else FRAME_D - WHEEL_IN
             add(box(cx - 0.5, cy - 1.5, 0, 1.0, 3.0, 2.6), "#222")                          # wheel (3 in)
-    add(box(MOD, 0, rz, BACK_RAIL, RAIL, 2.0), "#8a94a3")
+    add(box(RAIL_AT, 0, rz, BACK_RAIL, RAIL, 2.0), "#8a94a3")
     for x in (0, FRAME_W - RAIL):
-        add(box(x, MOD, rz, RAIL, SIDE_RAIL, 2.0), "#8a94a3")
+        add(box(x, RAIL_AT, rz, RAIL, SIDE_RAIL, 2.0), "#8a94a3")
     add(box(RAIL, BRACE_Y, rz, BRACE, RAIL, 2.0), "#8a94a3")
-    add(box((FRAME_W - PAN_W) / 2, 0, rz - 0.125, PAN_W, PAN_D, 0.125), "#b9c9d9", a=0.8)
+    add(box((FRAME_W - PAN_W) / 2, 0, rz - 0.25, PAN_W, PAN_D, 0.25), "#b9c9d9", a=0.8)
     hw, hl = HOLDER
     for cx in (RAIL / 2, FRAME_W - RAIL / 2):
-        for y0 in (MOD + 0.3, FRAME_D - MOD - 0.3 - hl):
+        for y0 in (SPARK_Y - hl / 2, FRAME_D - SPARK_Y - hl / 2):
             add(box(cx - hw / 2, y0, rz + 2.0, hw, hl, 0.63), "#f28c28")
             add(box(cx - hw / 2 + 0.12, y0 - 0.16, rz + 2.24, hw - 0.24, 2.76, 1.0), "#333a44", a=0.9)
         add(box(cx - COL / 2, COL_Y - COL / 2, rz + 2.0, COL, COL, 14.0), "#c0392b", a=0.9)  # leg column (cut off)
     add(box(TOP_X0, 0, rz + 16.0, TOP_W, TOP_D, 1.0), "#d9c7a7", a=0.35, ec="#8a7650")          # the top, faint
     lab = dict(fontsize=9, color="#1f4e9a")
     ax.text(FRAME_W / 2, -2, rz + 2, f"back rail {frac(BACK_RAIL)}", **lab, ha="center")
-    ax.text(-3, FRAME_D / 2, rz + 2, "side rail 22 in", **lab, ha="right")
+    ax.text(-3, FRAME_D / 2, rz + 2, f"side rail {frac(SIDE_RAIL)}", **lab, ha="right")
     ax.text(FRAME_W / 2, BRACE_Y + 1.5, rz + 2.4, f"cross brace {frac(BRACE)}", **lab, ha="center")
     ax.text(FRAME_W / 2, FRAME_D + 3, rz, f"frame {frac(FRAME_W)} x 30 in", **lab, ha="center")
     ax.text(FRAME_W / 2, TOP_D / 2, rz + 18.5, "desk top 48 x 30 in (raised here to show the frame)", fontsize=9,

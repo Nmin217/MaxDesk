@@ -14,6 +14,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - Parts list (Google Sheet) brought up to date with the new pieces: 11 new rows, longer rivets, polycarbonate instead of aluminium, prints and overview. Totals in NEXT-SESSION.
 - Parts list sorted for the owner: buy now (yellow) on top, bought and not needed at the bottom. Owner chose the thin 1/16 in wall frame tube; the listed 2 in crush sleeves were too long, now 1-7/8 in.
 - Owner asked where the crush sleeves go; checking REV's drawing showed the modules' tabs were missing from the CAD: cut list too short, pan corners and SPARK holders clash. Warnings added; fix pending.
+- Fixed: tabs drawn, frame 43-1/2 x 30 in (owner accepted), new cut list, belly pan and G-code, SPARK holders and bumpers moved, robot frame size. Clash check: 180 parts, none.
+- Owner prints the crush supports and tube plugs instead of buying them: `hardware/cad/tube_inserts/`. The bolt check caught the leg plate on a plug pin; pins moved. Not printed yet.
 - Found on the way: C1 holes are 43 mm apart, not 40.6; belly pan got 6 more slots; side bumper units share a bolt with the SPARK holders; the tower
   guide had the LiDAR's 0 mark the wrong way round.
 

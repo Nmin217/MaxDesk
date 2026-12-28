@@ -9,17 +9,17 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-28: the missing CAD pieces, whole desk in 3D
 
-- **MISTAKE FOUND, FIX FIRST: the CAD left out the swerve modules' tabs.** REV-21-3005-DR, measured off the PDF's lines: the tube ends 3.5 in from the module's outside
-  edge (not 3.96); tabs above and below the tube reach 5.24 in; 3 holes at 4.0, 4.5, 5.0 in. What that breaks:
-  - cut list: rails = frame - 7 in. Frame 43.5 in wide (not 43.375) so both ends meet the 1/2 in hole pattern: back rail 36.5, sides 23, brace 41.5 (owner to confirm)
-  - belly pan: its two back corners run into the tabs under the back rail (needs notches): do NOT cut the pan; the DXF and G-code are out of date
-  - SPARK holders sit on the tabs: move them inwards; the side bumper units share their bolt and move too (watch the brace, gussets and leg plate)
-  - whole_desk.py: draw the tabs so the clash check sees them; also build-view.html, frame_layout.py
-  - crush supports: about 48, not 30 (18 at the modules). Tube plugs TTB-0260 are made for 1/8 in wall and need printed sleeves for 1/16; AndyMark am-5456 is the 1/16 one (was out of stock)
+- **The CAD now has the swerve modules' tabs** (they were missing; REV-21-3005-DR measured off the PDF: tube ends 3.5 in from the module's outside edge,
+  tabs reach 5.24 in, holes at 4.0, 4.5, 5.0 in). **Owner accepted the new frame: 43-1/2 x 30 in.** Cut list: back rail 36-1/2, sides 23 (x2), brace 41-1/2.
+  Pan has cut-out back corners (new DXF and G-code: throw away older ones), SPARK holders and side bumper units moved in, robot code uses 43.5.
+- **Owner prints the crush supports and tube plugs:** `hardware/cad/tube_inserts/` (test block first, then 6 end, 2 brace, 1 socket insert, 2 plugs).
+- **Check on the bench frame BEFORE cutting:** the tube ends ~3-1/2 in from the module's outside edge; the tube's first hole is 1/2 in from its end (assumed);
+  what is already inside the bench tubes. Not known: the gusset's holes. The leg plates lie where the top gussets would go, so only 2 gussets are used.
+- Clash check now: 180 parts with every through-bolt, 0 clashes. Computer only: nothing printed, cut or test-fitted.
 
 - Owner's order for the day: CAD first, then the rest: **fix the parts list**, second LiDAR in `pi_bench.js`, saved Places in the real app.
 - New in `hardware/cad/`, each with a `FIT.md`; **nothing printed or cut yet:** `under_desk_lidar/` (print 2), `estop_mount/` (1), `charge_plug/` (holder + grip),
-  `bumper/` (14 units, seven sliding bars), `leg_plate/` (DRAFT), `whole_desk/` (STEP, pictures, clash check of 117 parts, and `whole_desk_3d.html`: a 3D view for the browser: none).
+  `bumper/` (14 units, seven sliding bars), `leg_plate/` (DRAFT), `whole_desk/` (STEP, pictures, clash check of 180 parts, and `whole_desk_3d.html`: a 3D view for the browser: none).
 - **Owner must measure the desk leg:** four M8 holes (both spacings), thread depth, column front to back, column's middle to the top's back edge; also the
   top's thickness and the crossbeam/brackets under it. Then `leg_plate.py` and `COL_Y` in `whole_desk.py`.
 - **Belly pan is now 1/4 in POLYCARBONATE** (owner: easier to cut), not 1/8 in aluminium. Leg plates stay 1/4 in aluminium.
@@ -34,8 +34,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **The belly pan file changed** (6 more slots along the back rail): use the new `belly_pan.dxf`.
 - C1 screw holes are 43 mm apart (datasheet), not 40.6: tower and bracket corrected. Screws M2.5 x 8, at most 4 mm into the LiDAR.
 - LiDAR 0-degree mark goes to the BACK of the desk (away from the sitter) for `yaw` 0; the tower guide said front.
-- **Parts list (Google Sheet) updated 28 Dec** with everything for the new pieces: Refinery $308.22, outside $1,358.06, still to order $1,127.83.
-  Changed on the way: rivets must be the .250-.438 grip type (pan is 1/4 in now); bumper bars fit on 4 x 6 ft, not 5; **frame tube = thin 1/16 in wall (owner)**, so 32 crush sleeves, AndyMark am-1571, 1-7/8 in long (the inside height; 2 in does not fit);
+- **Parts list (Google Sheet) updated 28 Dec** with everything for the new pieces: Refinery $311.41, outside $1,316.46, still to order $1,089.42.
+  Changed on the way: rivets must be the .250-.438 grip type (pan is 1/4 in now); bumper bars fit on 4 x 6 ft, not 5; **frame tube = thin 1/16 in wall (owner)**, with printed supports and plugs (3 filament spools; metal fallback: AndyMark am-1571, 1-7/8 in);
   17 mm standoffs 0. Prices for wood screws, metric kit, springs and leg bar are guesses. Leg bar and M8 screws wait for the leg measurements.
   2-3/4 in button heads: 8 needed, only 8 in stock on 2 Dec. Filament x 2 is on the list: owner may already have some.
   Yellow rows = buy now, at the top of both Buy tabs; then Wait, Later, Already bought, Not needed. New arrivals: put "Yes" in "Got it?" and move the row down by hand.

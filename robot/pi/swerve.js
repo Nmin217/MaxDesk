@@ -30,7 +30,7 @@
 // ---- Geometry (PLACEHOLDERS: measure on the real frame, wheel contact centre to centre) ----
 // The desk is about 2:1 and wider than it is deep, and forward is the monitor back, so the
 // left-right track is the long side.
-// The default is the "new" frame (frames.js: 43-3/8 x 30 in, wheels 26-1/2 x 39-7/8 in); desk.json "frame" picks another.
+// The default is the "new" frame (frames.js: 43-1/2 x 30 in, wheels 26-1/2 x 40 in); desk.json "frame" picks another.
 const { getFrame } = require('./frames');
 const WHEELBASE = getFrame().wheelbase;     // m, front-to-back (robot x) distance between wheel centres. MEASURE when built.
 const TRACK_WIDTH = getFrame().trackWidth;  // m, left-to-right (robot y) distance between wheel centres. MEASURE when built.

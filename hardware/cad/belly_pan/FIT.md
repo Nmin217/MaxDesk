@@ -1,6 +1,6 @@
 # Belly pan: what goes where, and what to check before cutting
 
-**DON'T CUT YET (28 Dec):** the two back corners run into the swerve modules' tabs under the back rail. Drawing, DXF and G-code will change.
+**Changed 28 Dec (late): throw away any older copy of the drawing, DXF or G-code.** The two back corners are now cut out 1.15 x 1.15 in, for the swerve modules' lower tabs.
 
 Files: `belly_pan.dxf` (for the CNC, inches, layers OUTSIDE_CUT / HOLES_0.201 / SLOTS_0.201), `belly_pan.step`,
 `belly_pan_drawing.png` (sizes and hole list), `belly_pan_layout.png` (where the parts sit). Change numbers at the top
@@ -18,7 +18,7 @@ Sheet: **1/4 in polycarbonate** (Lexan / Makrolon), 35 x 11 in (owner, 28 Dec: e
 
 ## Before cutting (in this order)
 1. **Cut it in 1/4 in plywood or cardboard first**, or print `belly_pan.dxf` at 100 %, and lay the real parts on it.
-2. **Frame bolted together:** the gap between the two back modules must be 35-1/4 in or more, and the outside of the back
+2. **Frame bolted together:** the gap between the two back modules must be 35-1/4 in or more, the modules' lower tabs under the back rail must reach no further than 5-1/4 in from the frame's outside edges, and the outside of the back
    rail to the front of the cross brace 11 in.
 3. **Contactor (when it arrives):** its two holes should be 2-13/64 in apart (from shops' listings, not a maker's drawing),
    and its body no more than 3.2 x 3.2 in. This is the only part whose own holes are in the pan itself.
@@ -44,5 +44,5 @@ check it, then the other.
 head, 16 socket head). Heads underneath, nuts on top; about 1/4 in of thread sticks up, so tape or cap any near a live
 terminal. 3/4 in only just works on the 4 mm prints, not on the 6 mm ones. 1/2 in is too short: 1/4 in of pan, 4-6 mm of plastic and a nylock.
 
-**Pan to frame:** 8 slots along each rail, plus 6 more along the back rail (28 Dec) for the two back bumper units and the charging socket
+**Pan to frame:** 6 slots along the back rail and 8 along the cross brace, plus 6 more along the back rail (28 Dec) for the two back bumper units and the charging socket
 (`../bumper`, `../charge_plug`): their bolts go through rail and pan, so leave those six empty until then. A slot always shows one of the tube's pre-drilled holes. Rivet or bolt there.

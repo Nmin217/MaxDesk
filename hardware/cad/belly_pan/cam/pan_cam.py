@@ -33,20 +33,42 @@ BOTTOM = -(THICK + THROUGH)
 R = BIT / 2
 
 
-# ---- shapes: holes (x, y, d), slots (x, y, length, width) along x, one rounded rectangle (w, d, corner) ----
+# ---- shapes: holes (x, y, d), slots (x, y, length, width) along x, the outline as (x, y, bulge) counter-clockwise ----
 def from_dxf(path):
     ms = ezdxf.readfile(path).modelspace()
     holes = [(c.dxf.center.x * IN, c.dxf.center.y * IN, 2 * c.dxf.radius * IN) for c in ms.query("CIRCLE")]
-    slots, rect = [], None
+    slots, ring = [], None
     for p in ms.query("LWPOLYLINE"):
         pts = [(x * IN, y * IN, b) for x, y, b in p.get_points("xyb")]
         xs, ys = [q[0] for q in pts], [q[1] for q in pts]
         if p.dxf.layer == "OUTSIDE_CUT":
-            rect = (max(xs), max(ys), min(q[0] for q in pts if q[1] == min(ys)))
+            ring = pts
         else:
             w = max(ys) - min(ys)
             slots.append(((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, max(xs) - min(xs) + w, w))
-    return holes, slots, rect
+    return holes, slots, ring
+
+
+def box_ring(w, d, c):
+    b = math.tan(math.pi / 8)
+    return [(c, 0, 0), (w - c, 0, b), (w, c, 0), (w, d - c, b), (w - c, d, 0), (c, d, b), (0, d - c, 0), (0, c, b)]
+
+
+def pieces(ring):
+    """[('line', p, q)] and [('arc', p, q, centre, radius, +1 outside corner / -1 inside corner)], counter-clockwise."""
+    out = []
+    for (x, y, b), (u, v, _) in zip(ring, ring[1:] + ring[:1]):
+        if not b:
+            out.append(("line", (x, y), (u, v)))
+            continue
+        k = (1 - b * b) / (4 * b)                             # from the DXF's definition of a bulge
+        c = ((x + u) / 2 - k * (v - y), (y + v) / 2 + k * (u - x))
+        out.append(("arc", (x, y), (u, v), c, math.dist(c, (x, y)), 1 if b > 0 else -1))
+    return out
+
+
+def size(ring):
+    return max(p[0] for p in ring), max(p[1] for p in ring)
 
 
 def near_first(items, at=(0, 0)):
@@ -121,15 +143,31 @@ def slot(g, x, y, length, w):
     g.line(x - a, y)
 
 
-def outline(g, w, d, c, tabs):
-    """Clockwise round the outside (climb cutting), starting up the left side. tabs: {side: [places along it]}."""
-    x0, y0, x1, y1 = MARGIN - R, MARGIN - R, MARGIN + w + R, MARGIN + d + R
-    k = c + R
+def outline(g, ring, tabs):
+    """Clockwise round the outside (climb cutting), starting up the left side. tabs: points on the part's edge."""
     top_of_tab = -THICK + TAB_H
-    sides = [("left", (x0, y0 + k), (x0, y1 - k), (k, 0), (x0 + k, y1)), ("back", (x0 + k, y1), (x1 - k, y1), (0, -k), (x1, y1 - k)),
-             ("right", (x1, y1 - k), (x1, y0 + k), (-k, 0), (x1 - k, y0)), ("front", (x1 - k, y0), (x0 + k, y0), (0, k), (x0, y0 + k))]
+    path, spots = [], []                                    # the bit's middle: every piece moved outward by R, turned round
+    for s in reversed(pieces(ring)):
+        p, q = s[2], s[1]
+        if s[0] == "line":
+            n = math.dist(p, q)
+            ux, uy = (q[0] - p[0]) / n, (q[1] - p[1]) / n
+            ox, oy = MARGIN - uy * R, MARGIN + ux * R             # clockwise: the outside is on the left
+            path.append(("line", (p[0] + ox, p[1] + oy), (q[0] + ox, q[1] + oy)))
+            along = [((x - p[0]) * ux + (y - p[1]) * uy, abs((y - p[1]) * ux - (x - p[0]) * uy)) for x, y in tabs]
+            spots.append(sorted(a for a, off in along if off < 0.01 and 0 < a < n))
+        else:
+            c, r, k = s[3], s[4], s[5]
+            assert k > 0 or r > R + 0.5, "an inside corner is too tight for the bit"
+            f = (r + k * R) / r
+            p, q = ((c[0] + (a[0] - c[0]) * f + MARGIN, c[1] + (a[1] - c[1]) * f + MARGIN) for a in (p, q))
+            path.append(("arc", p, q, (c[0] + MARGIN - p[0], c[1] + MARGIN - p[1]), k > 0))
+            spots.append([])
+    assert sum(map(len, spots)) == len(tabs), "a tab is not on a straight edge"
+    first = min((i for i, s in enumerate(path) if s[0] == "line" and s[2][1] > s[1][1]), key=lambda i: path[i][1][0])    # up the left side
+    path, spots = path[first:] + path[:first], spots[first:] + spots[:first]
 
-    def side(p, q, z, spots):
+    def side(p, q, z, at):
         n = math.dist(p, q)
         ux, uy = (q[0] - p[0]) / n, (q[1] - p[1]) / n
 
@@ -137,29 +175,30 @@ def outline(g, w, d, c, tabs):
             g.line(p[0] + ux * s, p[1] + uy * s, zz)
         if z < top_of_tab:
             up, half = 2.0, (TAB_L + BIT) / 2
-            for s in sorted(spots):
+            for s in at:
+                assert s - half - up > 0 and s + half + up < n, "a tab is too near a corner"
                 go(s - half - up, z)
                 go(s - half, top_of_tab)
                 go(s + half, top_of_tab)
                 go(s + half + up, z)
         go(n)
-    g.over(*sides[0][1])
+    _, p0, q0 = path[0]
+    g.over(*p0)
     z = 0.0
     g.line(z=0.0, f=FEED_Z)
-    (_, p, q, _, _) = sides[0]
-    ramp = min(RAMP, 0.6 * math.dist(p, q))
+    ramp = min(RAMP, 0.6 * math.dist(p0, q0))
     while z > BOTTOM:
         z = max(BOTTOM, z - STEP_OUT)
-        for i, (name, p, q, ij, e) in enumerate(sides):
+        for i, (s, at) in enumerate(zip(path, spots)):
             if i == 0:
-                g.line(p[0], p[1] + ramp, z)
-                p, spots = (p[0], p[1] + ramp), [s - ramp for s in tabs.get(name, [])]
+                g.line(p0[0], p0[1] + ramp, z)
+                side((p0[0], p0[1] + ramp), q0, z, [a - ramp for a in at])
+            elif s[0] == "line":
+                side(s[1], s[2], z, at)
             else:
-                spots = tabs.get(name, [])
-            side(p, q, z, spots)
-            g.arc(True, *e, *ij, z, FEED)
-    g.line(sides[0][1][0], sides[0][1][1] + ramp, z)    # the bit the last ramp left behind
-    g.line(sides[0][1][0] - 0.5, None)
+                g.arc(s[4], *s[2], *s[3], z, FEED if s[4] else FEED_ARC)
+    g.line(p0[0], p0[1] + ramp, z)                          # the bit the last ramp left behind
+    g.line(p0[0] - 0.5, None)
 
 
 # ---- the checker: reads the finished file like the machine does, and knows nothing of the code above ----
@@ -218,7 +257,21 @@ def read_back(name):
     return np.concatenate(pts), minutes, problems
 
 
-def edge_points(holes, slots, rect, step=0.2):
+def ring_points(ring, step=0.2):
+    p = []
+    for s in pieces(ring):
+        a, b = s[1], s[2]
+        if s[0] == "line":
+            n = max(2, int(math.dist(a, b) / step))
+            p += [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n + 1)]
+        else:
+            t0, t1 = (math.atan2(q[1] - s[3][1], q[0] - s[3][0]) for q in (a, b))
+            turn = (t1 - t0 + math.pi) % (2 * math.pi) - math.pi
+            p += [(s[3][0] + s[4] * math.cos(t0 + turn * i / 40), s[3][1] + s[4] * math.sin(t0 + turn * i / 40)) for i in range(41)]
+    return p
+
+
+def edge_points(holes, slots, ring, step=0.2):
     """Points along every edge of the finished part, on the sheet's coordinates, and which shape each belongs to."""
     out, who = [], []
 
@@ -238,13 +291,14 @@ def edge_points(holes, slots, rect, step=0.2):
         add(i, [(x + d / 2 * math.cos(a), y + d / 2 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 72)])
     for i, (x, y, L, w) in enumerate(slots):
         add(1000 + i, rounded(x - L / 2, y - w / 2, x + L / 2, y + w / 2, w / 2 - 1e-9))
-    add(9999, rounded(0, 0, rect[0], rect[1], rect[2]))
+    add(9999, ring_points(ring, step))
     return np.concatenate(out), np.array(who)
 
 
-def verify(say, holes, slots, rect, inside, outer, sheet, tabs, label):
+def verify(say, holes, slots, ring, inside, outer, sheet, tabs, label):
+    from matplotlib.path import Path
     from scipy.spatial import cKDTree
-    edge, who = edge_points(holes, slots, rect)
+    edge, who = edge_points(holes, slots, ring)
     tree = cKDTree(edge)
     P = {}
     for name in dict.fromkeys((inside, outer)):
@@ -262,8 +316,7 @@ def verify(say, holes, slots, rect, inside, outer, sheet, tabs, label):
     pts = np.concatenate(list(P.values()))
     # every cutting point must be inside a hole / slot, or outside the pan
     c = pts[pts[:, 2] < 0][:, :2] - MARGIN
-    q = np.abs(c - np.array(rect[:2]) / 2) - np.array(rect[:2]) / 2 + rect[2]        # distance to the rounded outline
-    ok = np.hypot(*np.maximum(q, 0).T) + np.minimum(q.max(1), 0) > rect[2]
+    ok = ~Path(ring_points(ring)).contains_points(c)
     for x, y, d in holes:
         ok |= np.hypot(c[:, 0] - x, c[:, 1] - y) < d / 2
     for x, y, L, w in slots:
@@ -308,8 +361,9 @@ def main():
         nonlocal good
         good &= bool(ok)
         print(("ok      " if ok else "PROBLEM ") + text)
-    holes, slots, rect = from_dxf(os.path.join(HERE, "..", "belly_pan.dxf"))
-    say(rect[0] + 2 * MARGIN <= SHEET[0] + 0.01 and rect[1] + 2 * MARGIN <= SHEET[1] + 0.01, f"pan {rect[0] / IN:.0f} x {rect[1] / IN:.0f} in fits a {SHEET[0] / IN:.0f} x {SHEET[1] / IN:.0f} in sheet")
+    holes, slots, ring = from_dxf(os.path.join(HERE, "..", "belly_pan.dxf"))
+    W, D = size(ring)
+    say(W + 2 * MARGIN <= SHEET[0] + 0.01 and D + 2 * MARGIN <= SHEET[1] + 0.01, f"pan {W / IN:.0f} x {D / IN:.0f} in fits a {SHEET[0] / IN:.0f} x {SHEET[1] / IN:.0f} in sheet")
 
     def inside(g, hs, ss):
         for f in near_first([*hs, *ss]):
@@ -318,16 +372,15 @@ def main():
     inside(g, holes, slots)
     a = g.save("1_pan_holes_slots.nc")
     g = Gcode("MaxDesk belly pan, file 2 of 2: outline with 8 tabs")
-    W, D, C = rect
-    outline(g, W, D, C, {"left": [D * 0.7], "right": [D * 0.5], "front": [W * 0.2, W * 0.5, W * 0.8], "back": [W * 0.2, W * 0.5, W * 0.8]})
+    outline(g, ring, [(0, D * 0.7), (W, D * 0.5)] + [(W * k, y) for k in (0.2, 0.5, 0.8) for y in (0, D)])
     b = g.save("2_pan_outline.nc")
-    P = verify(say, holes, slots, rect, a, b, SHEET, 8, "pan")
+    P = verify(say, holes, slots, ring, a, b, SHEET, 8, "pan")
     picture(P, SHEET)
     # a small test piece with the same cuts
-    th, ts, tr = [(12.7, 12.7, holes[0][2]), (38.1, 12.7, holes[0][2])], [(25.4, 25.4, *slots[0][2:])], (2 * IN, 1.5 * IN, C)
+    th, ts, tr = [(12.7, 12.7, holes[0][2]), (38.1, 12.7, holes[0][2])], [(25.4, 25.4, *slots[0][2:])], box_ring(2 * IN, 1.5 * IN, 0.25 * IN)
     g = Gcode("MaxDesk test piece, 2 x 1.5 in: run this on scrap first")
     inside(g, th, ts)
-    outline(g, *tr, {"back": [tr[0] * 0.45], "front": [tr[0] * 0.45]})
+    outline(g, tr, [(0.9 * IN, 0), (0.9 * IN, 1.5 * IN)])
     t = g.save("0_test_piece.nc")
     verify(say, th, ts, tr, t, t, (3 * IN, 2.5 * IN), 2, "test piece")
     return good

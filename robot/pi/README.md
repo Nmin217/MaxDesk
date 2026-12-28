@@ -4,7 +4,7 @@ Pure, dependency-free kinematics and odometry for the four REV MAXSwerve modules
 `pi_io.js`. The runtime does not use it. Test: `node tests/pi/test_swerve.js`.
 
 - Robot frame follows WPILib: +x forward (the monitor's back), +y left, CCW+. Modules are ordered FL, FR, RL, RR.
-- `WHEELBASE` / `TRACK_WIDTH` come from the frame (below): 26-1/2 x 39-7/8 in on the new frame. Measure them when built.
+- `WHEELBASE` / `TRACK_WIDTH` come from the frame (below): 26-1/2 x 40 in on the new frame. Measure them when built.
 - IO field frame (io.js): `heading = theta_io + pi/2` (`ioThetaToHeading`). The axes are shared, so
   `writeWheels` does `fieldToRobot(vx, vy, heading)` -> `toModuleStates` -> `optimize` -> `cosineScale` -> `applyOffset`.
   The header of swerve.js has the details.
@@ -315,8 +315,8 @@ Two frames, picked with `"frame"` in `~/.maxdesk/desk.json` (or `pi_dry_run.js -
 
 | | `"new"` (default) | `"current"` |
 |---|---|---|
-| frame | 43-3/8 x 30 in (2026-12-18) | 48 x 30 in (the earlier plan) |
-| wheels, left-right x front-back | 39-7/8 x 26-1/2 in (1.013 x 0.673 m) | 1.123 x 0.665 m |
+| frame | 43-1/2 x 30 in (2026-12-28) | 48 x 30 in (the earlier plan) |
+| wheels, left-right x front-back | 40 x 26-1/2 in (1.016 x 0.673 m) | 1.123 x 0.665 m |
 | low LiDARs (x forward, y left) | over the FL and BR modules: (-0.331, +0.501), (+0.331, -0.501) m | (-0.254, +0.572), (+0.254, -0.572) m |
 | bay (bay watch) | 19 in deep, 0.49 m half-width | 0.46 m, 0.50 m |
 
