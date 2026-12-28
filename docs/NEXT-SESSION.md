@@ -14,11 +14,11 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   `bumper/` (14 units, seven sliding bars), `leg_plate/` (DRAFT), `whole_desk/` (STEP, pictures, clash check of 117 parts, and `whole_desk_3d.html`: a 3D view for the browser: none).
 - **Owner must measure the desk leg:** four M8 holes (both spacings), thread depth, column front to back, column's middle to the top's back edge; also the
   top's thickness and the crossbeam/brackets under it. Then `leg_plate.py` and `COL_Y` in `whole_desk.py`.
-- **Belly pan is now 1/4 in POLYCARBONATE** (owner: easier to cut), not 1/8 in aluminium. Leg plates stay 1/4 in aluminium. Update the sheet.
+- **Belly pan is now 1/4 in POLYCARBONATE** (owner: easier to cut), not 1/8 in aluminium. Leg plates stay 1/4 in aluminium.
 - On the frame the legs start 5 in off the floor: if the feet are ~1-1/4 in (guess) the desk's lowest height goes from ~27 to ~31 in. Owner will measure
   the lowest height and the foot BEFORE cutting. Too tall to sit at = the legs need a lower mount.
 - **Pi stack: owner wants NO extra M2.5 hardware**, only what came in the CAN HAT and terminal HAT boxes. Mount and roof changed for that (standoffs' threaded ends
-  into the posts, box screws through the roof). Owner confirmed 28 Dec: the standoffs have a thread on one end, so the design fits. Still to check: 8 standoffs in all, and clear of the fan. The sheet's 17 mm standoff row may go to 0.
+  into the posts, box screws through the roof). Owner confirmed 28 Dec: the standoffs have a thread on one end, so the design fits. Still to check: 8 standoffs in all, and clear of the fan.
 - Picture of every custom part with how many: `hardware/cad/whole_desk/parts_print_1.png`, `parts_print_2.png`, `parts_cut.png` (`parts_sheet.py`).
   The owner uses Fusion for CAM and a 1/8 in single-flute bit.
 - **G-code for the pan** (owner has a Sienci AltMill 4x4 with gSender): `hardware/cad/belly_pan/cam/`. Simulated only; test piece first. Leg plate G-code
@@ -26,9 +26,10 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **The belly pan file changed** (6 more slots along the back rail): use the new `belly_pan.dxf`.
 - C1 screw holes are 43 mm apart (datasheet), not 40.6: tower and bracket corrected. Screws M2.5 x 8, at most 4 mm into the LiDAR.
 - LiDAR 0-degree mark goes to the BACK of the desk (away from the sitter) for `yaw` 0; the tower guide said front.
-- To buy for these (NOT in the sheet yet): 1-1/4 x 1/8 in aluminium bar 5 x 6 ft; 28 soft springs 1/4 x 1 in; #10-32 x 3/4 in button head x 14 + 1/2 in washers + nylocks;
-  #10-32 x 3 in x 6 (back rail) and 2-3/4 in button head x 10 (4 leg plates, 4 SPARK holders, 2 spare); M2.5 x 8 x 8; M2 x 16 + nuts x 4; M8 x 20 countersunk x 8;
-  #8 x 3/4 in wood screws x 32; 1/4 in aluminium for 2 plates of 3 x 5 in. Switches: 15 of the 16 are used.
+- **Parts list (Google Sheet) updated 28 Dec** with everything for the new pieces: Refinery $308.22, outside $1,346.46, still to order $1,116.23.
+  Changed on the way: rivets must be the .250-.438 grip type (pan is 1/4 in now); bumper bars fit on 4 x 6 ft, not 5; crush sleeves 30 (none with 1/8 in wall tube);
+  17 mm standoffs 0. Prices for wood screws, metric kit, springs and leg bar are guesses. Leg bar and M8 screws wait for the leg measurements.
+  2-3/4 in button heads: 8 needed, only 8 in stock on 2 Dec. Filament x 2 is on the list: owner may already have some.
 - With the bars the desk is 49.4 x 32.3 in; the planner still uses 48 x 30.
 
 ## 2026-12-24: belly pan + camera mount CAD, final frame prep
