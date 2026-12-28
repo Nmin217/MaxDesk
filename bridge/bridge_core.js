@@ -159,6 +159,7 @@ const server=require('http').createServer((req,res)=>{
     // The dry run's pretend people: walk "you" somewhere, add strangers around you (tools/pi_dry_run.js).
     else if(url==='/v1/sim/me'){const x=+body.x,y=+body.y;if(!Number.isFinite(x)||!Number.isFinite(y))return send(res,422,{accepted:false,status:'Where?'});command={type:'sim_me',x,y}}
     else if(url==='/v1/sim/strangers')command={type:'sim_strangers',n:Math.max(0,Math.min(4,body.n|0))};
+    else if(url==='/v1/unseen/clear')command={type:'unseen_clear'};   // forget the things it bumped into that the LiDAR can't see
     else if(url==='/v1/zones'){
       // Keep-out zones in metres: [{name,x,y,w,h}], replaces the whole list (empty list clears them).
       const zs=body.zones,roomW=W*PX,roomH=H*PX;

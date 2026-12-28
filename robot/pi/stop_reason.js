@@ -13,6 +13,7 @@ const TEXT = {
   'hardware': ['stop', 'Hardware problem'],
   'lidar old': ['hold', 'A LiDAR stopped sending: holding still (it never drives on an old picture of the room).'],
   'bumpers unreadable': ['stop', 'The bumper switches cannot be read: check their wiring.'],
+  'push': ['hold', "Pushing against something the LiDAR can't see: stopped."],
   'bump': ['stop', 'A bumper was pressed: the desk stopped. Tap Summon or drive again when clear.'],
   'bumper held': ['hold', 'A bumper is still pressed: it will only drive away from it.'],
   'someone at desk': ['hold', 'Someone is at the desk: it will not move while a person is in front of it.'],

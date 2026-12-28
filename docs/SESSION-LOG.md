@@ -5,6 +5,12 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 
 ## 2026-12-28: CAD for the pieces that had none
 
+- **The desk app notices things the LiDAR can't see** (the gym weights of 23 Dec; only the bench program did). Before: with slipping wheels it pushed a low weight for 25 s and then said "arrived" 4 m away; with
+  stalled wheels it blamed a wheel module and ended the trip. Now `robot/pi/stuck_watch.js` compares LiDAR pictures about 1 s apart with what the wheels claim, and `motion_guard.js` tells "all wheels stalled" (pushing)
+  from one jammed wheel. The desk stops, backs off 40 cm, remembers the spot for 15 min, goes round. 4 hits in 90 s, or stuck both ways: gives up and says so. On a ramp: one more try, nothing remembered (that would
+  shut the gate). The app shows the spot in orange with an x ("I moved it"). By hand it only warns. `tests/pi/test_unseen.js` (in verify). Simulator only. Can't tell slipping where the LiDAR sees nothing ahead or behind
+  (bare corridor), and a turn on the spot is only stopped once parked or when driven by hand.
+- Open, older than this: from one start spot on the office map the trip back sometimes ends "the short walls leave no opening" though the gate is open (1 of 4 runs with the old code, 1 of 5 with the new).
 - **The bench program did not know about clear walls.** Recording a drive for a 3D video, `pi_bench`'s tap-to-go went straight through the field's clear panels (the LiDAR sees through them; only the app read
   the floor plan's short walls). Now `planRoute` takes `barriers` and `ramps` (through a gate only along its middle) and the wall stop holds at the measured ones. Simulator: 5 routes, 10 trips, all by the gate,
   at least 15 cm clear, no contact. Needs `office-plan.json` next to `office-map.json` on the Pi. Video (local, not in the repo): `bench-frame-drive-3d.mp4`.

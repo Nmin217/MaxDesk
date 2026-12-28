@@ -24,8 +24,10 @@ const SENSORS = require('../../robot/pi/frames').getFrame().lidars.filter(u => u
 const rampH = (r, x, y) => { if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) return 0;
   const a = r.axis === 'x' ? Math.min(x - r.x0, r.x1 - x) : Math.min(y - r.y0, r.y1 - y); return r.h * Math.min(1, a / r.slope); };
 
+// room.low [{ x0, y0, x1, y1 }]: things too low for the LiDAR (gym weights, a base plate). The desk is held by them: with `lowGrip`
+// 'slip' the wheels keep turning on the spot, with 'stall' they stop and draw a high current. Moving away is always possible.
 function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -95 * PX, heading: Math.PI / 2 },
-  slip = { scale: 0.02, yawPerM: 0.01 }, rays = 180, maxRange = 6, scanHz = 10, noise = 0.01, seed = 1, units = null, sensors = SENSORS, lidarH = LOW_H, wheelbase = 0.55, outline = [HALF_FWD, HALF_LEFT] } = {}) {
+  slip = { scale: 0.02, yawPerM: 0.01 }, rays = 180, maxRange = 6, scanHz = 10, noise = 0.01, seed = 1, units = null, sensors = SENSORS, lidarH = LOW_H, wheelbase = 0.55, lowGrip = 'slip', outline = [HALF_FWD, HALF_LEFT] } = {}) {
   const kin = S.createKinematics(modules.map(m => ({ x: m.x, y: m.y })));
   room = { ...room, circs: [...room.circs] };   // our own list, so a person can be added without changing ROOM
   let person = null;
@@ -119,15 +121,36 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
     return false;
   }
 
+  const deepIn = (o, p) => {   // how far the desk's outline at pose p reaches into a low thing (m), 0 = clear
+    const c = Math.cos(p.heading), s = Math.sin(p.heading); let d = 0;
+    const x0 = Math.max(o.x0, pose.x - 0.9), x1 = Math.min(o.x1, pose.x + 0.9), y0 = Math.max(o.y0, pose.y - 0.9), y1 = Math.min(o.y1, pose.y + 0.9);   // only the part near the desk
+    if (x0 > x1 || y0 > y1) return 0;
+    for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) {
+      const X = x0 + (x1 - x0) * i / 12 - p.x, Y = y0 + (y1 - y0) * j / 12 - p.y;
+      d = Math.max(d, Math.min(outline[0] - Math.abs(c * X + s * Y), outline[1] - Math.abs(-s * X + c * Y)));
+    }
+    return d;
+  };
+  const intoLow = (from, to) => (room.low || []).some(o => { const a = deepIn(o, from), b = deepIn(o, to); return b > 0 && b > a + 1e-9; });
+  const moved = (speeds, dt) => {   // where the desk ends up if the wheels turn at these speeds (m/s) and grip
+    const v = kin.toChassisSpeeds(modules.map((m, i) => ({ speed: speeds[i], angle: S.wrapAngle(bus.truth(m.turnId).angle - (m.angleOffset || 0)) })));
+    const k = 1 + slip.scale, f = S.robotToField(v.vx * k * dt, v.vy * k * dt, pose.heading);
+    return { x: pose.x + f.vx, y: pose.y + f.vy, heading: S.wrapAngle(pose.heading + v.omega * dt + slip.yawPerM * Math.hypot(v.vx, v.vy) * dt) };
+  };
+  let lowHits = 0, lowS = 0, freeS = 9;
+
   return {
     step(dt) {
+      let held = false;
+      if (room.low && lowGrip === 'stall') {   // told to push into it: the wheels stop dead
+        held = intoLow(pose, moved(modules.map(m => bus.wanted(m.driveId) * S.DRIVE_VELOCITY_FACTOR), dt));
+        for (const m of modules) bus.setFault(m.driveId, 'jammed', held);
+      }
       bus.step(dt); t += dt;
       // What the wheels really did (truth from the fake controllers), then slip the encoders never see.
-      const states = modules.map(m => { const tr = bus.truth(m.turnId), dr = bus.truth(m.driveId);
-        return { speed: dr.rpm * S.DRIVE_VELOCITY_FACTOR, angle: S.wrapAngle(tr.angle - (m.angleOffset || 0)) }; });
-      const v = kin.toChassisSpeeds(states), k = 1 + slip.scale, dist = Math.hypot(v.vx, v.vy) * dt;
-      const f = S.robotToField(v.vx * k * dt, v.vy * k * dt, pose.heading);
-      pose.x += f.vx; pose.y += f.vy; pose.heading = S.wrapAngle(pose.heading + v.omega * dt + slip.yawPerM * dist);
+      const to = moved(modules.map(m => bus.truth(m.driveId).rpm * S.DRIVE_VELOCITY_FACTOR), dt);
+      if (room.low && intoLow(pose, to)) held = true; else Object.assign(pose, to);
+      if (held) { lowS += dt; if (freeS > 0.5) lowHits++; freeS = 0; } else freeS += dt;
       const now = touching(); if (now && !inContact) contacts++; inContact = now;
       if (scansOn && t - scanT >= 1 / scanHz - 1e-9) { scanT = t; seq++; scan = makeScan(); unitScans = units ? units.map(u => ({ unit: u.name, pts: makeUnitScan(u) })) : null; }
     },
@@ -148,6 +171,8 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
     setPose(p) { Object.assign(pose, p); },   // picked up and put down somewhere else
     get pose() { return { ...pose }; },
     get contacts() { return contacts; },
+    addLow(o) { room.low = [...(room.low || []), o]; },
+    get low() { return { hits: lowHits, seconds: lowS }; },   // pushes against a low thing, and for how long in all
     get time() { return t; }
   };
 }

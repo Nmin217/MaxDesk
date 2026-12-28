@@ -39,6 +39,9 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   gate ramp 41.5 in wide, 16.2 in into the field, about 34 in in all; field 650 x 317 in. The recorded scan fits that field within ~5 cm. **Still to measure: ridge height, and one gate's width as a check.**
   Causes: (1) the low LiDAR read the slope as a wall AND learnt it into the office map; (2) the planner lost its way when a few cm off the ramp's line. Now: `robot/pi/ramp_sight.js`
   (used by the app and by pi_bench) and driving on the gate's exact centre line. Desk 30 in deep = about 5-3/4 in spare each side (the test uses a tighter 38 in).
+- **Unseen things (new, simulator only):** on the robot, put a soft low thing (a folded towel over a board, 5 cm) in its way at low speed, someone at the breaker: it should stop within about 1 s, back off, go round. Watch for
+  false alarms ("Something I can't see is in the way" with nothing there), above all on the ramp.
+- **Open:** "the short walls leave no opening" is sometimes said on the way back through an open gate (rare, seen in the simulator, cause not found yet).
 - **Clear walls:** `pi_bench` tap-to-go drove through them in the simulator until 28 Dec (fixed, not tried on the robot). Without `office-plan.json` next to the map on the Pi it still does not know about them:
   the start-up lines must say "Floor plan: N short walls".
 - **Which gates (owner, 28 Dec):** the two on the near side stay open MOST of the time; the two on the far side always stay closed (the room's wall is in the way), drawn as solid rail.

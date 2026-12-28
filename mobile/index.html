@@ -214,6 +214,7 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
 .place-chip .go{border:0;background:rgba(47,212,176,.1);color:var(--ink);min-height:44px;padding:8px 14px;font-weight:650;font-size:14px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .place-chip .go[aria-current="true"]{background:var(--accent);color:var(--accent-ink)}
 .place-chip .del{border:0;border-left:1px solid var(--line2);background:transparent;color:var(--mute);min-width:36px;cursor:pointer;font:600 14px/1 var(--mono)}
+.zone-chip.unseen{border-color:var(--warn);background:rgba(255,162,76,.1)}
 .btn.active-mode{border-color:var(--zone);color:var(--zone)}
 .zone-form{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
 .zone-form input{width:100%;min-height:38px;border:1px solid var(--line2);border-radius:10px;background:var(--sunk);padding:7px 10px}
@@ -291,7 +292,7 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
  <section class="panel plan-panel">
   <div class="panel-head"><h2 class="eyebrow">Room plan · live</h2><span><span id="closestGap" class="closest" hidden></span> <span class="eyebrow" style="color:var(--faint)">1 m grid</span></span></div><div id="stopWhy" class="stop-why" role="status" hidden></div>
   <div class="plan"><canvas id="map" aria-label="Room plan. Tap to set where to summon the desk."></canvas><div class="plan-hint"><b class="simtag" id="planTag">SIM</b> Tap to place yourself</div></div>
-  <div class="legend"><span><i style="background:var(--wall)"></i>Wall / object</span><span><i style="background:var(--floor);outline:1px solid var(--line2)"></i>Seen floor</span><span class="plan-key" hidden><i style="background:#58c7e8"></i>Short wall: clear panel</span><span class="plan-key" hidden><i style="background:#8fa3ad"></i>Short wall: rail</span><span class="plan-key" hidden><i style="background:#c98b52"></i>Door</span><span class="plan-key" hidden><i style="background:#3c6874;border-radius:50%"></i>Something else scanned</span><span class="plan-key" hidden><i style="outline:1px dashed #a9b8bd"></i>From video, about here</span><span><i style="background:var(--busy)"></i>Busy</span><span><i class="dot" style="background:var(--lidar)"></i>LiDAR</span><span><i style="background:var(--accent)"></i>Desk</span><span><i class="dot" style="background:var(--ink)"></i>You</span><span><i style="background:var(--zone)"></i>No-go</span></div>
+  <div class="legend"><span><i style="background:var(--wall)"></i>Wall / object</span><span><i style="background:var(--floor);outline:1px solid var(--line2)"></i>Seen floor</span><span class="plan-key" hidden><i style="background:#58c7e8"></i>Short wall: clear panel</span><span class="plan-key" hidden><i style="background:#8fa3ad"></i>Short wall: rail</span><span class="plan-key" hidden><i style="background:#c98b52"></i>Door</span><span class="plan-key" hidden><i style="background:#3c6874;border-radius:50%"></i>Something else scanned</span><span class="plan-key" hidden><i style="outline:1px dashed #a9b8bd"></i>From video, about here</span><span><i style="background:var(--busy)"></i>Busy</span><span><i class="dot" style="background:var(--lidar)"></i>LiDAR</span><span><i style="background:var(--accent)"></i>Desk</span><span><i class="dot" style="background:var(--ink)"></i>You</span><span><i style="background:var(--zone)"></i>No-go</span><span><i style="background:var(--warn)"></i>Bumped into, can't be seen</span></div>
   <div class="field" id="spaceRow" style="margin-top:10px" hidden><label for="spacePick" id="spaceText">Which space is the desk in?</label><select id="spacePick"></select></div>
   <button class="btn subtle small" id="planScan" type="button" style="margin-top:10px" hidden>Show raw scan</button>
   <div id="mapinfo">The map fills in as the desk explores.</div>
@@ -522,7 +523,7 @@ function render(s){observeState(s);lastState=s;try{renderWheels(s)}catch(_){}try
  const ll=lidarList(s,off);$('lidarList').hidden=!ll;if(ll)$('lidarList').replaceChildren(...ll.map(r=>{const d=document.createElement('div'),n=document.createElement('b'),st=document.createElement('b'),dt=document.createElement('span');n.textContent=r.name;st.textContent=r.state;st.className='value '+r.cls;dt.textContent=r.detail;d.append(n,st,dt);if(r.error){const e=document.createElement('em');e.textContent=r.error;d.append(e)}return d}));
  let at=!off&&s.alert_text?String(s.alert_text):'';if(!at&&!off&&s.safety&&s.safety.backing_out)at='A chair is pushed in under the desk: sliding straight out from over it first.';if(at&&probs.some(p=>p[1].includes(at)||at.includes(String(s.hardware&&s.hardware.problem||'\u0000'))))at='';   // already in the problem banner
  $('alertBanner').hidden=!at;setText('alertText',at);if(at&&at!==lastAlert)logEvent('Robot alert',at,'danger');lastAlert=at;
- if(Array.isArray(s.zones)){const sig=JSON.stringify(s.zones);if(sig!==zonesSig){zonesSig=sig;zones=s.zones;renderZones()}}
+ if(Array.isArray(s.zones)){const un=!off&&Array.isArray(s.unseen)?s.unseen:[],sig=JSON.stringify([s.zones,un]);if(sig!==zonesSig){zonesSig=sig;zones=s.zones;unseen=un;renderZones()}}
  if(!off)renderPlaces(s);
  if(Array.isArray(s.trips))mergeTrips(s.trips);
 }
@@ -543,8 +544,11 @@ $('placeSave').addEventListener('click',()=>{const name=$('placeName').value.rep
  const old=places.find(p=>p.name.toLowerCase()===name.toLowerCase());if(old&&!confirm('Move "'+old.name+'" to where the desk is now?'))return;
  $('placeForm').hidden=true;command('/v1/place/save',{name,replace:!!old},'Saving '+name+' where the desk is now')});
 // ============ No-go zones: drawn on the plan, stored on the robot ============
+let unseen=[];   // squares it bumped into that the LiDAR can't see (robot/pi/stuck_watch.js): [[x, y], ...] metres
 let zones=[],zonesSig='',zoneMode=false,zoneDrag=null,zonePending=null,lastAlert='';
-function renderZones(){const host=$('zoneList');host.replaceChildren();if(!zones.length){const e=document.createElement('span');e.className='small';e.textContent='None yet. Add one around a desk, a cable or a wall it should keep clear of.';host.appendChild(e);return}
+function renderZones(){const host=$('zoneList');host.replaceChildren();
+ if(unseen.length){const c=document.createElement('span');c.className='zone-chip unseen';const n=document.createElement('b');n.textContent="Bumped into something it can't see";const x=document.createElement('button');x.type='button';x.textContent='×';x.setAttribute('aria-label','Forget it: I moved it');x.title='I moved it';x.onclick=()=>command('/v1/unseen/clear',{},'Forgetting what it bumped into');c.append(n,x);host.appendChild(c)}
+ else if(!zones.length){const e=document.createElement('span');e.className='small';e.textContent='None yet. Add one around a desk, a cable or a wall it should keep clear of.';host.appendChild(e);return}
  for(const z of zones){const c=document.createElement('span');c.className='zone-chip';const n=document.createElement('b');n.textContent=z.name;const d=document.createElement('span');d.textContent=fmt(z.w,1)+'×'+fmt(z.h,1)+' m';const x=document.createElement('button');x.type='button';x.textContent='×';x.setAttribute('aria-label','Delete '+z.name);x.onclick=()=>saveZones(zones.filter(q=>q!==z),'Deleted zone '+z.name);c.append(n,d,x);host.appendChild(c)}}
 async function saveZones(list,msg){await command('/v1/zones',{zones:list.map(z=>({id:z.id,name:z.name,x:+(+z.x).toFixed(2),y:+(+z.y).toFixed(2),w:+(+z.w).toFixed(2),h:+(+z.h).toFixed(2)}))},msg||'Saving no-go zones')}
 function setZoneMode(on){zoneMode=on;zoneDrag=null;$('zoneAdd').classList.toggle('active-mode',on);$('zoneAdd').textContent=on?'Cancel drawing':'+ Add zone';document.querySelector('.plan-hint').innerHTML=on?'<b class="simtag" style="background:var(--zone)">ZONE</b> Drag on the plan to mark the area':'<b class="simtag" id="planTag">'+(appliedReal?'MAP':'SIM')+'</b> Tap to place yourself'}
@@ -562,7 +566,7 @@ try{const t=JSON.parse(localStorage.getItem(TRIPS_KEY)||'[]');if(Array.isArray(t
 function mergeTrips(list){let added=false;for(const t of list){if(t&&t.id&&!tripItems.some(q=>q.id===t.id)){tripItems.push(t);added=true;const lab=TRIP_KIND[t.kind]||t.kind,o=TRIP_OUT[t.outcome]||[t.outcome,''];logEvent(lab+': '+o[0],fmt(t.distance_m,1)+' m in '+fmtDur(t.duration_s),o[1]==='bad'?'danger':o[1]==='warn'?'warn':'')}}
  if(added){tripItems.sort((a,b)=>(b.started_at||0)-(a.started_at||0));tripItems=tripItems.slice(0,50);try{localStorage.setItem(TRIPS_KEY,JSON.stringify(tripItems))}catch(_){}renderTrips()}}
 const TRIP_KIND={place:'To a saved place',summon:'Summon',return:'Return to dock',tour:'Room mapping'};
-const TRIP_OUT={arrived:['Arrived','ok'],stopped:['Stopped','warn'],battery:['Turned back: battery','warn'],'e-stop':['E-stop','bad'],cord:['Cord plugged in','bad'],jam:['Wheel jammed','bad'],blocked:['Boxed in','bad'],hardware:['Hardware problem','bad'],bump:['Bumped into something','bad'],person:['Someone at the desk','warn'],chair:['Chair under the desk','warn'],ended:['Ended',''],replaced:['Replaced by new trip','']};
+const TRIP_OUT={arrived:['Arrived','ok'],stopped:['Stopped','warn'],battery:['Turned back: battery','warn'],'e-stop':['E-stop','bad'],cord:['Cord plugged in','bad'],jam:['Wheel jammed','bad'],blocked:['Boxed in','bad'],hardware:['Hardware problem','bad'],bump:['Bumped into something','bad'],unseen:["Blocked by something it can't see",'bad'],person:['Someone at the desk','warn'],chair:['Chair under the desk','warn'],ended:['Ended',''],replaced:['Replaced by new trip','']};
 function fmtDur(sec){sec=Math.round(+sec||0);return sec>=60?Math.floor(sec/60)+' min '+(sec%60)+' s':sec+' s'}
 // ============ Wheels (the desk's wheel_watch.js): live state on the Manual drive tab, problems on History ============
 const WHEEL_ORDER=['FL','FR','RL','BL','RR','BR'],WHEEL_NAME={FL:'Front left',FR:'Front right',RL:'Back left',RR:'Back right',BL:'Back left',BR:'Back right'};
@@ -700,6 +704,7 @@ function drawPlan(){
  const g=cv.getContext('2d'),m=mapData;if(!m){g.fillStyle=css('--unknown');g.fillRect(0,0,Wp,Hp);return}
  if(!mapLayer)mapLayer=buildMapLayer(Wp,Hp);g.drawImage(mapLayer,0,0);
  const sx=Wp/m.width_m,sy=Hp/m.height_m,s=lastState,p=shownPose();
+ if(unseen.length){g.fillStyle='rgba(255,162,76,.45)';for(const[x,y]of unseen)g.fillRect((x-.1)*sx,(y-.1)*sy,.2*sx,.2*sy)}
  const zc=css('--zone');for(const z of [...zones,...(zoneDrag?[{x:Math.min(zoneDrag.a.x,zoneDrag.b.x),y:Math.min(zoneDrag.a.y,zoneDrag.b.y),w:Math.abs(zoneDrag.a.x-zoneDrag.b.x),h:Math.abs(zoneDrag.a.y-zoneDrag.b.y),name:''}]:[]),...(zonePending?[{...zonePending,name:$('zoneName').value}]:[])]){
   const x=z.x*sx,y=z.y*sy,w=z.w*sx,h=z.h*sy;g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.strokeStyle='rgba(255,107,143,.35)';g.lineWidth=1.5*dpr;g.beginPath();for(let k=-h;k<w;k+=8*dpr){g.moveTo(x+k,y+h);g.lineTo(x+k+h,y)}g.stroke();g.restore();
   g.strokeStyle=zc;g.lineWidth=1.5*dpr;g.setLineDash([5*dpr,4*dpr]);g.strokeRect(x,y,w,h);g.setLineDash([]);if(z.name){g.fillStyle=zc;g.font=`600 ${11*dpr}px ${css('--mono')}`;g.fillText(z.name,x+4*dpr,y+13*dpr)}}

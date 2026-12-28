@@ -398,6 +398,8 @@ function hwScan(rays){if(!HWIN||!Array.isArray(rays))return;HWIN.rays=rays;HWIN.
 // The LiDARs under the desk top (tables, counters, shelves at desk-top height). Their points are obstacles for the planner
 // and the swept-footprint check only: never matched to the map or stored in it (a table edge isn't a floor-level wall).
 function hwUpperScan(rays){if(!HWIN||!Array.isArray(rays))return;HWIN.up=rays;HWIN.upAt={x:T.x,y:T.y,th:T.th}}
+// The wheels were spinning on the spot: take back the metres they made up (x right, y up).
+function hwSlipped(dx,dy){if(HWIN&&!extMap&&Number.isFinite(dx)&&Number.isFinite(dy)){T.x-=dx/M_PER_PX;T.y+=dy/M_PER_PX}}
 function hwBattery(b){if(HWIN)HWIN.bat=b&&typeof b==='object'?b:null}
 // Office map (2026-12-24, robot/pi/office_pose.js): the map recorded by driving round, and the position found on it, come from
 // outside. The brain then neither draws its own map, nor saves it, nor matches the scan itself: it plans on what it is given.
@@ -414,6 +416,31 @@ function hwLost(text){if(!extMap)return;if(!locLost){locLost=true;path=[];rp=0;s
 // metres: [x0,y0,x1,y1,measured]. Solid for the planner whatever the LiDAR sees through them, and points for the safety
 // supervisor (drawing by eye = measured 0: those don't hold someone driving by hand). Never part of the map itself.
 let barriers=[],barCells=[],barPts=[];
+// Things it ran into that the LiDAR can't see (2026-12-28; stuck_watch.js notices). The spot just past the desk's leading edges is
+// remembered for UNSEEN_KEEP s and planned round like a wall; the desk backs off UNSEEN_BACK first. Never part of the map.
+// On a ramp nothing is remembered (that would shut the gate): one more try, then it says it can't get over.
+const UNSEEN_KEEP=900,UNSEEN_BACK=20,UNSEEN_TRIES=4;
+let unseen=[],unseenHits=[],unseenGo=null;   // px points; times of the last hits; {a: way it was pushing, x, y} while backing off
+function unseenSide(a){const r=ang(a,T.th-Math.PI/2),d=Math.abs(r);return d<Math.PI/4?'front':d>Math.PI*3/4?'back':r>0?'right':'left'}
+function markUnseen(a){
+  const co=Math.cos(T.th),si=Math.sin(T.th),dx=Math.cos(a),dy=Math.sin(a),p=co*dx+si*dy,q=-si*dx+co*dy,add=(lx,ly)=>{
+    for(let d=4;d<=32;d+=7)unseen.push({x:T.x+co*lx-si*ly+dx*d,y:T.y+si*lx+co*ly+dy*d,until:time+UNSEEN_KEEP})};
+  if(Math.abs(p)>.26)for(let u=-1;u<=1.001;u+=.25)add(Math.sign(p)*HW,u*HH);
+  if(Math.abs(q)>.26)for(let u=-1;u<=1.001;u+=1/6)add(u*HW,Math.sign(q)*HH);
+  if(unseen.length>3000)unseen.splice(0,unseen.length-3000)}
+// Map angle it was pushing towards. True = dealt with here (the caller only has to stop the wheels).
+function hwUnseen(a){
+  if(!HWIN||!Number.isFinite(a)||(!active&&!manualDrive.enabled))return false;
+  const side=unseenSide(a),onRamp=rampRisk&&[0,HW].some(d=>rampT[((T.y+Math.sin(a)*d)/CS|0)*GW+((T.x+Math.cos(a)*d)/CS|0)]>0);
+  T.vx=T.vy=T.w=0;
+  if(recovery==='UNSEEN'){recovery=null;unseenGo=null;jamStop("I'm stuck on something I can't see and can't back off it. Please move it, or push me clear.",'unseen');return true}
+  unseenHits=unseenHits.filter(h=>h.t>time-90);unseenHits.push({t:time,ramp:!!onRamp});
+  if(!onRamp)markUnseen(a);
+  if(!active){setSt("Something I can't see is in the way ("+side+' side)','warn');batAlert("Something I can't see is in the way ("+side+' side, low down?). Drive the other way.');return true}
+  if(onRamp&&unseenHits.filter(h=>h.ramp).length>=2){jamStop("I couldn't get over the ramp. Drive me over by hand, or give me a push.",'unseen');return true}
+  if(unseenHits.length>=UNSEEN_TRIES){jamStop("I keep bumping into things I can't see. Please clear the way or drive me by hand.",'unseen');return true}
+  recovery='UNSEEN';recoveryT=0;stuckTime=0;unseenGo={a,x:T.x,y:T.y};path=[];goal=null;planG=null;rp=0;progReset();
+  batAlert(onRamp?'Got stuck on the ramp: backing off to try once more.':"Something I can't see is in the way ("+side+' side, low down?): backing off and going round it.');return true}
 function hwBarriers(list){
   barriers=[];barCells=[];barPts=[];const cells=new Set();
   for(const b of Array.isArray(list)?list:[]){const [x0,y0,x1,y1]=b.slice(0,4).map(v=>+v/M_PER_PX);if(![x0,y0,x1,y1].every(Number.isFinite))continue;
@@ -843,9 +870,11 @@ function endTrip(outcome){if(!trip)return;
   if(trip.dist*M_PER_PX<0.05&&time-trip.start<2&&outcome!=='e-stop'&&outcome!=='cord'&&outcome!=='jam'&&outcome!=='hardware'){trip=null;return}
   trips.unshift({id:trip.id,kind:trip.kind,...(trip.place?{place:trip.place}:{}),outcome,started_at:trip.startedAt,duration_s:+(time-trip.start).toFixed(1),
   distance_m:+(trip.dist*M_PER_PX).toFixed(2),safety_holds:safetyHolds-trip.holds0,battery_used_pct:+Math.max(0,trip.bat0-bat.r).toFixed(1)});trips=trips.slice(0,10);trip=null}
+function clearUnseen(){unseen=[];unseenHits=[];rp=0}
+function unseenJSON(){const s=new Set();for(const u of unseen)s.add((u.y/CS|0)*GW+(u.x/CS|0));return [...s].map(k=>[+((k%GW+.5)*CS*M_PER_PX).toFixed(2),+(((k/GW|0)+.5)*CS*M_PER_PX).toFixed(2)])}
 // Extra state for the phone app; every state producer (simulator page, bridge, Pi runtime) adds this.
 function extraStateJSON(){const need=batteryNeedHome(T.x,T.y),tripNeed=batteryNeedTrip(user.x,user.y);
-  return {zones:zonesJSON(),battery_plan:{need_home_pct:+need.toFixed(1),need_trip_pct:+tripNeed.toFixed(1),reserve_pct:BAT_RESERVE,can_summon:bat.r>=tripNeed+BAT_RESERVE},
+  return {zones:zonesJSON(),...(unseen.length?{unseen:unseenJSON()}:{}),battery_plan:{need_home_pct:+need.toFixed(1),need_trip_pct:+tripNeed.toFixed(1),reserve_pct:BAT_RESERVE,can_summon:bat.r>=tripNeed+BAT_RESERVE},
     alert_text:alertT>0?alertText:'',hardware:{ok:!hwFault,problem:hwFault},localization:{drift:driftMode(),lidar:lidar3D()?'3d':'2d',lidar_height_m:lidar3D()?null:lidarH(),state:(G===T&&!HWIN)?'exact':locState,lost:locLost,sim_error_m:HWIN?null:+(posErr().d*M_PER_PX).toFixed(3),source:HWIN?'hardware':'simulator'},trips:trips.slice(0,10),trip:trip?{id:trip.id,kind:trip.kind,distance_m:+(trip.dist*M_PER_PX).toFixed(2),duration_s:+(time-trip.start).toFixed(1)}:null}}
 
 function buildOccupancy(){
@@ -870,6 +899,7 @@ function buildOccupancy(){
     }
   }
   markZones(occ);
+  if(unseen.length){if(unseen[0].until<time)unseen=unseen.filter(u=>u.until>=time);for(const u of unseen){const x=u.x/CS|0,y=u.y/CS|0;if(x>=0&&y>=0&&x<GW&&y<GH)occ[y*GW+x]=1}}
   if(barOnly.length!==GW*GH)barOnly=new Uint8Array(GW*GH);for(const k of barCells){barOnly[k]=occ[k]?0:1;occ[k]=1}
   return occ;
 }
@@ -1413,6 +1443,10 @@ if(active){
       setSt('Stuck - backing out the way it came in','warn');
     }
   }
+  if(recovery==='UNSEEN'){
+    if(!unseenGo||Math.hypot(T.x-unseenGo.x,T.y-unseenGo.y)>=UNSEEN_BACK){recovery=null;recoveryT=0;stuckTime=0;unseenGo=null;rp=0;path=[];goal=null;lastRecEnd=time;cx=cy=w=0}
+    else{cx=-Math.cos(unseenGo.a)*12.5;cy=-Math.sin(unseenGo.a)*12.5;w=0;rotHere=false;setSt("Something I can't see is in the way: backing off",'warn')}
+  }
   if(waitT>0&&!recovery){waitT-=dt;cx=0;cy=0;w=0;thTarget=null;rotHere=false;setSt('Backed out - re-planning','warn')}
   // Heading controller
   if(rotHere&&!recovery){cx=0;cy=0}
@@ -1545,7 +1579,7 @@ if(active&&!estop&&!recovery){
   }
   if(recovery){
     recoveryT+=dt;
-    const lim = recovery==='RETREAT'?14:recovery==='SPIN'?REC_SPIN_T:(recovery==='ALIGN'?REC_ALIGN_T:REC_BACKOFF_T);
+    const lim = recovery==='UNSEEN'?4:recovery==='RETREAT'?14:recovery==='SPIN'?REC_SPIN_T:(recovery==='ALIGN'?REC_ALIGN_T:REC_BACKOFF_T);
     if(recoveryT>lim){
       if(recovery==='ALIGN'){recovery='BACKOFF';recoveryT=0}
       else if(recovery==='BACKOFF'){recovery='SPIN';recoveryT=0}

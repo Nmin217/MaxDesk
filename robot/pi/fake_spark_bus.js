@@ -78,6 +78,7 @@ function createFakeSparkBus({ ids = [], busVolts = 12.6, logLimit = Infinity } =
     setFault(id, name, on = true) { get(id).faults[name] = !!on; if (name === 'unplugged' && on) get(id).lastHeard = get(id).lastHeard; },
     setBusVolts(v) { volts = v; },
     setAngle(id, rad) { get(id).angle = wrapPi(rad); },   // where a module happens to point at power-on
+    wanted(id) { const d = dev.get(id); return d && t <= enabledUntil ? d.target || 0 : 0; },   // the speed it was last told (rpm)
     truth(id) { const d = dev.get(id); return d ? { rpm: d.rpm, rot: d.rot, angle: d.angle, enabled: t <= enabledUntil } : null; },
     get time() { return t; },
     get log() { return log; }

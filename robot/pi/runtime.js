@@ -9,6 +9,7 @@ const { URL } = require('url');
 const { createHardwareMonitor } = require('./hardware_check');
 const { createBlackBox } = require('./black_box');
 const { createSlewLimiter, createJamDetector } = require('./motion_guard');
+const { createStuckWatch } = require('./stuck_watch');
 const { createBayWatch } = require('./bay_watch');
 const { createWheelWatch } = require('./wheel_watch');
 const { closestGap } = require('./clearance');
@@ -107,7 +108,7 @@ function loadSim() {
     ;return {
       update: update, reset: reset, startReturn: startReturn, startTour: startTour,
       saveMap: function () { saveMap(); },
-      jamStop: function (text, outcome) { jamStop(text, outcome); },
+      jamStop: function (text, outcome) { jamStop(text, outcome); }, clearUnseen: function () { clearUnseen(); }, hwUnseen: function (a) { return hwUnseen(a); }, hwSlipped: function (dx, dy) { hwSlipped(dx, dy); },
       setAlert: function (text) { batAlert(text); },   // a 10 s alert line in the app
       setHardwareFault: function (text) { setHardwareFault(text); },
       setHardwareInput: function (on) { setHardwareInput(on); },
@@ -213,7 +214,8 @@ function createRuntime({
   if (officeMap) globalThis.MAXDESK_ROOM = 'office';   // the app's big room (32 x 20 m): the office map goes in it
   let sim; try { sim = loadSim(); } finally { globalThis.MAXDESK_ROOM = roomWas; }
   const slew = createSlewLimiter();
-  const jam = createJamDetector();
+  const jam = createJamDetector(), stuckWatch = createStuckWatch();   // stuckWatch: pushing against something the LiDAR can't see
+  let stuck = null, driven = false;
   // Each wheel's direction / speed / state for the app, and the saved list of wheel problems (wheel_watch.js).
   const batteryLog = createBatteryLog({ file: batteryLogFile !== undefined ? batteryLogFile : dataDir !== null ? path.join(dataDir, 'battery-log.json') : null });
   const wheelFile = wheelEventsFile !== undefined ? wheelEventsFile : dataDir !== null ? path.join(dataDir, 'wheel-events.json') : null;
@@ -343,6 +345,7 @@ function createRuntime({
       viewLow = l.rays;
       if (l.seq !== lastScanSeq) {
         lastScanSeq = l.seq;
+        stuck = !p || (office && office.lost) ? null : stuckWatch.scan(nowMs() / 1000, l.rays.filter(r => r[4] && !(Math.abs(r[2]) <= DESK_HALF_FWD && Math.abs(r[3]) <= DESK_HALF_LEFT)).map(r => [r[2], r[3]]), p);
         bayRays = l.rays;
         let rays = l.rays.filter(r => !(r[4] && Math.abs(r[2]) <= DESK_HALF_FWD && Math.abs(r[3]) <= DESK_HALF_LEFT));
         let mapRays = rays;
@@ -498,6 +501,7 @@ function createRuntime({
     else if (c.type === 'wheel_reset') { wheelWatch.reset(String(c.name || '')); if (why && /^(drive|steer|reverse)$/.test(why.kind)) why = null; }
     else if (c.type === 'cord') sim.setCord(!!c.plugged);
     else if (c.type === 'zones') sim.setZones(c.zones);
+    else if (c.type === 'unseen_clear') sim.clearUnseen();
     else if (c.type === 'drive') sim.setManualDrive({
       enabled: true, x: c.x, y: c.y, turn: c.turn, speed: c.speed,
       lastCommandAt: Date.now()   // the sim's 750 ms deadman compares against Date.now(), not nowMs
@@ -541,7 +545,7 @@ function createRuntime({
   async function tickOnce(dt) {
     if (dt <= 0) return;
     // out = what went to the wheels this tick and why, for the black box.
-    let out = 'idle', mods = null;
+    let out = 'idle', mods = null; driven = false;
     const flags = { estop: false, cord: false, fresh: true, stale: false };
     try {
       const fresh = bridgeFresh(); flags.fresh = fresh;
@@ -589,7 +593,14 @@ function createRuntime({
       }
       if (mods) {
         const j = jam.step(mods, dt);
-        if (j) { out = 'stop:' + j.kind; lastJamText = j.text; wheelCheck.abort(j.text); wheelWatch.jammed(j.name, j.kind, j.text); sim.jamStop(j.text); if (bb) bb.trigger(j.text); io.stopAll(); slew.reset(); return; }
+        if (j && j.kind === 'push' && sim.hwUnseen(Math.atan2(s.T.vy, s.T.vx))) { out = 'stop:push'; if (bb) bb.trigger('pushing against something unseen'); io.stopAll(); slew.reset(); return; }
+        if (j) { out = 'stop:' + j.kind; lastJamText = j.text; wheelCheck.abort(j.text); if (j.kind !== 'push') wheelWatch.jammed(j.name, j.kind, j.text); sim.jamStop(j.text); if (bb) bb.trigger(j.text); io.stopAll(); slew.reset(); return; }
+      }
+      if (stuck) {   // stuck_watch.js
+        const k = stuck; stuck = null;
+        if (k.kind === 'slipping' && !office) sim.hwSlipped(k.odomX, k.odomY);   // with the office map, the map match puts the position right
+        const done = k.turn ? !s.active && (sim.jamStop("Something I can't see is stopping me from turning. Clear around me, then try again.", 'unseen'), true) : sim.hwUnseen(-k.dir);
+        if (done) { out = 'stop:push'; if (bb) bb.trigger('pushing against something unseen (' + k.kind + ')'); io.stopAll(); slew.reset(); return; }
       }
       if (straightenT !== null) {
         let r; try { r = io.straighten(); } catch (_) { r = { done: false, off: [] }; }
@@ -685,7 +696,7 @@ function createRuntime({
           if (into || Math.abs(o.omega) > 0.05) { out = 'stop:bumper held'; io.stopAll(); slew.reset(); return; }
         }
         io.writeWheels(o.vx, o.vy, o.omega, -s.T.th);   // + the heading the brain believes (IO convention: theta = -sim th)
-        out = 'drive';
+        out = 'drive'; driven = true; stuckWatch.command(nowMs() / 1000, o.vx, o.vy, o.omega);
       } else { io.stopAll(); slew.reset(); }
     } catch (e) {
       out = 'stop:error';
@@ -693,6 +704,7 @@ function createRuntime({
       try { io.stopAll(); } catch (_) {}   // any failure in the tick leaves the wheels stopped
       if (bb) bb.trigger('control loop error: ' + (e && e.message || e));
     } finally {
+      if (!driven) { stuckWatch.reset(); stuck = null; }
       const r = stopReason(out, { hwText: hwState && hwState.text, jamText: lastJamText });
       if (r) { why = r; whyAtMs = nowMs(); }
       else if (why && (out === 'drive' || nowMs() - whyAtMs > (why.level === 'stop' ? 30000 : 3000))) why = null;

@@ -57,7 +57,8 @@ const JAM = {
 
 /**
  * modules: [{ name, driveCmdMps, driveMps, driveAmps, steerErrDeg, steerAmps }] from io.readModules().
- * Returns null, or { name, kind: 'drive' | 'steer' | 'reverse', text } once a module has been jammed for JAM.seconds,
+ * kind 'push': (nearly) all driven wheels stand still at once with a high current: not a broken module, the desk is against something.
+ * Returns null, or { name, kind: 'drive' | 'push' | 'steer' | 'reverse', text } once a module has been jammed for JAM.seconds,
  * or turning against its command for JAM.reverseSeconds. driveCmdMps and driveMps are signed for the reverse check.
  */
 function createJamDetector(limits = {}) {
@@ -78,6 +79,8 @@ function createJamDetector(limits = {}) {
           if (t >= limit) {
             since.clear();
             if (kind === 'reverse') return { name: m.name, kind, text: `${m.name} wheel turning the wrong way: check the motor's phase wires or its inversion setting. Stopped.` };
+            const told = modules.filter(q => Math.abs(+q.driveCmdMps || 0) >= L.driveCmdMps), still = told.filter(q => Math.abs(+q.driveMps || 0) < Math.abs(q.driveCmdMps) * L.driveRatio);
+            if (kind === 'drive' && still.length >= 3 && still.length >= told.length - 1) return { name: '', kind: 'push', text: "Pushing against something I can't see. Stopped. Clear the way, then try again." };
             const what = kind === 'drive' ? 'wheel can\'t turn' : 'steering can\'t turn';
             return { name: m.name, kind, text: `${m.name} ${what}: jammed or pushing against something. Stopped. Check the module.` };
           }
