@@ -27,7 +27,7 @@ const rampH = (r, x, y) => { if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) r
 // room.low [{ x0, y0, x1, y1 }]: things too low for the LiDAR (gym weights, a base plate). The desk is held by them: with `lowGrip`
 // 'slip' the wheels keep turning on the spot, with 'stall' they stop and draw a high current. Moving away is always possible.
 function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -95 * PX, heading: Math.PI / 2 },
-  slip = { scale: 0.02, yawPerM: 0.01 }, rays = 180, maxRange = 6, scanHz = 10, noise = 0.01, seed = 1, units = null, sensors = SENSORS, lidarH = LOW_H, wheelbase = 0.55, lowGrip = 'slip', outline = [HALF_FWD, HALF_LEFT] } = {}) {
+  slip = { scale: 0.02, yawPerM: 0.01 }, rays = 180, maxRange = 6, scanHz = 10, noise = 0.01, seed = 1, units = null, sensors = SENSORS, lidarH = LOW_H, wheelbase = 0.55, lowGrip = 'slip', camera = null, blind = [], outline = [HALF_FWD, HALF_LEFT] } = {}) {
   const kin = S.createKinematics(modules.map(m => ({ x: m.x, y: m.y })));
   room = { ...room, circs: [...room.circs] };   // our own list, so a person can be added without changing ROOM
   let person = null;
@@ -87,12 +87,41 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
     for (let i = 0; i < rays; i++) {
       const a = (i + 0.5) / rays * 360, th = (u.yaw || 0) + sgn * a * Math.PI / 180;   // desk-frame direction
       const ldx = Math.cos(th), ldy = Math.sin(th), fdx = c * ldx - s * ldy, fdy = s * ldx + c * ldy;
+      if (blind.some(q => { const fx = u.x - q.x, fy = u.y - q.y, b = fx * ldx + fy * ldy, e = b * b - fx * fx - fy * fy + q.r * q.r; return e >= 0 && -b + Math.sqrt(e) > 0; })) continue;   // the desk's own legs
       const d = rayHit(ox, oy, fdx, fdy, u.z === undefined ? LOW_H : u.z);
       if (d <= maxRange) out.push([+a.toFixed(2), +(d + (rand() - .5) * 2 * noise).toFixed(4)]);
     }
     return out;
   }
   let unitScans = null;
+  const boxesFor = () => [...room.rects, ...(room.low || [])];
+  // Depth picture as [x, y, z] points in the desk frame: floor, ramps, boxes, low things and walls, with a stereo camera's error
+  // (grows with the distance squared, the same over small patches) and a mount that is not exactly where the software thinks.
+  function makePicture(k) {
+    const out = [], c = Math.cos(pose.heading), s = Math.sin(pose.heading), C = Math.cos(k.tilt + 0.01), D = Math.sin(k.tilt + 0.01), cy = Math.cos(k.yaw), sy = Math.sin(k.yaw), NX = 64, NY = 48;
+    const ox = pose.x + c * k.x - s * k.y, oy = pose.y + s * k.x + c * k.y, near = boxesFor().filter(o => Math.hypot((o.x0 + o.x1) / 2 - ox, (o.y0 + o.y1) / 2 - oy) < 5), patch = Array.from({ length: 48 }, () => (rand() + rand() + rand() - 1.5) * 1.2);
+    for (let i = 0; i < NX; i++) {
+      const u = Math.tan(k.hfov / 2) * (2 * (i + 0.5) / NX - 1); let wallAt = null;
+      for (let j = 0; j < NY; j++) {
+        const v = Math.tan(k.vfov / 2) * (2 * (j + 0.5) / NY - 1), f = C - v * D, up = -D - v * C;   // camera ray: f forward, -u left, up
+        const lx = cy * f + sy * u, ly = sy * f - cy * u, dx = c * lx - s * ly, dy = s * lx + c * ly, H = Math.hypot(dx, dy); if (H < 1e-6) continue;
+        let d = up < 0 ? k.z / -up : Infinity;
+        if (room.ramps && up < 0) for (let q = Math.max(0, (k.z - 0.08) / -up); q < d; q += 0.02) if (k.z + up * q <= ground(ox + dx * q, oy + dy * q)) { d = q; break; }
+        for (const o of near) {
+          let a = 0, b = d; for (const [p, e, l, h] of [[ox, dx, o.x0, o.x1], [oy, dy, o.y0, o.y1], [k.z, up, o.z0 || 0, o.z1 === undefined ? 2.5 : o.z1]]) {
+            if (Math.abs(e) < 1e-9) { if (p < l || p > h) b = -1; continue; } let t1 = (l - p) / e, t2 = (h - p) / e; if (t1 > t2) [t1, t2] = [t2, t1]; a = Math.max(a, t1); b = Math.min(b, t2); }
+          if (a <= b && a > 0) d = Math.min(d, a);
+        }
+        if (d * H > 0.3) { if (wallAt === null) wallAt = rayHit(ox, oy, dx / H, dy / H, 2); if (wallAt < d * H) d = wallAt / H; }
+        for (const q of room.circs) { const fx = ox - q.x, fy = oy - q.y, b = (fx * dx + fy * dy) / H, e = b * b - fx * fx - fy * fy + q.r * q.r; if (e >= 0 && -b - Math.sqrt(e) > 0) d = Math.min(d, (-b - Math.sqrt(e)) / H); }
+        if (!(d > k.minRange && d < 6) || rand() < 0.08) continue;   // z-depth d; some pixels are always missing
+        const e = d * d / (432 * 0.075) * 0.2 * (patch[(i >> 3) + 8 * (j >> 3)] + (rand() - 0.5)), D2 = d + e, C0 = Math.cos(k.tilt), S0 = Math.sin(k.tilt), F = C0 - v * S0;   // what the software makes of it
+        out.push([k.x + (cy * F + sy * u) * D2, k.y + (sy * F - cy * u) * D2, k.z + (-S0 - v * C0) * D2]);
+      }
+    }
+    return out;
+  }
+  let picture = null, pictureT = 0, pictures = 0;
 
   function makeScan() {
     const c = Math.cos(pose.heading), s = Math.sin(pose.heading), out = [], k = room.ramps ? tip() : null;
@@ -152,8 +181,9 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
       if (room.low && intoLow(pose, to)) held = true; else Object.assign(pose, to);
       if (held) { lowS += dt; if (freeS > 0.5) lowHits++; freeS = 0; } else freeS += dt;
       const now = touching(); if (now && !inContact) contacts++; inContact = now;
-      if (scansOn && t - scanT >= 1 / scanHz - 1e-9) { scanT = t; seq++; scan = makeScan(); unitScans = units ? units.map(u => ({ unit: u.name, pts: makeUnitScan(u) })) : null; }
+      if (scansOn && t - scanT >= 1 / scanHz - 1e-9) { scanT = t; seq++; scan = makeScan(); if (camera) { picture = makePicture(camera); pictureT = t; pictures++; } unitScans = units ? units.map(u => ({ unit: u.name, pts: makeUnitScan(u) })) : null; }
     },
+    camera: camera ? { read: () => (picture ? { pts: picture, ageMs: (t - pictureT) * 1000, seq: pictures } : null) } : null,
     lidar: { read: () => (scan ? { rays: scan, ageMs: (t - scanT) * 1000, seq } : null) },
     takeUnitScans() { const u = unitScans; unitScans = null; return u; },   // new raw scans since the last call, or null
     stopScans() { scansOn = false; },   // the LiDAR "unplugged": no new scans, the last one ages

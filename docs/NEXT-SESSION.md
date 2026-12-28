@@ -41,6 +41,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   (used by the app and by pi_bench) and driving on the gate's exact centre line. Desk 30 in deep = about 5-3/4 in spare each side (the test uses a tighter 38 in).
 - **Unseen things (new, simulator only):** on the robot, put a soft low thing (a folded towel over a board, 5 cm) in its way at low speed, someone at the breaker: it should stop within about 1 s, back off, go round. Watch for
   false alarms ("Something I can't see is in the way" with nothing there), above all on the ramp.
+- **Camera:** the part that finds low things is written and tested in the simulator (`robot/pi/low_sight.js`); the part that reads the OAK-D Lite is not. `io.readCamera()` must return `{ pts: [[x, y, z]...] desk frame m, ageMs, seq }`.
+  Open choice: camera side first (`sim.hwCamLead(1)`, off) or a second camera on the other long side.
 - **LiDAR height rule:** the beam must not sit within 1 cm of the gate ramp's ridge (6 cm on the drawing; measure ours). Level with it, the ridge looks like a shut gate.
 - **Clear walls:** `pi_bench` tap-to-go drove through them in the simulator until 28 Dec (fixed, not tried on the robot). Without `office-plan.json` next to the map on the Pi it still does not know about them:
   the start-up lines must say "Floor plan: N short walls".
@@ -75,7 +77,7 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 - `hardware/cad/belly_pan/` (DXF, drawing, layout, prints) and `hardware/cad/camera_mount/`; each has a `FIT.md`. Not cut or printed yet.
 - Before cutting the pan: loaded ramp test, frame bolted together, contactor in hand, cardboard or plywood try-out.
-- Camera = Luxonis OAK-D Lite. Its software is not written yet.
+- Camera = Luxonis OAK-D Lite. The simulator half of its software is written (28 Dec), the camera driver is not.
 - Shopping sheet updated 24 Dec (221-412 WAGOs, fuse holders, diode, 5 A charger instead of 10 A, camera, wire lengths).
 - **`docs/WIRING.md` is the wiring guide for the final desk** (diagram, wire table, checks). Not wired yet.
 - Camera: owner wants it on the bench frame first as a TEST (flat on the front rail, no post), then under the desk top (`camera_mount/FIT.md`). Not bought or printed. Pi 5 not officially confirmed: use the powered hub.

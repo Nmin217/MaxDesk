@@ -9,6 +9,7 @@ const { URL } = require('url');
 const { createHardwareMonitor } = require('./hardware_check');
 const { createBlackBox } = require('./black_box');
 const { createSlewLimiter, createJamDetector } = require('./motion_guard');
+const { createLowSight, DESK_CAMERA } = require('./low_sight');
 const { createStuckWatch } = require('./stuck_watch');
 const { createBayWatch } = require('./bay_watch');
 const { createWheelWatch } = require('./wheel_watch');
@@ -108,7 +109,7 @@ function loadSim() {
     ;return {
       update: update, reset: reset, startReturn: startReturn, startTour: startTour,
       saveMap: function () { saveMap(); },
-      jamStop: function (text, outcome) { jamStop(text, outcome); }, clearUnseen: function () { clearUnseen(); }, hwUnseen: function (a) { return hwUnseen(a); }, hwSlipped: function (dx, dy) { hwSlipped(dx, dy); },
+      jamStop: function (text, outcome) { jamStop(text, outcome); }, hwLowThings: function (l) { hwLowThings(l); }, hwCamLead: function (p) { hwCamLead(p); }, clearUnseen: function () { clearUnseen(); }, hwUnseen: function (a) { return hwUnseen(a); }, hwSlipped: function (dx, dy) { hwSlipped(dx, dy); },
       setAlert: function (text) { batAlert(text); },   // a 10 s alert line in the app
       setHardwareFault: function (text) { setHardwareFault(text); },
       setHardwareInput: function (on) { setHardwareInput(on); },
@@ -216,6 +217,7 @@ function createRuntime({
   const slew = createSlewLimiter();
   const jam = createJamDetector(), stuckWatch = createStuckWatch();   // stuckWatch: pushing against something the LiDAR can't see
   let stuck = null, driven = false;
+  const lowSight = createLowSight({ from: [DESK_CAMERA.x, DESK_CAMERA.y] }); let lastCamSeq;   // low things in the camera's picture
   // Each wheel's direction / speed / state for the app, and the saved list of wheel problems (wheel_watch.js).
   const batteryLog = createBatteryLog({ file: batteryLogFile !== undefined ? batteryLogFile : dataDir !== null ? path.join(dataDir, 'battery-log.json') : null });
   const wheelFile = wheelEventsFile !== undefined ? wheelEventsFile : dataDir !== null ? path.join(dataDir, 'wheel-events.json') : null;
@@ -368,6 +370,12 @@ function createRuntime({
         sim.hwUpperScan(u.rays.filter(r => !(r[4] && Math.abs(r[2]) <= DESK_HALF_FWD && Math.abs(r[3]) <= DESK_HALF_LEFT)));
       }
     } else { upAgeMs = null; viewHigh = null; }
+    let cam = null;
+    if (typeof io.readCamera === 'function') { try { cam = io.readCamera(); } catch (_) {} }
+    if (cam && Array.isArray(cam.pts) && cam.seq !== lastCamSeq && cam.ageMs < 500 && !(office && office.lost)) {
+      lastCamSeq = cam.seq; const T = sim.getState().T, at = { x: T.x * PX, y: -T.y * PX, h: Math.PI / 2 - T.th };
+      if (!tipped(at, rampList) && lowSight.step(cam.pts, at, nowMs() / 1000, l && Array.isArray(l.rays) ? l.rays.filter(r => r[4]).map(r => [r[2], r[3]]) : [])) sim.hwLowThings(offRamp(lowSight.cells().map(p => [0, 0, p[0], p[1], 1]), { x: 0, y: 0, h: 0 }, rampList).map(q => [q[2], -q[3]]));   // a drawn ramp is not a thing
+    }
     // Each LiDAR's own status, so the app can say WHICH one stopped (the ages above are the oldest of each layer).
     let lu = null;
     if (typeof io.readLidarUnits === 'function') { try { lu = io.readLidarUnits(); } catch (_) { lu = null; } }

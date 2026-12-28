@@ -50,7 +50,7 @@ function restVoltsToPercent(v, curve = REST_CURVE) {
   return 100;
 }
 
-function createPiIO({
+function createPiIO({ camera = null,
   bus, modules = DEFAULT_MODULES, maxSpeed = 1.0, imu = null, lidar = null, inputs = null,
   battery = { ohms: BATTERY_OHMS, curve: REST_CURVE, smoothing: 0.15 }, driveCurrentA = 40, turnCurrentA = 20
 } = {}) {
@@ -184,6 +184,8 @@ function createPiIO({
     // { rays: [[ox,oy,ex,ey,hit],...] desk frame m, ageMs, seq } from the LiDAR driver; throws if there is none.
     readLidar() { if (!lidar) throw new Error('no LiDAR configured'); return lidar.read(); },
     // The LiDARs under the desk top (lidar_bus.js readUpper): obstacles at desk-top height. null if there are none.
+    // Depth camera (low_sight.js), if fitted: { pts: [[x, y, z], ...] desk frame m, ageMs, seq }, else null.
+    readCamera() { return camera && typeof camera.read === 'function' ? camera.read() : null; },
     readLidarUpper() { return lidar && typeof lidar.readUpper === 'function' ? lidar.readUpper() : null; },
     // Each LiDAR's status (lidar_bus.js units(): name, layer, ageMs, points, ignored, error), or null if unknown.
     readLidarUnits() { return lidar && typeof lidar.units === 'function' ? lidar.units() : null; },

@@ -327,6 +327,9 @@ let barriers=[],barCells=[],barPts=[];
 // On a ramp nothing is remembered (that would shut the gate): one more try, then it says it can't get over.
 const UNSEEN_KEEP=900,UNSEEN_BACK=20,UNSEEN_TRIES=4;
 let unseen=[],unseenHits=[],unseenGo=null;   // px points; times of the last hits; {a: way it was pushing, x, y} while backing off
+// Low things the depth camera found (low_sight.js), metres on the map. Solid for the planner and for the safety supervisor.
+let lowThings=[];
+function hwLowThings(list){lowThings=(Array.isArray(list)?list:[]).map(p=>({x:p[0]/M_PER_PX,y:p[1]/M_PER_PX}));rp=Math.min(rp,.1)}
 function unseenSide(a){const r=ang(a,T.th-Math.PI/2),d=Math.abs(r);return d<Math.PI/4?'front':d>Math.PI*3/4?'back':r>0?'right':'left'}
 function markUnseen(a){
   const co=Math.cos(T.th),si=Math.sin(T.th),dx=Math.cos(a),dy=Math.sin(a),p=co*dx+si*dy,q=-si*dx+co*dy,add=(lx,ly)=>{
@@ -695,6 +698,9 @@ if(!C[g])return null;const out=[];for(let i=g;i!==-1;i=P[i])out.push({x:(i%GW+.5
 const NKF=8, NK=16, DK=Math.PI/NKF, ALIGN_PEN=0.25, ROT_COST=1.0, ROT_MOVE=0.5, MG_STRICT=7, MG_TIGHT=4;
 const DIRS=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
 const STEPC=[];for(let k=0;k<NK;k++)STEPC.push(DIRS.map(([dx,dy])=>Math.hypot(dx,dy)*(1+ALIGN_PEN*Math.abs(Math.sin(Math.atan2(dy,dx)-k*DK)))));
+// The depth camera looks out of one long side only (where you sit, th + 90 deg). With one fitted, going any other way costs more, so the
+// desk turns to look where it drives when there is room. 0 = no camera: every way costs the same.
+function hwCamLead(pen){for(let k=0;k<NK;k++)STEPC[k]=DIRS.map(([dx,dy])=>{const a=Math.atan2(dy,dx)-k*DK;return Math.hypot(dx,dy)*(1+ALIGN_PEN*Math.abs(Math.sin(a))+pen*(1-Math.sin(a))/2)})}
 function makeKernels(mg){
   const out=[];
   for(let k=0;k<NKF;k++){
@@ -805,6 +811,7 @@ function buildOccupancy(){
     }
   }
   markZones(occ);
+  for(const u of lowThings){const x=u.x/CS|0,y=u.y/CS|0;if(x>=0&&y>=0&&x<GW&&y<GH)occ[y*GW+x]=1}
   if(unseen.length){if(unseen[0].until<time)unseen=unseen.filter(u=>u.until>=time);for(const u of unseen){const x=u.x/CS|0,y=u.y/CS|0;if(x>=0&&y>=0&&x<GW&&y<GH)occ[y*GW+x]=1}}
   if(barOnly.length!==GW*GH)barOnly=new Uint8Array(GW*GH);for(const k of barCells){barOnly[k]=occ[k]?0:1;occ[k]=1}
   return occ;
@@ -1084,6 +1091,7 @@ function supervise(cx,cy,w){
   const co=Math.cos(T.th),si=Math.sin(T.th),pts=[];
   for(const h of hits){const dx=h.x-T.x,dy=h.y-T.y;if(dx*dx+dy*dy>180*180)continue;pts.push([dx,dy,co*dx+si*dy,-si*dx+co*dy])}
   if(barPts.length&&!locLost)for(const b of barPts){if(!b[2]&&manualDrive.enabled)continue;const dx=b[0]-T.x,dy=b[1]-T.y;if(dx*dx+dy*dy<180*180)pts.push([dx,dy,co*dx+si*dy,-si*dx+co*dy])}
+  if(!locLost)for(const b of lowThings){const dx=b.x-T.x,dy=b.y-T.y;if(dx*dx+dy*dy<180*180)pts.push([dx,dy,co*dx+si*dy,-si*dx+co*dy])}
   let held=false;
   const v=Math.hypot(cx,cy),va=Math.hypot(T.vx,T.vy);
   if(v>1||va>3){
