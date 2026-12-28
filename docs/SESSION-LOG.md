@@ -17,6 +17,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - Fixed: tabs drawn, frame 43-1/2 x 30 in (owner accepted), new cut list, belly pan and G-code, SPARK holders and bumpers moved, robot frame size. Clash check: 180 parts, none.
 - Owner prints the crush supports and tube plugs instead of buying them: `hardware/cad/tube_inserts/`. The bolt check caught the leg plate on a plug pin; pins moved. Not printed yet.
 - Second LiDAR in `tools/pi_bench.js` (`--lidar2`) and a simulator that compares one with two (`tools/two_lidar_sim.js`). Blind wedge taken from the 23 Dec recording. Simulator only; not run on the robot.
+- Same comparison in the owner's recorded office, as a page to watch (`tools/two_lidar_office.js`; the page itself is not in the repo).
 - Found on the way: C1 holes are 43 mm apart, not 40.6; belly pan got 6 more slots; side bumper units share a bolt with the SPARK holders; the tower
   guide had the LiDAR's 0 mark the wrong way round.
 

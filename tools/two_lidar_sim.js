@@ -25,7 +25,7 @@ const rect = (x, y, w, h) => ({ x0: x, x1: x + w, y0: y, y1: y + h });
 const ROOM = { w: 9, h: 6, rects: [rect(3.6, -3.9, 1.6, 1.6), rect(7.6, -1.2, 1.4, 1.2), rect(0, -6, 1.2, 0.5), rect(6.6, -5.2, 0.4, 0.4)], circs: [{ x: 2.2, y: -1.2, r: 0.1 }] };
 
 /** believed: where the SOFTWARE thinks the units are (default: where they are), to try a wrong mounting. */
-function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2, y: -3, heading: 0 }, follow = false, seed = 1, lateS = [0.05, 0.05] }) {
+function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2, y: -3, heading: 0 }, follow = false, seed = 1, lateS = [0.05, 0.05], mapSize = 30 }) {
   const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8], logLimit: 100 });
   const modules = BENCH_MODULES.map(m => ({ ...m, angleOffset: -m.zeroPointsDeg * Math.PI / 180 }));
   // 10 turns a second each, the second half a turn out of step; lateS = how long each scan takes to arrive
@@ -34,14 +34,14 @@ function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2,
   const now = () => bus.time;
   const pad = { connected: true, axes: {}, buttons: {}, goto: null, pageAlive: true, axis: n => pad.axes[n] || 0, button: n => !!pad.buttons[n], pressed: () => false,
     takeGoto() { const g = pad.goto; pad.goto = null; return g; } };
-  const bf = createBenchFollow({ modules, maxSpeed: 0.25 }), slam = createSlam({ size: 30, mapRange: 6, matchPoints: units.length > 1 ? 500 : Infinity });
+  const bf = createBenchFollow({ modules, maxSpeed: 0.25 }), slam = createSlam({ size: mapSize, mapRange: 6, matchPoints: units.length > 1 ? 500 : Infinity });
   let bench = null;
   const eyes = createBenchEyes({ units: believed, rays: n => scans[n] || null, now, odom: () => (bench ? bench.pose() : null), bf, slam });
   bench = createBench({ bus, pad, now, print: m => lines.push(m), follow: eyes.follow, followRoll: true, autoFollow: follow, guard: eyes.guard,
     followReset: eyes.resetFollow, followPick: id => bf.pick(id), followSpeed: { get: () => bf.maxSpeed, set: v => bf.setMaxSpeed(v) },
     poseSource: eyes.mapPose, planner: (a, b, extra) => planRoute(slam, a, b, { extra }) });
   let closest = Infinity;
-  const r = { world, bench, pad, slam, eyes, lines, silent, scans,
+  const r = { world, bench, pad, slam, eyes, lines, silent, scans, speed: v => bf.setMaxSpeed(v),
     /** the real position in the map's frame (the map starts at the start pose) */
     truth() { const p = world.pose, c = Math.cos(start.heading), s = Math.sin(start.heading), dx = p.x - start.x, dy = p.y - start.y; return { x: dx * c + dy * s, y: -dx * s + dy * c }; },
     toMap(x, y) { const c = Math.cos(start.heading), s = Math.sin(start.heading), dx = x - start.x, dy = y - start.y; return { x: dx * c + dy * s, y: -dx * s + dy * c }; },
@@ -115,7 +115,43 @@ function wrongMount({ deg = 0, cm = 0 }) {
   return trips([FIRST, real], { believed: [FIRST, SECOND] });
 }
 
-module.exports = { rig, backUp, walkRound, trips, goesQuiet, wrongMount, FIRST, SECOND, ROOM, EDGE };
+/**
+ * The same summon trips in a RECORDED office (a slam.js map file), with someone walking 1.6 m behind. The recorded walls are the
+ * room; the robot starts with an empty map. keep: also return what happened 4 times a second, for the picture.
+ */
+function office(units, file, { stops, seed = 1, keep = false, speed = 0.4 }) {
+  const { roomFromMap } = require(path.join(root, 'tests/pi/fake_world')), W = roomFromMap(JSON.parse(require('fs').readFileSync(file, 'utf8')));
+  const [[sx, sy], ...goals] = stops, r = rig({ units, room: W.room, start: { x: sx, y: sy, heading: 0 }, follow: true, seed, mapSize: 60 });
+  r.pad.pageAlive = true; r.bench.status(); r.speed(speed);
+  const trail = [{ x: sx - 1.6, y: sy }, { x: sx, y: sy }], frames = [], out = { arrived: 0, of: goals.length, worst: 0, time: 0, unseen: 0, total: 0, longest: 0 };
+  let who = { ...trail[0] }, gone = 0, n = 0, tPrev = -1;
+  const tick = goal => {
+    const p = r.world.pose, l = trail[trail.length - 1];
+    if (Math.hypot(p.x - l.x, p.y - l.y) > 0.05) trail.push({ x: p.x, y: p.y });
+    // where the robot was 1.6 m of driving ago; steps aside when it comes back at them
+    let left = 1.6, k = trail.length - 1; while (k > 0 && left > 0) { left -= Math.hypot(trail[k].x - trail[k - 1].x, trail[k].y - trail[k - 1].y); k--; }
+    const dx = trail[k].x - who.x, dy = trail[k].y - who.y, d = Math.hypot(dx, dy), step = Math.min(d, 1.2 * DT);
+    let nx = who.x + (d ? dx / d * step : 0), ny = who.y + (d ? dy / d * step : 0); const away = Math.hypot(nx - p.x, ny - p.y);
+    if (away < 1.1) { const ax = who.x + (who.x - p.x) / away * 1.2 * DT, ay = who.y + (who.y - p.y) / away * 1.2 * DT; if (W.free(ax, ay, 0.25)) { nx = ax; ny = ay; } else { nx = who.x; ny = who.y; } }
+    who = { x: nx, y: ny }; r.world.setPerson(who);
+    out.time += DT; out.worst = Math.max(out.worst, r.mapError());
+    const f = r.eyes.follow(), seen = !!f && (f.people || []).some(q => { const c = Math.cos(p.heading), s = Math.sin(p.heading); return Math.hypot(p.x + q.x * c - q.y * s - who.x, p.y + q.x * s + q.y * c - who.y) < 0.5; });
+    if (out.time > 2) { out.total += DT; if (seen) gone = 0; else { out.unseen += DT; gone += DT; out.longest = Math.max(out.longest, gone); } }
+    if (keep && n++ % 12 === 0) {
+      const eyes = units.map(u => { const a = new Array(180).fill(0); for (const q of r.scans[u.name] || []) { const x = q[2] - q[0], y = q[3] - q[1], b = Math.floor((Math.atan2(y, x) / Math.PI * 90 + 180) % 180), dd = Math.round(Math.hypot(x, y) * 100); if (!a[b] || dd < a[b]) a[b] = dd; } return a; });
+      frames.push({ p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.heading.toFixed(3)], w: [+who.x.toFixed(2), +who.y.toFixed(2)], s: seen ? 1 : 0, g: goal, e: eyes });
+    }
+  };
+  for (const [i, [x, y]] of goals.entries()) {
+    r.pad.goto = { frame: 'map', ...r.toMap(x, y) }; r.run(DT * 2);
+    r.run(150, () => { tick(i); return !!r.bench.status().summonMap; });
+    if (Math.hypot(r.world.pose.x - x, r.world.pose.y - y) < 0.8) out.arrived++;
+  }
+  const im = r.slam.image(); out.floor = [...im.cells].filter(c => c === '1').length * im.cell * im.cell;
+  return { ...out, contacts: r.world.contacts, frames, lines: r.lines, grid: W.room.grid, place: W.place };
+}
+
+module.exports = { office, rig, backUp, walkRound, trips, goesQuiet, wrongMount, FIRST, SECOND, ROOM, EDGE };
 
 // Every case is its own process, a few at a time, so the whole comparison takes about a minute.
 const m = x => x.toFixed(2), sets = { one: [FIRST], two: [FIRST, SECOND] }, CASES = {};

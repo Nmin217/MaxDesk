@@ -25,6 +25,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **Second LiDAR works in `pi_bench.js`, laptop sim only (28 Dec).** Add `--lidar2 <by-id port>` to the start command (needs `--lidar-at` too). Taken to be on the
   back-right corner facing BACK (`--lidar2-at -0.216,-0.216 --yaw2 180`). Either one silent 0.5 s = it stops. Code `robot/pi/bench_eyes.js`; compare with
   `node tools/two_lidar_sim.js`: one LiDAR backs into a bin in its blind wedge, two stop 0.34 m short; someone walking round is lost ~0.9 s with one, 0 with two.
+  - In the owner's recorded office (`tools/two_lidar_office.js`, makes a page to watch; the page holds the floor plan, so it stays on the laptop): someone walking
+    1.6 m behind was out of sight ~70 of 107 s with one LiDAR, ~4 s with two. Both made every trip with no contact.
   - Mounting: within ~2 deg and ~3 cm of what the software is told. **Both plugged in the same way** (both straight into the Pi): one arriving 0.05 s later than
     the other put the map position off by 17 cm instead of 6.
   - Not on the robot yet: the second one's own blind wedge is assumed, and the Pi's speed with two is not timed.
