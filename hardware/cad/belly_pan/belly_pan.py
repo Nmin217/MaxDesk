@@ -434,13 +434,15 @@ def pictures():
     # 3. the empty pan, every hole and slot named: which hole is for what
     kinds = {"Rail": "#1f4e9a", "Bumper": "#c0392b", "Charge plug": "#c2570c", "Strap": "#111111", "Zip tie": "#8a8f98", "Battery cradle": "#2c3e50"}
     col = lambda n: kinds.get(n) or P[n]["c"]
+    NOTE = {"PDH": "PDH\nsits in 2 printed cradles\n(the 4 holes are for the cradles,\nnot the PDH's broken ones)", "Battery": "Battery\n2 printed holders + strap",
+            "Fuse tray\n(Pi, hub, E-stop coil)": "Fuse tray\n(3 inline fuses)"}
     fig, ax = plt.subplots(figsize=(18, 8.6))
     ax.add_patch(Polygon(ring(), fc="#f7f9fb", ec="#111", lw=1.6))
     for p in PARTS:
         x0, y0, x1, y1 = rect(p)
         ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fc=p["c"], ec="none", alpha=0.13))
         ax.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fc="none", ec=p["c"], lw=1.6, ls="--"))
-        ax.text(p["x"], p["y"], p["n"].replace("Pi, hub, E-stop coil", "3 inline fuses"), ha="center", va="center", fontsize=12.5 if p["w"] > 5 else 10.5,
+        ax.text(p["x"], p["y"], NOTE.get(p["n"], p["n"]), ha="center", va="center", fontsize=12.5 if p["w"] > 5 else 10.5,
                 weight="bold", color=p["c"], rotation=90 if p["n"].startswith("USB") else 0)
     for x, y, d, n in HOLES:
         ax.add_patch(Circle((x, y), d / 2, fc="white", ec=col(n), lw=2, zorder=6))
@@ -460,7 +462,7 @@ def pictures():
     tag("Back edge: 6 slots, bolt or rivet the pan to the BACK RAIL", (PAN_W / 2, -1.3), back, "Rail")
     tag("Back bumper unit", (4.0, -2.4), at("Bumper", 0, 10), "Bumper")
     tag("Back bumper unit", (31.0, -2.4), at("Bumper", 20, 40), "Bumper")
-    tag("Charging socket", (9.4, -2.4), at("Charge plug"), "Charge plug")
+    tag("Charging socket (charger plugs in here)", (9.4, -2.4), at("Charge plug"), "Charge plug")
     for x in (0.22, PAN_W - 0.22):
         ax.text(x, 0.45, "cut-out for\nthe module", ha="center", va="center", fontsize=8.5, color="#555c66")
     for y, dy in ((SLOTS[-2][1], -0.36), (SLOTS[-1][1], 0.36)):
