@@ -30,6 +30,12 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   - Mounting: within ~2 deg and ~3 cm of what the software is told. **Both plugged in the same way** (both straight into the Pi): one arriving 0.05 s later than
     the other put the map position off by 17 cm instead of 6.
   - Not on the robot yet: the second one's own blind wedge is assumed, and the Pi's speed with two is not timed.
+- **Saved Places are in the real app (28 Dec), laptop-tested only, not on the robot.** Control tab, "+ Save this spot" saves where the desk stands and which way
+  round; tap the name and it parks itself on that exact spot (a summon stops ~1.5 m from you instead). Same `places.json` as the bench page, one per space, so
+  Places saved with `pi_bench.js` show up too (older ones have no direction: it parks any way round). Code `robot/pi/places.js`, `goPlace()` in the simulator page.
+  On the robot: save one, summon it away, send it back, measure how far off it parks.
+- **OPEN: it gets stuck coming back from around (15.5, 5.9) on the recorded office map** (near the ramps, simulator, 28 Dec): backs out 3-4 times, then usually gives up
+  ("boxed in"), no contact. Same with an ordinary summon and on the code before Places, so it is the ramp driving, not Places. Not fixed yet.
 - **Battery plug: SB120 with 4 AWG for the final desk** (owner has a crimper and parts at the Refinery, 28 Dec); the bench frame keeps its SB50 plugs. The PDH's big + and - are lever clamps for one bare wire each (REV docs), no lugs. `docs/WIRING.md` changed for both.
 - **Belly pan is now 1/4 in POLYCARBONATE** (owner: easier to cut), not 1/8 in aluminium. Leg plates stay 1/4 in aluminium.
 - On the frame the legs start 5 in off the floor: if the feet are ~1-1/4 in (guess) the desk's lowest height goes from ~27 to ~31 in. Owner will measure
@@ -100,7 +106,7 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **To do on the robot:** copy the real `~/.maxdesk/office-map.json` over; check "where am I?" from several spots; time the map work on the Pi;
   then a slow floor test, best with the second LiDAR. The laptop used a map recovered from the 23 Dec picture (kept on the
   owner's laptop, NOT in this public repo: it is their floor plan).
-- Still only in `pi_bench.js`: Places, WiFi phone finding, unseen-obstacle handling.
+- Still only in `pi_bench.js`: WiFi phone finding, unseen-obstacle handling.
 - Charging plan: 5 A charger at the wall, 12 V plug at the back of the frame, second battery as a swap. No UPS on the desk. Plug, switch and holder: `hardware/cad/charge_plug/` (28 Dec).
 - Final wiring: Pi and hub are fed from before the E-stop contactor (docs/ASSEMBLY-GUIDE.md stages 4 and 6).
 

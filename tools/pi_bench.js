@@ -841,7 +841,7 @@ function main() {
   const writePlaces = L => { const fs = require('fs'); fs.writeFileSync(placesFile + '.tmp', JSON.stringify(L, null, 1)); fs.renameSync(placesFile + '.tmp', placesFile); return true; };
   if (slam && pad.setPlaces) pad.setPlaces({
     list: placeList,
-    save(name) { const P = bench.mapPose(); const L = placeList().filter(p => p.name !== name); L.push({ name, x: +P.x.toFixed(2), y: +P.y.toFixed(2) });
+    save(name) { const P = bench.mapPose(); const L = placeList().filter(p => p.name !== name); L.push({ name, x: +P.x.toFixed(2), y: +P.y.toFixed(2), h: +P.h.toFixed(3) });
       writePlaces(L); console.log(`Places: saved "${name}" here.`); return true; },
     remove(name) { const L = placeList(), K = L.filter(p => p.name !== name); if (K.length === L.length) return false; writePlaces(K); console.log(`Places: removed "${name}".`); return true; },
   });

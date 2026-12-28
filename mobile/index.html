@@ -207,6 +207,13 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
 .zone-chip span{font:500 11px/1 var(--mono);color:var(--mute)}
 .zone-chip button,.zone-x{border:0;background:var(--raise);color:var(--ink);border-radius:99px;width:22px;height:22px;cursor:pointer;font:600 13px/1 var(--mono)}
 .btn.small{min-height:34px;padding:6px 12px;font-size:13px}
+/* Places */
+.places{margin-top:12px;display:grid;gap:8px}
+.place-list{display:flex;flex-wrap:wrap;gap:8px}
+.place-chip{display:inline-flex;align-items:stretch;max-width:100%;border:1px solid var(--accent);border-radius:12px;overflow:hidden}
+.place-chip .go{border:0;background:rgba(47,212,176,.1);color:var(--ink);min-height:44px;padding:8px 14px;font-weight:650;font-size:14px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.place-chip .go[aria-current="true"]{background:var(--accent);color:var(--accent-ink)}
+.place-chip .del{border:0;border-left:1px solid var(--line2);background:transparent;color:var(--mute);min-width:36px;cursor:pointer;font:600 14px/1 var(--mono)}
 .btn.active-mode{border-color:var(--zone);color:var(--zone)}
 .zone-form{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
 .zone-form input{width:100%;min-height:38px;border:1px solid var(--line2);border-radius:10px;background:var(--sunk);padding:7px 10px}
@@ -274,6 +281,11 @@ input[type=number],input[type=password]{width:100%;min-height:44px;border:1px so
   </div>
   <button class="btn subtle" id="follow" style="width:100%;margin-top:8px">Follow me</button>
   <div id="followOut" class="stop-why info" style="margin-top:8px" hidden></div>
+  <div class="places" id="places" hidden>
+   <div class="zones-head"><span class="eyebrow">Places</span><button class="btn subtle small" id="placeAdd" type="button">+ Save this spot</button></div>
+   <div id="placeForm" class="zone-form" hidden><input id="placeName" maxlength="30" placeholder="My desk" aria-label="Name for the spot where the desk is now"><button class="btn small" id="placeSave" type="button">Save</button><button class="zone-x" id="placeCancel" type="button" aria-label="Cancel">×</button></div>
+   <div id="placeList" class="place-list"></div>
+  </div>
   <div id="message" class="toast" role="status" aria-live="polite">Connecting…</div>
  </section>
  <section class="panel plan-panel">
@@ -511,8 +523,25 @@ function render(s){observeState(s);lastState=s;try{renderWheels(s)}catch(_){}try
  let at=!off&&s.alert_text?String(s.alert_text):'';if(!at&&!off&&s.safety&&s.safety.backing_out)at='A chair is pushed in under the desk: sliding straight out from over it first.';if(at&&probs.some(p=>p[1].includes(at)||at.includes(String(s.hardware&&s.hardware.problem||'\u0000'))))at='';   // already in the problem banner
  $('alertBanner').hidden=!at;setText('alertText',at);if(at&&at!==lastAlert)logEvent('Robot alert',at,'danger');lastAlert=at;
  if(Array.isArray(s.zones)){const sig=JSON.stringify(s.zones);if(sig!==zonesSig){zonesSig=sig;zones=s.zones;renderZones()}}
+ if(!off)renderPlaces(s);
  if(Array.isArray(s.trips))mergeTrips(s.trips);
 }
+// ============ Places ("My desk"): spots saved on the desk (robot/pi/places.js); tap one and the desk parks itself exactly there ============
+let places=[],placesSig=null;
+function renderPlaces(s){const L=Array.isArray(s.places)?s.places:null;$('places').hidden=!L;places=L||[];if(!L){placesSig=null;return}
+ const now=s.active&&s.mode==='place'&&s.trip&&s.trip.place||'',sig=JSON.stringify([L,now]);if(sig===placesSig)return;placesSig=sig;
+ const host=$('placeList');host.replaceChildren();
+ if(!L.length){const e=document.createElement('span');e.className='small';e.textContent='None yet. Drive the desk to where you want it, then press Save this spot.';host.appendChild(e);return}
+ for(const p of L){const c=document.createElement('span');c.className='place-chip';const go=document.createElement('button');go.type='button';go.className='go';go.textContent=p.name;go.setAttribute('aria-label','Send the desk to '+p.name);if(p.name===now)go.setAttribute('aria-current','true');
+  go.onclick=()=>{releaseDrive(false);trail=[];command('/v1/place/go',{name:p.name},'Sending the desk to '+p.name)};
+  const x=document.createElement('button');x.type='button';x.className='del';x.textContent='×';x.setAttribute('aria-label','Remove '+p.name);x.onclick=()=>{if(confirm('Remove the place "'+p.name+'"?'))command('/v1/place/remove',{name:p.name},'Removing '+p.name)};
+  c.append(go,x);host.appendChild(c)}}
+$('placeAdd').addEventListener('click',()=>{const f=$('placeForm');f.hidden=!f.hidden;if(!f.hidden){$('placeName').value=places.length?'':'My desk';$('placeName').select();$('placeName').focus()}});
+$('placeCancel').addEventListener('click',()=>{$('placeForm').hidden=true});
+$('placeName').addEventListener('keydown',e=>{if(e.key==='Enter')$('placeSave').click()});
+$('placeSave').addEventListener('click',()=>{const name=$('placeName').value.replace(/\s+/g,' ').trim();if(!name){say('Give the place a name first.','danger');return}
+ const old=places.find(p=>p.name.toLowerCase()===name.toLowerCase());if(old&&!confirm('Move "'+old.name+'" to where the desk is now?'))return;
+ $('placeForm').hidden=true;command('/v1/place/save',{name,replace:!!old},'Saving '+name+' where the desk is now')});
 // ============ No-go zones: drawn on the plan, stored on the robot ============
 let zones=[],zonesSig='',zoneMode=false,zoneDrag=null,zonePending=null,lastAlert='';
 function renderZones(){const host=$('zoneList');host.replaceChildren();if(!zones.length){const e=document.createElement('span');e.className='small';e.textContent='None yet. Add one around a desk, a cable or a wall it should keep clear of.';host.appendChild(e);return}
@@ -532,7 +561,7 @@ const TRIPS_KEY='summonDeskTripsV1';let tripItems=[];
 try{const t=JSON.parse(localStorage.getItem(TRIPS_KEY)||'[]');if(Array.isArray(t))tripItems=t.filter(x=>x&&x.id).slice(0,50)}catch(_){}
 function mergeTrips(list){let added=false;for(const t of list){if(t&&t.id&&!tripItems.some(q=>q.id===t.id)){tripItems.push(t);added=true;const lab=TRIP_KIND[t.kind]||t.kind,o=TRIP_OUT[t.outcome]||[t.outcome,''];logEvent(lab+': '+o[0],fmt(t.distance_m,1)+' m in '+fmtDur(t.duration_s),o[1]==='bad'?'danger':o[1]==='warn'?'warn':'')}}
  if(added){tripItems.sort((a,b)=>(b.started_at||0)-(a.started_at||0));tripItems=tripItems.slice(0,50);try{localStorage.setItem(TRIPS_KEY,JSON.stringify(tripItems))}catch(_){}renderTrips()}}
-const TRIP_KIND={summon:'Summon',return:'Return to dock',tour:'Room mapping'};
+const TRIP_KIND={place:'To a saved place',summon:'Summon',return:'Return to dock',tour:'Room mapping'};
 const TRIP_OUT={arrived:['Arrived','ok'],stopped:['Stopped','warn'],battery:['Turned back: battery','warn'],'e-stop':['E-stop','bad'],cord:['Cord plugged in','bad'],jam:['Wheel jammed','bad'],blocked:['Boxed in','bad'],hardware:['Hardware problem','bad'],bump:['Bumped into something','bad'],person:['Someone at the desk','warn'],chair:['Chair under the desk','warn'],ended:['Ended',''],replaced:['Replaced by new trip','']};
 function fmtDur(sec){sec=Math.round(+sec||0);return sec>=60?Math.floor(sec/60)+' min '+(sec%60)+' s':sec+' s'}
 // ============ Wheels (the desk's wheel_watch.js): live state on the Manual drive tab, problems on History ============
@@ -677,6 +706,9 @@ function drawPlan(){
  if(trail.length>1){g.strokeStyle='rgba(47,212,176,.5)';g.lineWidth=2*dpr;g.setLineDash([4*dpr,4*dpr]);g.beginPath();trail.forEach((q,i)=>i?g.lineTo(q.x*sx,q.y*sy):g.moveTo(q.x*sx,q.y*sy));if(p)g.lineTo(p.x*sx,p.y*sy);g.stroke();g.setLineDash([])}
  if(p&&s&&Array.isArray(s.lidar)){const cyan=css('--lidar'),warn=css('--warn'),walls=[];for(const h of s.lidar){const a=p.th+(+h.angle)*Math.PI/180,rr=+h.range;if(!Number.isFinite(a)||!Number.isFinite(rr))continue;const x=p.x+Math.cos(a)*rr,y=p.y+Math.sin(a)*rr;if(h.type!=='person'&&!showScan){walls.push({a:+h.angle,r:rr,x,y});continue}g.fillStyle=h.type==='person'?warn:cyan;g.fillRect(x*sx-1.5*dpr,y*sy-1.5*dpr,3*dpr,3*dpr)}
   g.save();g.strokeStyle=g.fillStyle=cyan;g.lineWidth=2*dpr;g.lineCap=g.lineJoin='round';for(const run of joinHits(walls)){g.beginPath();if(run.length<2){g.arc(run[0][0]*sx,run[0][1]*sy,1.2*dpr,0,7);g.fill()}else{run.forEach((q,i)=>i?g.lineTo(q[0]*sx,q[1]*sy):g.moveTo(q[0]*sx,q[1]*sy));g.stroke()}}g.restore()}
+ for(const q of places){const x=q.x*sx,y=q.y*sy;g.save();g.strokeStyle=g.fillStyle=css('--accent');g.lineWidth=1.5*dpr;   // where the desk will stand, keyboard side marked
+  if(Number.isFinite(q.th)){g.save();g.translate(x,y);g.rotate(q.th);const w=1.12*sx,h=.72*sy;g.setLineDash([4*dpr,3*dpr]);g.strokeRect(-w/2,-h/2,w,h);g.setLineDash([]);g.fillRect(-w/2+3*dpr,h/2-3*dpr,w-6*dpr,2*dpr);g.restore()}
+  g.beginPath();g.arc(x,y,3*dpr,0,7);g.fill();g.font=`700 ${11*dpr}px ${css('--mono')}`;g.textAlign=x>Wp*.75?'right':'left';g.textBaseline='middle';const tx=x+(x>Wp*.75?-7:7)*dpr;g.lineWidth=3*dpr;g.strokeStyle=css('--bg');g.strokeText(q.name,tx,y);g.fillText(q.name,tx,y);g.restore()}
  const tx=Number($('x').value),ty=Number($('y').value);
  if(Number.isFinite(tx)&&Number.isFinite(ty)){const px=tx*sx,py=ty*sy,k=10*dpr;g.strokeStyle=css('--accent');g.lineWidth=2*dpr;g.beginPath();g.arc(px,py,k,0,7);g.moveTo(px-k*1.7,py);g.lineTo(px-k*.6,py);g.moveTo(px+k*.6,py);g.lineTo(px+k*1.7,py);g.moveTo(px,py-k*1.7);g.lineTo(px,py-k*.6);g.moveTo(px,py+k*.6);g.lineTo(px,py+k*1.7);g.stroke()}
  if(s&&s.user&&Number.isFinite(+s.user.x)){g.fillStyle=css('--ink');g.beginPath();g.arc(s.user.x*sx,s.user.y*sy,6*dpr,0,7);g.fill();g.strokeStyle=css('--bg');g.lineWidth=2*dpr;g.stroke()}

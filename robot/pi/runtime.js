@@ -14,6 +14,7 @@ const { createWheelWatch } = require('./wheel_watch');
 const { closestGap } = require('./clearance');
 const { createSurfaceMap } = require('./surface_map');
 const { createOfficeLink } = require('./office_link');
+const { createPlaces, openMapPlaces } = require('./places');
 const { shortWalls, ramps } = require('./office_plan');
 const { createWheelCheck } = require('./wheel_check');
 const { stopReason } = require('./stop_reason');
@@ -127,6 +128,7 @@ function loadSim() {
         return { width_m: W * 0.02, height_m: H * 0.02, cell_m: CS * 0.02, gw: GW, gh: GH, rows };
       },
       setZones: function (z) { return setZonesM(z); },
+      goPlace: function (p) { goPlace(p); }, placeCheck: function () { return placeCheck(); },   // saved places (places.js)
       getState: function () {
         return {
           T: T, active: active, estop: estop, cordIn: cordIn,
@@ -241,8 +243,11 @@ function createRuntime({
   const office = officeMap && hwMode ? createOfficeLink({ file: officeMap, room: sim.roomSize(), sync: officeSync }) : null;
   if (office) sim.hwOfficeMap(true);   // lost until it has found itself
   let officeOdom = null;
+  // Saved places (places.js): with the office map they sit next to it and wait until it is loaded; else in the app's own room.
+  let places = office ? null : createPlaces({ file: dataDir === null ? null : path.join(dataDir, 'room-places.json') });
   function officeStep() {              // every tick: pass on whatever the map side has worked out since
     const r = office.poll(officeOdom, nowMs() / 1000); if (!r) return;
+    if (!places && r.cells) places = openMapPlaces(officeMap);
     if (r.plan) { const w = shortWalls(r.plan), up = ramps(r.plan); sim.hwBarriers(w); sim.hwRamps(up); console.log(`Office map: ${w.length} short walls from the drawn floor plan (clear panels, low rail) block the desk; ${up.length} ramps are crossed straight.`); }
     if (r.cells) sim.hwMapCells(r.cells);
     if (r.home) sim.hwHome(r.home.x, r.home.y);
@@ -420,6 +425,7 @@ function createRuntime({
         x: +(p.x * PX).toFixed(2), y: +(p.y * PX).toFixed(2), settled: !!p.settled
       })),
       ...sim.getExtras(),   // keep-out zones, battery plan, alert text, trip log
+      ...(places ? { places: places.list() } : {}),
       ...(lidarView ? { lidar_view: lidarView } : {}),
       // The plan's live LiDAR dots (the browser simulator sends these too): angle from the desk's heading and range from
       // its centre, so the app places each dot exactly. At most ~240 points, to keep the 10-a-second update small.
@@ -453,7 +459,7 @@ function createRuntime({
   function applyCommand(c) {
     if (!c || typeof c.type !== 'string') return;
     // Anything else that moves (or stops) the desk ends follow mode.
-    if (follow.on && ['summon', 'return', 'stop', 'drive', 'learn'].includes(c.type)) follow.stop(c.type === 'stop' ? 'Follow stopped (Stop pressed).' : 'Follow stopped: you gave the desk another job.');
+    if (follow.on && ['summon', 'return', 'stop', 'drive', 'learn', 'place_go'].includes(c.type)) follow.stop(c.type === 'stop' ? 'Follow stopped (Stop pressed).' : 'Follow stopped: you gave the desk another job.');
     if (c.type === 'follow') {
       if (c.on) { tracker.reset(); follow.start(nowMs() / 1000); }
       else if (follow.on) { follow.stop('Follow stopped.'); sim.clickStop(); }
@@ -464,6 +470,7 @@ function createRuntime({
       sim.setUser({ x: c.x / PX, y: c.y / PX, r: 13 });
       sim.clickGo();
     } else if (c.type === 'return') sim.clickBack();
+    else if (c.type.startsWith('place_')) placeCommand(c);
     else if (c.type === 'stop') { sim.clickStop(); wheelCheck.abort('Stop pressed'); }
     else if (c.type === 'wheel_check') {
       const s = sim.getState();
@@ -489,6 +496,22 @@ function createRuntime({
       enabled: true, x: c.x, y: c.y, turn: c.turn, speed: c.speed,
       lastCommandAt: Date.now()   // the sim's 750 ms deadman compares against Date.now(), not nowMs
     });
+  }
+
+  function placeCommand(c) {
+    if (!places) return;
+    if (c.type === 'place_go') { const p = places.get(c.name); if (p) sim.goPlace(p); return; }
+    try {
+      if (c.type === 'place_remove') { places.remove(c.name); return; }
+      const s = sim.getState(), T = s.T, x = sim.getExtras();
+      if (x.localization && x.localization.lost) return sim.setAlert('Not saved: I don\'t know where I am yet.');
+      if (s.active || follow.on || Math.hypot(T.vx, T.vy) * PX > 0.03 || Math.abs(T.w) > 0.05) return sim.setAlert('Not saved: stop the desk first.');
+      const why = sim.placeCheck();
+      if (why === 'ramp') return sim.setAlert('Not saved: this is on a ramp, and I don\'t park there.');
+      places.save(c.name, { x: T.x * PX, y: T.y * PX, th: T.th });
+      if (/^Not saved/.test(x.alert_text)) sim.setAlert('');   // an earlier "Not saved" is no longer true
+      if (why === 'tight') sim.setAlert(`Saved "${c.name}", but something is very close here, so I may not be able to park here by myself. Move the desk a bit further out and save it again.`);
+    } catch (e) { console.error('Places:', e.message); sim.setAlert('Places: not saved (' + e.message + ').'); }
   }
 
   async function pollNow() {

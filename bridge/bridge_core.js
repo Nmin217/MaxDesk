@@ -132,6 +132,18 @@ const server=require('http').createServer((req,res)=>{
       if(!sp||!Array.isArray(sp.list)||!sp.list.includes(name))return send(res,422,{accepted:false,status:'The desk has no map with that name'});
       if(st.active||(st.follow&&st.follow.on)||(Array.isArray(st.wheels)&&st.wheels.some(w=>Math.abs(Number(w&&w.speed_mps))>0.03)))return send(res,409,{accepted:false,status:'Stop the desk first, then change the space',severity:'warn'});
       command={type:'space',name}}
+    // Saved places ("My desk", robot/pi/places.js): save where the desk stands now, drive back onto one, forget one.
+    else if(url==='/v1/place/save'||url==='/v1/place/go'||url==='/v1/place/remove'){
+      const act=url.slice(10),st=browserState||{},L=Array.isArray(st.places)?st.places:null,name=String(body.name||'').replace(/\s+/g,' ').trim(),known=L&&L.find(p=>p.name.toLowerCase()===name.toLowerCase());
+      if(!L)return send(res,409,{accepted:false,status:'Places work with the desk software only, once its map is loaded'});
+      if(!name||name.length>30||/[\u0000-\u001f\u007f]/.test(name))return send(res,422,{accepted:false,status:'Give the place a name of 1 to 30 letters'});
+      if(act!=='save'&&!known)return send(res,422,{accepted:false,status:'There is no place with that name'});
+      if(act!=='remove'&&st.localization&&st.localization.lost)return send(res,409,{accepted:false,status:'The desk does not know where it is yet. Try again in a moment.',severity:'warn'});
+      if(act==='save'){
+        if(st.active||(st.follow&&st.follow.on)||(Array.isArray(st.wheels)&&st.wheels.some(w=>Math.abs(Number(w&&w.speed_mps))>0.03)))return send(res,409,{accepted:false,status:'Stop the desk first, then save the place',severity:'warn'});
+        if(known&&!body.replace)return send(res,409,{accepted:false,status:'There is already a place called '+known.name,severity:'warn',exists:true});
+        if(!known&&L.length>=20)return send(res,422,{accepted:false,status:'20 places is the most. Remove one first.'})}
+      command={type:'place_'+act,name:known?known.name:name}}
     // Wheel problems (2026-12-10): empty the history; reset a jammed wheel once it's fixed. The reset also waits here
     // for the bench setup's mirror (it gets it in its next /v1/real-wheels reply and passes it to the roboRIO).
     else if(url==='/v1/wheels/clear-history')command={type:'wheels_clear'};
@@ -163,15 +175,15 @@ const server=require('http').createServer((req,res)=>{
       :'Simulator page is not connected. Open /simulator and keep it running.'});
     // Enforce the cord interlock before acknowledging or queueing a movement request.
     // Stop and cord plug/unplug commands remain available so the user can stop or clear the interlock.
-    const movementTypes=new Set(['summon','drive','return','learn']);
+    const movementTypes=new Set(['summon','drive','return','learn','place_go']);
     const cordPlugged=browserState?!!browserState.cord?.plugged:!!cordIn;
     const cordInterlock=browserState?!!browserState.cord?.interlock_on:!!$('il').checked;
     if((movementTypes.has(command.type)||(command.type==='follow'&&command.on))&&cordPlugged&&cordInterlock){
       return send(res,409,{accepted:false,status:'Movement refused: desk cord is plugged in. Unplug the cord before moving.',severity:'bad'});
     }
     const now=Date.now();
-    if(['summon','return','learn'].includes(command.type)){
-      const signature=command.type==='summon'?JSON.stringify({type:command.type,x:command.x,y:command.y}):command.type;
+    if(['summon','return','learn','place_go'].includes(command.type)){
+      const signature=command.type==='summon'?JSON.stringify({type:command.type,x:command.x,y:command.y}):command.type==='place_go'?'place:'+command.name:command.type;
       // Reject rapid repeats from repeated taps, stale tabs, or duplicate browser handlers.
       if(signature===lastNavSignature&&now-lastNavAt<2000){
         return send(res,409,{accepted:false,status:'Duplicate navigation command ignored. Wait for the current command to finish.',severity:'warn'});
@@ -180,14 +192,14 @@ const server=require('http').createServer((req,res)=>{
     }
     if(command.type==='stop'){
       // Stop ALWAYS supersedes queued motion commands (even a coalesced repeat); do not let an old joystick packet run after it.
-      pendingCommands=pendingCommands.filter(c=>!['drive','summon','return','learn','follow'].includes(c.type));
+      pendingCommands=pendingCommands.filter(c=>!['drive','summon','return','learn','follow','place_go'].includes(c.type));
       lastNavSignature='';lastNavAt=0;
       // Coalesce repeated Stop clicks for 250 ms, but only while the earlier Stop is still queued.
       if(now-lastStopAt<250&&pendingCommands.some(c=>c.type==='stop'))return send(res,200,{accepted:true,status:'Stop already queued',severity:'info'});
       lastStopAt=now;
-    }else if(['summon','return'].includes(command.type)){
+    }else if(['summon','return','place_go'].includes(command.type)){
       // Navigation commands replace stale manual-drive packets and older navigation requests.
-      pendingCommands=pendingCommands.filter(c=>!['drive','summon','return','learn'].includes(c.type));
+      pendingCommands=pendingCommands.filter(c=>!['drive','summon','return','learn','place_go'].includes(c.type));
     }else if(command.type==='phone_motion'){
       pendingCommands=pendingCommands.filter(c=>c.type!=='phone_motion');   // only the newest matters
     }else if(command.type==='drive'){
@@ -196,7 +208,7 @@ const server=require('http').createServer((req,res)=>{
     }
     const queued={id:nextCommandId++,...command,created_at:Date.now(),epoch:epoch};
     pendingCommands.push(queued);
-    send(res,200,{accepted:true,status:'Command sent to simulator',severity:'info',command_id:queued.id});
+    send(res,200,{accepted:true,status:browserState&&browserState.localization&&browserState.localization.source==='hardware'?'Sent to the desk':'Command sent to simulator',severity:'info',command_id:queued.id});
   });
 });
 server.listen(PORT,'0.0.0.0',()=>{

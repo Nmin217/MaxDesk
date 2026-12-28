@@ -89,9 +89,12 @@ function frontierStep(dt,du){   // called every frame while exploring
   fGoal=null;exploreDone=true;startReturn();setSt(fBlack.length?'Room mapped (some spots were unreachable) - returning to the dock':'Room mapped - returning to the dock','ok')}
 function dest(){
   if(mode==='home')return HOME;
+  if(mode==='place')return placeT;
   if(mode==='tour'){if(frontierMode())return fGoal||{x:T.x,y:T.y};const p=tourPts()[Math.min(tourI,tourPts().length-1)];return{x:p[0],y:p[1]}}
   return user;
 }
+// A saved place ("My desk"): the desk itself drives onto that exact spot and turns the way it stood there. x, y in px; th null = any way round.
+let placeT={x:0,y:0,th:null,name:''},placeOkT=0;
 function mapKey(){return 'summonMap:'+sceneKey}
 function clearMapArrays(){smap.fill(0);seen.fill(0);traffic.fill(0);mapBorn.fill(-1e9);seenAt.fill(-1e9);lfAt=-99;mapChanged=false}   // lfAt: rebuild the matching field from the new map
 function forgetMap(){clearMapArrays();try{localStorage.removeItem(mapKey())}catch(e){}}
@@ -709,7 +712,7 @@ function startTrip(kind){if(trip)endTrip('replaced');progReset();trip={id:Date.n
 function endTrip(outcome){if(!trip)return;
   // A trip that went nowhere (already at the dock, stopped at once) isn't worth a history entry, unless it ended badly.
   if(trip.dist*M_PER_PX<0.05&&time-trip.start<2&&outcome!=='e-stop'&&outcome!=='cord'&&outcome!=='jam'&&outcome!=='hardware'){trip=null;return}
-  trips.unshift({id:trip.id,kind:trip.kind,outcome,started_at:trip.startedAt,duration_s:+(time-trip.start).toFixed(1),
+  trips.unshift({id:trip.id,kind:trip.kind,...(trip.place?{place:trip.place}:{}),outcome,started_at:trip.startedAt,duration_s:+(time-trip.start).toFixed(1),
   distance_m:+(trip.dist*M_PER_PX).toFixed(2),safety_holds:safetyHolds-trip.holds0,battery_used_pct:+Math.max(0,trip.bat0-bat.r).toFixed(1)});trips=trips.slice(0,10);trip=null}
 // Extra state for the phone app; every state producer (simulator page, bridge, Pi runtime) adds this.
 function extraStateJSON(){const need=batteryNeedHome(T.x,T.y),tripNeed=batteryNeedTrip(user.x,user.y);
@@ -798,13 +801,13 @@ function wayRound(Bt,ring,hfa){
 }
 function planOriStart(B,Bt,S){
   const NC=GW*GH,G=_G;G.fill(1e9);_P.fill(-1);_Cl.fill(0);
-  const goHome=mode==='home'||mode==='tour',dd=dest(),gx=dd.x,gy=dd.y;
+  const goHome=mode==='home'||mode==='tour'||mode==='place',dd=dest(),gx=dd.x,gy=dd.y;
   // goal = (cell, orientation). Near you: a ring cell AND the parking orientation for that cell, so the turn to face
   // you is planned (and footprint-checked) on the way in. Cells directly above/below you (table horizontal) are free;
   // other ring cells carry a penalty, so the desk takes them only when the horizontal spots mean a big detour.
   const ring=new Uint8Array(NC),kPk=new Int8Array(NC).fill(-1),gpen=new Float32Array(NC),hfa=new Float32Array(NC);
   for(let c=0;c<NC;c++)hfa[c]=HW_W*Math.max(0,(Math.hypot((c%GW+.5)*CS-gx,((c/GW|0)+.5)*CS-gy)-(goHome?0:76))/CS);
-  if(goHome){const hc=(Math.max(0,Math.min(GH-1,gy/CS|0)))*GW+(Math.max(0,Math.min(GW-1,gx/CS|0)));ring[hc]=1;kPk[hc]=mode==='tour'?-2:0}
+  if(goHome){const hc=(Math.max(0,Math.min(GH-1,gy/CS|0)))*GW+(Math.max(0,Math.min(GW-1,gx/CS|0)));ring[hc]=1;kPk[hc]=mode==='tour'||(mode==='place'&&placeT.th===null)?-2:mode==='place'?((Math.round(placeT.th/DK)%NK)+NK)%NK:0}
   else for(let c=0;c<NC;c++){
     const cx=(c%GW+.5)*CS,cy=((c/GW|0)+.5)*CS,d=Math.hypot(cx-user.x,cy-user.y);
     if(Math.abs(d-70)<6){
@@ -940,6 +943,8 @@ function* planJob(){
       if(r2.length){r=r2;squeeze=true;squeezeUntil=time+3}
     }
   }
+  // The search works in 20 cm squares; a saved place is exact: move the end of the route (and any turn there) onto it.
+  if(mode==='place'&&r.length){const e={x:r[r.length-1].x,y:r[r.length-1].y};if(Math.max(Math.abs(e.x-placeT.x),Math.abs(e.y-placeT.y))<=CS)for(let i=r.length-1;i>=0&&Math.hypot(r[i].x-e.x,r[i].y-e.y)<1;i--){r[i].x=placeT.x;r[i].y=placeT.y}}
   const newGoal=r.length?{x:r[r.length-1].x,y:r[r.length-1].y}:null,dd=dest();
   // Path persistence: keep the current path (and its goal) while it is clear, the destination has not moved, and what is
   // LEFT of it is not much longer than the new plan. Compare against the parking spot the user is at (dest), not the
@@ -1077,7 +1082,7 @@ function batStep(dt){
   else if(charging){bat.r+=.9*dt;bat.a+=.6*dt}
   else{bat.r-=(.03+.35*sp/VMAX+.08*Math.abs(T.w))*dt;bat.a-=(.04+(lifting?.5:0))*dt}
   bat.r=Math.max(0,Math.min(100,bat.r));bat.a=Math.max(0,Math.min(100,bat.a));
-  if(!active&&!estop&&!charging&&mode==='user'&&parkTh===null&&(bat.r<25||bat.a<20||bat.r<batteryNeedHome(T.x,T.y)+BAT_RESERVE+3)){
+  if(!active&&!estop&&!charging&&(mode==='user'||mode==='place')&&parkTh===null&&(bat.r<25||bat.a<20||bat.r<batteryNeedHome(T.x,T.y)+BAT_RESERVE+3)){
     lowT+=dt;if(lowT>=3){startReturn();batAlert('Battery low: the desk went back to the charger.');setSt('Low battery - returning to the dock to charge','warn')}
   }else lowT=0;
 }
@@ -1184,7 +1189,7 @@ const low=true;   // the desk no longer lowers before driving: it stays at the u
 if(estop){active=false;path=[];T.vx=T.vy=T.w=0;manualDrive={...manualDrive,x:0,y:0,turn:0};setSt('E-STOP engaged - click the red button to release','bad')}
 let thTarget=null,rotHere=false;
 if(active){
-  if(mode==='tour'?(!frontierMode()&&du<=8):mode==='home'?du<=3:(du<=80&&(!goal||Math.hypot(T.x-goal.x,T.y-goal.y)<=22||du<=70))){
+  if(mode==='tour'?(!frontierMode()&&du<=8):mode==='home'||mode==='place'?du<=3:(du<=80&&(!goal||Math.hypot(T.x-goal.x,T.y-goal.y)<=22||du<=70))){
    if(mode==='tour'){
      tourI++;rp=0;path=[];trail=[];
      if(tourI>=tourPts().length){startReturn();setSt('Room mapped - returning to the dock','ok')}
@@ -1192,6 +1197,7 @@ if(active){
    }else{
     active=false;endTrip('arrived');
     if(mode==='home'){parkTh=Math.round(T.th/(2*Math.PI))*2*Math.PI;parkT=8;didArrive=false;readyPending=true;setSt('Arrived – back at start, turning to park','ok')}
+    else if(mode==='place'){parkTh=placeT.th===null?null:placeT.th+Math.round((T.th-placeT.th)/(2*Math.PI))*2*Math.PI;parkT=8;placeOkT=0;didArrive=false;readyPending=true;setSt('Arrived at '+placeT.name,'ok')}
     else if(startParking()){didArrive=true;arT=0;readyPending=true;setSt('Arrived – turning to face you','ok')}
     else{didArrive=true;arT=0;readyPending=false;setSt('Ready - you\'re right beside the desk, so it won\'t turn (a corner could swing into you)','ok')}
    }
@@ -1224,7 +1230,7 @@ if(active){
     for(let i=bi;i<=tiLimit;i++){ti=i;if(Math.hypot(path[i].x-T.x,path[i].y-T.y)>look)break}
     const dx=path[ti].x-T.x,dy=path[ti].y-T.y,d=Math.hypot(dx,dy)||1,da=Math.atan2(dy,dx);
     const ca=Math.cos(da),sa=Math.sin(da);
-    let sp=(mode==='home'||mode==='tour')?Math.min(VMAX,8+du*.5):following?Math.min(VMAX,15+Math.max(0,du-60)*1.2):Math.min(VMAX,15+(du-80)*.5),ms=1e9,md=1e9;
+    let sp=(mode==='home'||mode==='tour'||mode==='place')?Math.min(VMAX,8+du*.5):following?Math.min(VMAX,15+Math.max(0,du-60)*1.2):Math.min(VMAX,15+(du-80)*.5),ms=1e9,md=1e9;
     let movingPeopleSeen=0, stillPeopleSeen=0;
     for(const h of hits){
       if(!h.hit)continue;
@@ -1261,7 +1267,7 @@ if(active){
       if(sd===0&&sc>0)setSt('Waiting for person to move','warn');
       else if(ss===0&&sc>0)setSt('Blocked - re-routing','warn');
       else if(sc<.99)setSt(sd<ss?'Slowing - person nearby':'Slowing - obstacle ahead','warn');
-      else setSt('Driving to you','');
+      else setSt(mode==='place'?'Driving to '+placeT.name:'Driving to you','');
     }
   }
   // RETREAT: reverse along the trail we came in on, matching the orientation we had at each crumb
@@ -1331,8 +1337,10 @@ if(rotHere&&!recovery&&thTarget!==null){
 if(!active&&!estop&&parkTh!==null){
   parkT-=dt;
   const err=ang(parkTh,T.th);
-  if(Math.abs(err)<.04||parkT<=0||(following&&mode!=='home')){parkTh=null;w=0}   // following: no turning to face you at every stop
-  else{w=Math.max(-.8,Math.min(.8,err*YAW_GAIN));setSt(mode==='home'?'Parking - turning to face forward at the start':'Parking - turning keyboard side toward you','')}
+  const on=Math.abs(err)<.04;placeOkT=on&&Math.abs(T.w)<.1?placeOkT+dt:0;   // a place: hold the angle for half a second, or it coasts on past it
+  if((on&&(mode!=='place'||placeOkT>=.5))||parkT<=0||(following&&mode!=='home')){parkTh=null;w=0}   // following: no turning to face you at every stop
+  else if(on)w=0;
+  else{w=Math.max(-.8,Math.min(.8,err*YAW_GAIN));setSt(mode==='place'?'Turning to park at '+placeT.name:mode==='home'?'Parking - turning to face forward at the start':'Parking - turning keyboard side toward you','')}
 }
 
 // Tour: skip a waypoint that has no route for 5 s
@@ -1430,7 +1438,7 @@ batStep(dt);
 // Trip distance, and the "always enough to get home" rule while travelling.
 if(trip){trip.dist+=Math.hypot(T.x-trip.lx,T.y-trip.ly);trip.lx=T.x;trip.ly=T.y;if(!active&&parkTh===null)endTrip('ended')}
 if(!HWIN){if(time-homeDistAt>1)computeHomeDist()}else{if(!homeDistG&&time-homeDistAt>1)homeDistG=homeDistJob(2);if(homeDistG&&homeDistG.next().done)homeDistG=null}
-if(active&&!estop&&(mode==='user'||mode==='tour')&&time-batCheckAt>.5){batCheckAt=time;
+if(active&&!estop&&(mode==='user'||mode==='tour'||mode==='place')&&time-batCheckAt>.5){batCheckAt=time;
   if(bat.r<batteryNeedHome(T.x,T.y)+BAT_RESERVE){const wasExploring=mode==='tour'&&frontierMode();endTrip('battery');batAlert('Battery low: heading back to the charger. It won\'t come to you until it has charged.');startReturn();setSt('Battery low - heading back to the charger','warn');if(wasExploring){resumeExplore=true;batAlert(manualDock()?'Battery low: plug me in at the dock. Unplug me once I\'m charged and I\'ll carry on learning the room.':'Battery low: charging, then I\'ll carry on learning the room.')}}}
 // Recharge and resume: an exploration the battery cut short carries on from where it was once the desk is back to 80%.
 if(resumeExplore&&!active&&!estop&&dockedNow()&&!cordLock()&&bat.r>=80)startTour(true);
@@ -1447,8 +1455,8 @@ if($('ar').checked&&didArrive&&mode==='user'&&!active&&!estop&&parkTh===null){
   const dh=userH-deskH, still=Math.hypot(T.vx,T.vy)<3&&Math.abs(T.w)<.05;
   if(!estop&&Math.abs(dh)>1e-4&&still)deskH+=Math.sign(dh)*Math.min(Math.abs(dh),LIFT*dt);
   if(!active&&!estop&&readyPending){
-    if(parkTh!==null)setSt(mode==='home'?'Parking - turning to face forward at the start':'Parking - turning keyboard side toward you','');
-    else{setSt((mode==='home'?(charging?'Ready - docked and charging, desk at ':'Ready - back at start, desk at '):'Ready - parked facing you, desk at ')+Math.round(deskH*100)+' cm','ok');readyPending=false}
+    if(parkTh!==null)setSt(mode==='place'?'Turning to park at '+placeT.name:mode==='home'?'Parking - turning to face forward at the start':'Parking - turning keyboard side toward you','');
+    else{setSt((mode==='home'?(charging?'Ready - docked and charging, desk at ':'Ready - back at start, desk at '):mode==='place'?'Ready - at '+placeT.name+', desk at ':'Ready - parked facing you, desk at ')+Math.round(deskH*100)+' cm','ok');readyPending=false}
   }
 }
 
@@ -1490,6 +1498,7 @@ if(held&&active&&!estop&&!recovery&&low&&du>(mode==='user'?80:10))setSt('Safety 
 if(active&&!estop&&!locLost&&!cordLock()){
   if(Math.hypot(T.x-progX,T.y-progY)>15||du<progDu-15){progX=T.x;progY=T.y;progDu=Math.min(progDu,du);progT=0}else progT+=dt;
   if(progT>BOXED_T){const msg=mode==='home'&&!path.length?"I can't get to the dock: something is on it or in the way (someone standing there?). Clear it, then press Return again - I'm boxed in until then"
+    :mode==='place'&&!path.length&&!noWay?"I can't get to "+placeT.name+": something is on it or in the way. Clear it, then tap it again"
     :noWay&&barCells.length?"I can't get there: the short walls leave no opening wide enough for the desk. Drive me through by hand, or pick another spot"
     :"I'm boxed in - clear the space around me, then call me again";
     active=false;path=[];recovery=null;stuckTime=0;endTrip('blocked');cx=cy=w=0;setSt(msg,'bad');batAlert(msg);progReset()}
@@ -1707,8 +1716,27 @@ cv.addEventListener('pointermove',e=>{const p=pos(e);if(blockDrag){const b=block
 function finishCanvasDrag(){drag=false;blockDrag=null}
 cv.addEventListener('pointerup',finishCanvasDrag);cv.addEventListener('pointercancel',finishCanvasDrag);
 
-$('go').onclick=()=>{resumeExplore=false;manualDrive.enabled=false;manualDrive.x=manualDrive.y=manualDrive.turn=0;if(cordBlocks()||hwBlocks())return;if(locLost){batAlert('Lost: finding my position first. Try again in a moment.');setSt('Lost: finding my position first','bad');return}if(!estop){const need=batteryNeedTrip(user.x,user.y)+BAT_RESERVE;if(bat.r<need){batAlert('Not enough battery to reach you and get back to the charger: needs '+Math.ceil(need)+'%, has '+Math.floor(bat.r)+'%.');
-  if(charging||dockedNow()){setSt('Charging - needs '+Math.ceil(need)+'% for that trip','warn')}else{startReturn();setSt('Battery too low for that trip - returning to the charger','warn')}return}}parkTh=null;mode='user';didArrive=false;arT=0;trail=[];retreats=0;waitT=0;if(estop){setSt('E-stop engaged - release it first','bad');return}startTrip('summon');active=true;peakA=0;rp=0;minGap=1e9;stuckTime=0;recovery=null;recoveryT=0;stuckWindowT=0;stuckCmdTransT=0;stuckCmdRotT=0;stuckWindowX=T.x;stuckWindowY=T.y;stuckWindowTh=T.th;headTarget=T.th;headState='SETTLED';setSt('Request sent…','')};
+// Is there enough battery to get to x, y (px) and back to the charger? If not: say so, go and charge, and answer false.
+function tripBatteryOk(x,y,where){const need=batteryNeedTrip(x,y)+BAT_RESERVE;if(bat.r>=need)return true;
+  batAlert('Not enough battery to reach '+where+' and get back to the charger: needs '+Math.ceil(need)+'%, has '+Math.floor(bat.r)+'%.');
+  if(charging||dockedNow()){setSt('Charging - needs '+Math.ceil(need)+'% for that trip','warn')}else{startReturn();setSt('Battery too low for that trip - returning to the charger','warn')}return false}
+function tripReset(){didArrive=false;arT=0;trail=[];retreats=0;waitT=0;peakA=0;rp=0;minGap=1e9;stuckTime=0;recovery=null;recoveryT=0;stuckWindowT=0;stuckCmdTransT=0;stuckCmdRotT=0;stuckWindowX=T.x;stuckWindowY=T.y;stuckWindowTh=T.th;headTarget=T.th;headState='SETTLED'}
+// Drive onto a saved place (metres; th = the way the desk stood there, null = any). Same refusals as a summon.
+function goPlace(p){
+  resumeExplore=false;manualDrive.enabled=false;manualDrive.x=manualDrive.y=manualDrive.turn=0;
+  if(cordBlocks()||hwBlocks())return;
+  if(estop){setSt('E-stop engaged - release it first','bad');return}
+  if(locLost){batAlert('Lost: finding my position first. Try again in a moment.');setSt('Lost: finding my position first','bad');return}
+  const x=p.x/M_PER_PX,y=p.y/M_PER_PX,name='"'+p.name+'"',c=(y/CS|0)*GW+(x/CS|0);
+  if(!(x>=HH&&x<=W-HH&&y>=HH&&y<=H-HH)){batAlert(name+' is outside the map.');return}
+  if(rampRisk&&rampZ[c]){batAlert(name+' is on a ramp: I don\'t park there.');return}
+  if(!tripBatteryOk(x,y,name))return;
+  placeT={x,y,th:Number.isFinite(p.th)?p.th:null,name};parkTh=null;path=[];goal=null;mode='place';startTrip('place');trip.place=p.name;active=true;tripReset();setSt('Going to '+name,'')}
+// Could the desk drive itself onto the spot it stands on now? '' = yes, else why not ('ramp', 'tight').
+function placeCheck(){
+  const c=Math.max(0,Math.min(GH-1,T.y/CS|0))*GW+Math.max(0,Math.min(GW-1,T.x/CS|0));if(rampRisk&&rampZ[c])return 'ramp';
+  const k=((Math.round(T.th/DK)%NK)+NK)%NK;return buildBlocked(buildOccupancy(),KERN_TIGHT,MG_TIGHT,false)[k&7][c]?'tight':''}
+$('go').onclick=()=>{resumeExplore=false;manualDrive.enabled=false;manualDrive.x=manualDrive.y=manualDrive.turn=0;if(cordBlocks()||hwBlocks())return;if(locLost){batAlert('Lost: finding my position first. Try again in a moment.');setSt('Lost: finding my position first','bad');return}if(!estop&&!tripBatteryOk(user.x,user.y,'you'))return;parkTh=null;mode='user';didArrive=false;arT=0;trail=[];retreats=0;waitT=0;if(estop){setSt('E-stop engaged - release it first','bad');return}startTrip('summon');active=true;peakA=0;rp=0;minGap=1e9;stuckTime=0;recovery=null;recoveryT=0;stuckWindowT=0;stuckCmdTransT=0;stuckCmdRotT=0;stuckWindowX=T.x;stuckWindowY=T.y;stuckWindowTh=T.th;headTarget=T.th;headState='SETTLED';setSt('Request sent…','')};
 $('back').onclick=startReturn;
 $('stop').onclick=()=>{resumeExplore=false;endTrip('stopped');manualDrive.enabled=false;manualDrive.x=manualDrive.y=manualDrive.turn=0;didArrive=false;arT=0;active=false;path=[];recovery=null;stuckTime=0;setSt('Stopped','warn')};
 $('rst').onclick=()=>{forgetMap();sceneKey=BASE_SCENE;reset();clearMapArrays();loadMap()};
