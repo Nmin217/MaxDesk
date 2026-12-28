@@ -18,7 +18,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for d in ("..", "../belly_pan", "../bumper", "../camera_mount", "../charge_plug", "../corner_cap", "../estop_mount", "../leg_plate",
-          "../spark_max_mount", "../under_desk_lidar"):
+          "../pi5_mount", "../spark_max_mount", "../under_desk_lidar"):
     sys.path.insert(0, os.path.join(HERE, d))
 import belly_pan  # noqa: E402
 import bumper_unit as bu  # noqa: E402
@@ -28,7 +28,9 @@ import charge_plug  # noqa: E402
 import corner_cap  # noqa: E402
 import estop_mount  # noqa: E402
 import leg_plate  # noqa: E402
+import pi5_mount  # noqa: E402
 import spark_max_mount  # noqa: E402
+import stack_roof  # noqa: E402
 import under_desk_lidar as ud  # noqa: E402
 from cadkit import IN, Checks, overlap, shade  # noqa: E402
 
@@ -106,6 +108,42 @@ def frame():
                 add(f"{m} {n} SPARK MAX {'AB'[i > 0]}", at(cq.Workplane("XY").box(35, 70, 25.5, centered=(True, True, False)), x + i * 19.6 / IN, y, Z1 + 6), "#30353b")
 
 
+def pi_stack():
+    """[(name, solid, colour)], z = 0 on the belly pan. Bottom to top: mount, Pi 5 + cooler, terminal HAT, CAN HAT, roof.
+    The boards' connectors are simplified; the gap between the two HATs is a GUESS (17 mm standoffs, like the first gap)."""
+    def block(x, y, w, d, z, h):
+        return cq.Workplane("XY").box(w, d, h, centered=(True, True, False)).translate((x, y, z))
+
+    def board(cx, w, d, z, t=1.6):
+        return block(cx, 0, w, d, z, t).edges("|Z").fillet(3).cut(cq.Workplane("XY", origin=(0, 0, z)).pushPoints(H).circle(1.35).extrude(t))
+
+    def posts(z, h):
+        return cq.Workplane("XY", origin=(0, 0, z)).pushPoints(H).polygon(6, 5).extrude(h)
+    H, gap = pi5_mount.PI_HOLES, 17.0
+    hat = -pi5_mount.PI_L / 2 + stack_roof.HAT_L / 2                 # middle of a HAT
+    z1 = pi5_mount.PLATE_T + pi5_mount.POST_H
+    z2 = z1 + 1.6 + gap
+    z3 = z2 + 1.6 + gap
+    top = z3 + 1.6
+    brass, black, green = "#c9a227", "#23272c", "#2e9e5b"
+    pins = hat, pi5_mount.PI_HOLE_DY / 2
+    ports = block(34.5, -18, 21, 16, z1 + 1.6, 13.5).union(block(34, 0.5, 18, 15, z1 + 1.6, 15.5)).union(block(34, 18.5, 18, 15, z1 + 1.6, 15.5))
+    roof = stack_roof.build()[0].translate((hat, 0, top))
+    return [("Pi stack: printed mount", pi5_mount.build(), "#e07b2a"),
+            ("Pi stack: Raspberry Pi 5", board(0, pi5_mount.PI_L, pi5_mount.PI_W, z1), "#1e8449"),
+            ("Pi stack: Pi USB and network ports", ports, "#b9c0c8"),
+            ("Pi stack: Pi cooler", block(-9, -2, 50, 38, z1 + 1.6, 13.7), "#8d99a6"),
+            ("Pi stack: standoffs, lower", posts(z1 + 1.6, gap), brass),
+            ("Pi stack: tall header, lower", block(*pins, 51, 5, z1 + 1.6, gap), black),
+            ("Pi stack: terminal HAT", board(hat, 65, 56.5, z2), "#1b4f9c"),
+            ("Pi stack: terminal HAT screw terminals", block(hat, -20, 48, 8, z2 + 1.6, 10).union(block(hat, 15, 48, 8, z2 + 1.6, 10)), green),
+            ("Pi stack: standoffs, upper", posts(z2 + 1.6, gap), brass),
+            ("Pi stack: tall header, upper", block(*pins, 51, 5, z2 + 1.6, gap), black),
+            ("Pi stack: CAN HAT", board(hat, 65, 56.5, z3), "#1b4f9c"),
+            ("Pi stack: CAN HAT screw terminals", block(hat + 26, -6, 8, 24, top, 10), green),
+            ("Pi stack: printed roof", roof, "#e07b2a")]
+
+
 def pan():
     s = belly_pan.solids()
     x0 = (W - belly_pan.PAN_W) / 2                # the pan's own x runs the other way: seen from behind the desk
@@ -114,7 +152,28 @@ def pan():
     def put(p, x, y, z):
         return turn(p, 180).translate(((W - x0 - x) * IN, -y * IN, z))
     add("belly pan", put(s["belly_pan"], 0, 0, Z0 - t), "#c3ccd6")
+    trays = {"Main breaker": "breaker_plate", "Fuse tray": "tie_tray", "Pi power module": "tie_tray", "USB hub": "usb_hub_tray"}
     for p in belly_pan.PARTS:
+        first = p["n"].split("\n")[0]
+        if first == "Pi 5 stack":
+            for n, q, k in pi_stack():
+                assert q.val().BoundingBox().zmax <= p["h"] * IN, n     # the room kept for it on the pan
+                add(n, put(q, p["x"], p["y"], Z0), k)
+            continue
+        if first in trays:                                              # the real printed tray, the bought thing on it as a block
+            q = s[trays[first]]
+            t2 = q.val().BoundingBox().zmax
+            add(first + ": printed tray", put(q, p["x"], p["y"], Z0), "#e07b2a")
+            add(first, put(cq.Workplane("XY").box(p["w"] * IN - 18, p["d"] * IN - 18, p["h"] * IN - t2, centered=(True, True, False)), p["x"], p["y"], Z0 + t2), p["c"])
+            continue
+        if first == "PDH":
+            for k in (-1, 1):
+                q = s["pdh_cradle"]
+                add(f"PDH cradle {'left' if k > 0 else 'right'}", put(q if k > 0 else turn(q, 180), p["x"] + k * belly_pan.PDH_L / 2 / IN, p["y"], Z0), "#e07b2a")
+            f = belly_pan.PC_FLOOR
+            add("PDH", put(cq.Workplane("XY").box(belly_pan.PDH_L, belly_pan.PDH_W, p["h"] * IN - f, centered=(True, True, False)),
+                           p["x"], p["y"], Z0 + f), p["c"])
+            continue
         b = cq.Workplane("XY").box(p["w"] * IN, p["d"] * IN, p["h"] * IN, centered=(True, True, False))
         add(p["n"].replace("\n", " "), put(b, p["x"], p["y"], Z0), p["c"])
     cr = s["battery_cradle"]
@@ -192,7 +251,7 @@ def CAMERA_TURN(p):
 
 
 # pairs that touch or sit inside each other on purpose, or are simplified blocks of one bought thing
-FINE = (("module", "motor"), ("module", "wheel"), ("module", "corner cap"), ("corner cap", "LiDAR tower"), ("LiDAR tower", "LiDAR"), ("PDH", "PDH"), ("Battery", "battery cradle"),
+FINE = (("module", "motor"), ("module", "wheel"), ("module", "corner cap"), ("corner cap", "LiDAR tower"), ("LiDAR tower", "LiDAR"), ("Pi stack", "Pi stack"), ("Battery", "battery cradle"),
         ("SPARK holder", "SPARK MAX"))
 
 
@@ -236,9 +295,9 @@ def pictures():
             ("low LiDAR", "front left LiDAR", (.02, .13)), ("swerve module", "front right module", (-.13, -.06)), ("desk leg", "right desk leg", (.12, .02)),
             ("battery", "Battery", (-.11, .1)), ("bumper bar", "desk right bumper trim", (.06, -.1)))),
         ("whole_desk_frame", low, 38, 60, "The frame from behind, without the legs and the top", (
-            ("battery", "Battery", (.0, .16)), ("PDH", "PDH", (.02, .15)), ("contactor", "Contactor", (.0, -.19)), ("main breaker", "Main breaker (printed plate)", (.07, -.2)),
-            ("fuses", "Fuse tray (Pi, hub, E-stop coil)", (.05, -.14)), ("Pi 5", "Pi 5 stack (pi5_mount)", (.05, .17)), ("Pi power", "Pi power module (tray)", (.09, -.12)),
-            ("USB hub", "USB hub (tray)", (.09, .12)), ("charging socket", "charging holder", (-.1, -.17)), ("SPARK MAXes", "front left SPARK MAX A", (.03, .12)),
+            ("battery", "Battery", (.0, .16)), ("PDH", "PDH", (.02, .15)), ("contactor", "Contactor", (.0, -.19)), ("main breaker", "Main breaker", (.07, -.2)),
+            ("fuses", "Fuse tray", (.05, -.14)), ("Pi 5", "Pi stack: printed roof", (.05, .17)), ("Pi power", "Pi power module", (.09, -.12)),
+            ("USB hub", "USB hub", (.09, .12)), ("charging socket", "charging holder", (-.1, -.17)), ("SPARK MAXes", "front left SPARK MAX A", (.03, .12)),
             ("leg plate (draft)", "right leg plate (draft)", (.05, .19)), ("low LiDAR", "back right LiDAR", (-.12, .02)))),
         ("whole_desk_under", top, -42, -72, "Looking up at the underside of the desk top, front edge nearest", (
             ("camera", "camera", (0, -.15)), ("E-stop", "E-stop button", (0, .16)), ("upper LiDAR", "high_fr LiDAR", (.03, -.17)), ("upper LiDAR", "high_bl LiDAR", (.12, .08)),

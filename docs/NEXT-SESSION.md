@@ -11,7 +11,7 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 - Owner's order for the day: CAD first, then the rest: **fix the parts list**, second LiDAR in `pi_bench.js`, saved Places in the real app.
 - New in `hardware/cad/`, each with a `FIT.md`; **nothing printed or cut yet:** `under_desk_lidar/` (print 2), `estop_mount/` (1), `charge_plug/` (holder + grip),
-  `bumper/` (14 units, seven sliding bars), `leg_plate/` (DRAFT), `whole_desk/` (STEP, pictures, clash check of 99 parts: none).
+  `bumper/` (14 units, seven sliding bars), `leg_plate/` (DRAFT), `whole_desk/` (STEP, pictures, clash check of 117 parts, and `whole_desk_3d.html`: a 3D view for the browser: none).
 - **Owner must measure the desk leg:** four M8 holes (both spacings), thread depth, column front to back, column's middle to the top's back edge; also the
   top's thickness and the crossbeam/brackets under it. Then `leg_plate.py` and `COL_Y` in `whole_desk.py`.
 - **Belly pan is now 1/4 in POLYCARBONATE** (owner: easier to cut), not 1/8 in aluminium. Leg plates stay 1/4 in aluminium. Update the sheet.

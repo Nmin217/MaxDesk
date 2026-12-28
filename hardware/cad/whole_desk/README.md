@@ -4,9 +4,11 @@
 ![frame](whole_desk_frame.png)
 ![under](whole_desk_under.png)
 
-`whole_desk.step` opens in Onshape (free), Fusion or FreeCAD. `python3 whole_desk.py --check` tests every part against every other (99 parts, 28 Dec: no clashes).
+**Turn it round yourself:** download `whole_desk_3d.html` and open it in a browser (made by `make_viewer.py`; run it again after a change).
 
-- Orange = our prints. Bought parts are plain blocks of the right size.
+`whole_desk.step` opens in Onshape (free), Fusion or FreeCAD. `python3 whole_desk.py --check` tests every part against every other (117 parts, 28 Dec: no clashes).
+
+- Orange = our prints. Bought parts are plain blocks of the right size; the Pi stack shows its boards one by one, with simplified connectors.
 - **Not in it:** wires, the desk's own crossbeam and the brackets under its top (not measured: a side bumper unit or a LiDAR bracket may have to move), most bolts.
-- **Guesses:** leg position (12 in from the back), desk top 1 in thick, height 29 in, contactor, breaker and fuse sizes.
+- **Guesses:** leg position (12 in from the back), desk top 1 in thick, height 29 in, contactor, breaker and fuse sizes, 17 mm between the two HATs.
 - The camera base's front edge is 1-1/2 in in from the desk's front edge, behind the bumper bar.
