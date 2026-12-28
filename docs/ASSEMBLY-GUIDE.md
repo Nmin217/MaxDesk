@@ -168,7 +168,7 @@ See it built in 3D, step by step with the sizes labelled: https://claude.ai/arti
 10 A mini fuses, SPARK holders, spiral wrap, zip ties.
 
 1. **Trays:** screw/rivet the printed trays to the belly pan; the PDH, Pi stack and Pi power module go on trays, never
-   straight on the aluminium.
+   straight on the pan.
    Where everything sits: `hardware/cad/belly_pan/belly_pan_layout.png`. The PDH's own bolt holes are broken: it sits in two
    printed end cradles.
 2. **Battery:** a printed cradle at each end, the strap over the top.
@@ -205,7 +205,7 @@ Then battery on: every SPARK LED lights, the Pi boots.
 2. **Upper pair** (when you buy them): the printed brackets (`hardware/cad/under_desk_lidar/FIT.md`) screwed under the desk top at front-right and back-left;
    the LiDAR hangs upside down, its window clear of the edge. 6 ft USB cables down to the hub, with slack for the
    desk-top movement.
-3. **Hub:** on a tray, 12 V in from its PDH channel (stage 4.5), its USB cable to a blue USB 3 port on the Pi.
+3. **Hub:** on a tray, 12 V in through its own inline fuse from the breaker's output, not the PDH (stage 4.5), its USB cable to a blue USB 3 port on the Pi.
 4. **Names:** plug each LiDAR into a fixed hub port, then set up the names in `robot/pi/README.md` ("LiDARs").
 5. **Settings:** list only the LiDARs fitted, with measured positions, in `~/.maxdesk/desk.json`
    (`docs/PI5-SETUP.md` step 6).

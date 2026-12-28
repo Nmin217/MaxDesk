@@ -10,6 +10,17 @@ Where each part sits: `hardware/cad/belly_pan/belly_pan_layout.png`. How to buil
 2. Rings and tools off your hands and wrists. A spanner across the battery's two posts will weld itself on.
 3. Connect the battery **last**. Black first when connecting, red first when disconnecting.
 
+## What stays, what gets longer
+Each module keeps its own 2 SPARKs beside it, so only the wires that cross the frame change.
+
+| Wires | Do this |
+|---|---|
+| Motor (3 thick wires) and encoder cables, module to SPARK | **Leave as is.** Don't cut or splice them. Check on the bench first: the holder's middle is 7 in from the frame's back or front edge |
+| CAN between the 2 SPARKs of one module | Leave as is |
+| CAN from corner to corner, to the Pi and to the PDH | Longer: splice in CAN wire with WAGO 221-412 |
+| Power, PDH to SPARK (8) | Reuse a lead that reaches. Too short: make a new one-piece 12 AWG lead, Powerpole at the SPARK end. No WAGOs here |
+| Battery cables | Reuse if they reach. Too short: new cable with ring lugs, never a splice |
+
 ## Every power wire
 Lengths are estimates from the drawing. Lay a string along the real path, add 6 in, then cut.
 
@@ -63,7 +74,7 @@ Each is a loop from a GPIO pin, through normally-closed contacts, back to a GND 
 1. **Battery unplugged, fuses out, breaker off.** Meter on ohms:
    - CAN yellow to green: **about 60**. 120 = one terminator off, near 0 = a short, nothing = a break.
    - Red to black at the PDH and at each SPARK lead: not near 0 (it may start low and climb).
-   - Battery + cable to the aluminium pan, and battery - cable to the pan: no connection.
+   - Battery + cable to the aluminium frame, and battery - cable to the frame: no connection.
    - Each signal loop beeps, and stops when you press its switch.
 2. **Pull the 40 A breakers out of the PDH.** Connect the battery, breaker on. Nothing should get warm or smell.
 3. Put fuse 8 in: the contactor clicks and the PDH lights. Press the E-stop: click, PDH dark. Release: it comes back.
