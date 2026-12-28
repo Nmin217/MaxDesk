@@ -20,7 +20,7 @@ const LOW_H = 0.25, DESK_TOP_H = 0.76;                   // low LiDARs' height; 
 const SENSORS = require('../../robot/pi/frames').getFrame().lidars.filter(u => u.layer === 'low').map(u => [u.x, u.y]);
 
 function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -95 * PX, heading: Math.PI / 2 },
-  slip = { scale: 0.02, yawPerM: 0.01 }, rays = 180, maxRange = 6, scanHz = 10, noise = 0.01, seed = 1, units = null, sensors = SENSORS } = {}) {
+  slip = { scale: 0.02, yawPerM: 0.01 }, rays = 180, maxRange = 6, scanHz = 10, noise = 0.01, seed = 1, units = null, sensors = SENSORS, outline = [HALF_FWD, HALF_LEFT] } = {}) {
   const kin = S.createKinematics(modules.map(m => ({ x: m.x, y: m.y })));
   room = { ...room, circs: [...room.circs] };   // our own list, so a person can be added without changing ROOM
   let person = null;
@@ -94,7 +94,7 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
   function touching() {   // the true desk outline overlapping furniture (sampled along its edges)
     const c = Math.cos(pose.heading), s = Math.sin(pose.heading);
     for (let k = 0; k <= 20; k++) for (const [u, v] of [[-1, 2 * k / 20 - 1], [1, 2 * k / 20 - 1], [2 * k / 20 - 1, -1], [2 * k / 20 - 1, 1]]) {
-      const lx = u * HALF_FWD, ly = v * HALF_LEFT, x = pose.x + c * lx - s * ly, y = pose.y + s * lx + c * ly;
+      const lx = u * outline[0], ly = v * outline[1], x = pose.x + c * lx - s * ly, y = pose.y + s * lx + c * ly;
       if (room.grid) { const g = room.grid, i = Math.floor(x / g.cell), j = Math.floor((y + room.h) / g.cell); if (i >= 0 && j >= 0 && i < g.w && j < g.h && g.wall[j * g.w + i]) return true; }
       const hits = o => (o.z0 || 0) < DESK_TOP_H;   // the desk's body reaches from the floor to its top
       if (room.rects.some(r => hits(r) && x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1) || room.circs.some(q => hits(q) && Math.hypot(x - q.x, y - q.y) < q.r)) return true;

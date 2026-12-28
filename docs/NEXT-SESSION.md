@@ -22,6 +22,12 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   `bumper/` (14 units, seven sliding bars), `leg_plate/` (DRAFT), `whole_desk/` (STEP, pictures, clash check of 180 parts, and `whole_desk_3d.html`: a 3D view for the browser: none).
 - **Owner must measure the desk leg:** four M8 holes (both spacings), thread depth, column front to back, column's middle to the top's back edge; also the
   top's thickness and the crossbeam/brackets under it. Then `leg_plate.py` and `COL_Y` in `whole_desk.py`.
+- **Second LiDAR works in `pi_bench.js`, laptop sim only (28 Dec).** Add `--lidar2 <by-id port>` to the start command (needs `--lidar-at` too). Taken to be on the
+  back-right corner facing BACK (`--lidar2-at -0.216,-0.216 --yaw2 180`). Either one silent 0.5 s = it stops. Code `robot/pi/bench_eyes.js`; compare with
+  `node tools/two_lidar_sim.js`: one LiDAR backs into a bin in its blind wedge, two stop 0.34 m short; someone walking round is lost ~0.9 s with one, 0 with two.
+  - Mounting: within ~2 deg and ~3 cm of what the software is told. **Both plugged in the same way** (both straight into the Pi): one arriving 0.05 s later than
+    the other put the map position off by 17 cm instead of 6.
+  - Not on the robot yet: the second one's own blind wedge is assumed, and the Pi's speed with two is not timed.
 - **Battery plug: SB120 with 4 AWG for the final desk** (owner has a crimper and parts at the Refinery, 28 Dec); the bench frame keeps its SB50 plugs. The PDH's big + and - are lever clamps for one bare wire each (REV docs), no lugs. `docs/WIRING.md` changed for both.
 - **Belly pan is now 1/4 in POLYCARBONATE** (owner: easier to cut), not 1/8 in aluminium. Leg plates stay 1/4 in aluminium.
 - On the frame the legs start 5 in off the floor: if the feet are ~1-1/4 in (guess) the desk's lowest height goes from ~27 to ~31 in. Owner will measure

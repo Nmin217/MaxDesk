@@ -40,6 +40,9 @@
  * is added to every distance for safety). Driving slows from 1.0 m and stops 0.3 m before anything in the way;
  * turning on the spot stops if anything is within 0.3 m of the corners. LiDAR silent for 0.5 s = no driving.
  * Only what the LiDAR's slice sees: low things under it (a foot, a cable) are NOT seen.
+ * SECOND LiDAR (2026-12-28): add --lidar2 <port>. It is taken to sit on the back-right corner facing back; otherwise
+ * say so with --lidar2-at x,y and --yaw2 deg. Both are merged (robot/pi/bench_eyes.js). Either one silent for 0.5 s =
+ * no driving. Needs --lidar-at too. Laptop test: node tools/two_lidar_sim.js
  * MANUAL OVERRIDE: hold LB as well as RB = drive with the wall stop off (and with no LiDAR data), at HALF speed, to
  * get out of a tight spot. Let go of LB and the wall stop is back.
  *
@@ -371,7 +374,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     if (ov) { const k = 0.5 * maxSpeed / top; return { k, kw: k }; }   // half the normal speed, however fast Drive speed is
     const g = guard();
     if (!g || !(g.ageS <= GUARD.staleS)) {
-      if (t - lastGuardSay > 1) { lastGuardSay = t; say('Wall stop: no LiDAR data, not moving.'); }
+      if (t - lastGuardSay > 1) { lastGuardSay = t; say(g && g.silent ? `Wall stop: no data from the ${g.silent} LiDAR, not moving.` : 'Wall stop: no LiDAR data, not moving.'); }
       return { k: 0, kw: 0 };
     }
     // faster = start braking further ahead (the same 0.3 m / 1 m at the normal 0.67 m/s)
@@ -732,15 +735,8 @@ function main() {
   if (used) console.log(`Wheel zeros from ${deskFile}: ` + mods.map(m => `${m.name} ${-m.zeroPointsDeg}`).join(', ') + ' (angleOffsetDeg)');
   // Follow mode's LiDAR (optional): the same person-picking as tools/bench_follow.js, fed ~10 scans a second.
   let follow = null, lidar = null, guardFn = null, followResetFn = null, poseFn = () => null, followPickFn = null, followSpeedFn = null;
-  let odomFn = () => null, slam = null, slamFix = null, slamOdom = null, plannerFn = null, saveMap = () => {}, savedTurns = -1, mapFile = null;
-  // The map pose NOW: the last LiDAR-fitted pose plus the wheels' move since that LiDAR turn (10 turns/s, 50 steps/s).
-  const mapPoseNow = () => {
-    if (!slam || !slamFix || !slamOdom) return null;
-    const O = odomFn(); if (!O) return slamFix.pose;
-    const c0 = Math.cos(slamOdom.h), s0 = Math.sin(slamOdom.h), dx = O.x - slamOdom.x, dy = O.y - slamOdom.y;
-    const fx = dx * c0 + dy * s0, fy = -dx * s0 + dy * c0, M = slamFix.pose, c = Math.cos(M.h), s = Math.sin(M.h);
-    return { x: M.x + fx * c - fy * s, y: M.y + fx * s + fy * c, h: M.h + (O.h - slamOdom.h) };
-  };
+  let odomFn = () => null, slam = null, eyes = null, plannerFn = null, saveMap = () => {}, savedTurns = -1, mapFile = null;
+  const mapPoseNow = () => (eyes ? eyes.mapPose() : null);
   const lidarPort = opt('--follow-lidar', '') || opt('--lidar', '');
   if (lidarPort) {
     const { createLidarBus } = require(path.join(__dirname, '..', 'robot', 'pi', 'lidar_bus.js'));
@@ -754,10 +750,16 @@ function main() {
     if (at && (at.length !== 2 || !at.every(Number.isFinite))) { console.error('--lidar-at x,y (metres from the frame centre)'); process.exit(2); }
     const unit = { name: 'bench', port: lidarPort, layer: 'low', x: at ? at[0] : mount.x, y: at ? at[1] : mount.y,
       yaw: +opt('--yaw', '0') * Math.PI / 180, upsideDown: false };
-    lidar = createLidarBus({ units: [unit], sim: lidarPort === 'sim', log: m => console.log(m) });
+    // The second one: its place must be known, and so must the first one's, or the two scans don't line up.
+    const port2 = opt('--lidar2', ''), at2 = opt('--lidar2-at', `${-HALF},${-HALF}`).split(',').map(Number), yaw2 = +opt('--yaw2', '180');
+    if (port2 && (!at || at2.length !== 2 || ![...at2, yaw2].every(Number.isFinite))) { console.error('--lidar2 needs --lidar-at x,y (and --lidar2-at x,y --yaw2 deg if it is not on the back-right corner facing back)'); process.exit(2); }
+    if (port2 && port2 === lidarPort && port2 !== 'sim') { console.error('--lidar2 is the same port as --lidar'); process.exit(2); }
+    const units = [unit];
+    if (port2) { unit.name = 'first'; units.push({ name: 'second', port: port2, layer: 'low', x: at2[0], y: at2[1], yaw: yaw2 * Math.PI / 180, upsideDown: false }); }
+    lidar = createLidarBus({ units, sim: lidarPort === 'sim', log: m => console.log(m) });
     const bf = createBenchFollow({ modules: mods.map(m => ({ x: m.x, y: m.y })), near: +opt('--near', '1.5'),
       maxSpeed: argv.includes('--follow-auto') ? 0.25 : 0.3 });   // hands-free: a little slower
-    let last = null, lastScan = null, wallPts = [], wallAt = -1e9;
+    const matchPoints = port2 ? 500 : Infinity;   // two LiDARs: match on as many points as one gives, so the Pi keeps up
     // --map: build (and keep) the office map while it drives; the pose everything uses is then the map pose.
     if (argv.includes('--map')) {
       const { createSlam } = require(path.join(__dirname, '..', 'robot', 'pi', 'slam.js'));
@@ -769,7 +771,7 @@ function main() {
       fs.mkdirSync(path.dirname(mapFile), { recursive: true });
       let saved = null;
       if (!argv.includes('--map-new')) try { saved = JSON.parse(fs.readFileSync(mapFile, 'utf8')); } catch (_) { saved = null; }
-      try { slam = createSlam({ saved, mapRange: 6 }); } catch (e) { console.log('Office map: the saved map could not be used (' + e.message + '): starting a new one.'); slam = createSlam({ mapRange: 6 }); saved = null; }
+      try { slam = createSlam({ saved, mapRange: 6, matchPoints }); } catch (e) { console.log('Office map: the saved map could not be used (' + e.message + '): starting a new one.'); slam = createSlam({ mapRange: 6, matchPoints }); saved = null; }
       console.log(saved ? `Office map: carrying on with the saved map (${mapFile}). It assumes the robot was not moved while off.`
         : 'Office map: starting a NEW map here. Drive slowly round the office; it is saved every 30 s.');
       if (!saved && fs.existsSync(mapFile)) { fs.copyFileSync(mapFile, mapFile + '.old'); console.log('Office map: the old map is kept as ' + mapFile + '.old'); }
@@ -789,29 +791,20 @@ function main() {
     let rec = null;
     if (recPath) { require('fs').mkdirSync(path.dirname(recPath), { recursive: true }); rec = require('fs').createWriteStream(recPath); console.log('Recording Follow scans to ' + recPath); }
     // Wall stop: the LiDAR's place on THIS frame (--lidar-at); unknown = the centre plus 0.3 m all round.
-    const wallUnit = { ...unit, x: at ? at[0] : 0, y: at ? at[1] : 0 }, wallPad = at ? 0 : 0.3;
-    setInterval(() => {
-      const rays = lidar.unitRays('bench');
-      if (!rays || rays === lastScan) return;
-      lastScan = rays;
-      const pts = rays.filter(q => q[4] && Math.hypot(q[2] - q[0], q[3] - q[1]) <= 4).map(q => ({ x: q[2], y: q[3] }));
-      wallPts = rays.filter(q => q[4]).map(q => ({ x: q[2] - q[0] + wallUnit.x, y: q[3] - q[1] + wallUnit.y }));
-      wallAt = now();
-      const O = odomFn();
-      if (slam && O) {
-        slamFix = slam.update(rays.filter(q => q[4]).map(q => ({ x: q[2], y: q[3] })), O, now(), { x: unit.x, y: unit.y });
-        slamOdom = O;
-      }
-      const P = poseFn();
-      last = bf.step(pts, now(), P);
-      if (rec) rec.write(JSON.stringify({ t: +now().toFixed(3), pose: P && { x: +P.x.toFixed(3), y: +P.y.toFixed(3), h: +P.h.toFixed(4) },
-        pts: pts.map(q => [+q.x.toFixed(3), +q.y.toFixed(3)]), state: last && last.state, id: last && last.target ? last.target.id : null }) + '\n');
-    }, 20);
-    follow = () => last;
-    followResetFn = () => { bf.reset(); last = null; };
+    const { createBenchEyes } = require(path.join(__dirname, '..', 'robot', 'pi', 'bench_eyes.js'));
+    eyes = createBenchEyes({ units, rays: n => lidar.unitRays(n), now, odom: () => odomFn(), pose: () => poseFn(), bf, slam,
+      wallAt: at ? null : { x: 0, y: 0 }, wallPad: at ? 0 : 0.3, half: HALF + 0.07,
+      onScan: ({ t, pose: P, pts, last }) => {
+        if (rec) rec.write(JSON.stringify({ t: +t.toFixed(3), pose: P && { x: +P.x.toFixed(3), y: +P.y.toFixed(3), h: +P.h.toFixed(4) },
+          pts: pts.map(q => [+q.x.toFixed(3), +q.y.toFixed(3)]), state: last && last.state, id: last && last.target ? last.target.id : null }) + '\n');
+      } });
+    setInterval(() => eyes.step(), 20);
+    follow = eyes.follow;
+    followResetFn = eyes.resetFollow;
     followPickFn = id => bf.pick(id);
     followSpeedFn = { get: () => bf.maxSpeed, set: v => bf.setMaxSpeed(v) };
-    guardFn = () => ({ pts: wallPts, ageS: now() - wallAt, pad: wallPad });
+    guardFn = eyes.guard;
+    if (port2) console.log(`TWO LiDARs: the second at ${at2.join(', ')} m, yaw ${yaw2} deg. If either goes silent, it stops.`);
     console.log(`Wall stop ON for Joystick and Cart (stops ${GUARD.stopM} m short${at ? '' : '; LiDAR place unknown: +0.3 m margin'}).`);
     console.log(`Follow mode: LiDAR ${lidarPort} at ${mountName || 'the centre'}, yaw ${opt('--yaw', '0')} deg` +
       (argv.includes('--follow-roll') ? ', wheels ROLL toward you' : ', turning only'));
@@ -840,7 +833,7 @@ function main() {
     return { imageKey: pic.key, image: have === pic.key ? null : pic.image, pose: P, summon: st.summonMap, targetId: st.targetId,
       // people come robot-relative; put them on the map
       people: (st.people || []).map(p => ({ id: p.id, x: +(P.x + p.x * Math.cos(P.h) - p.y * Math.sin(P.h)).toFixed(2), y: +(P.y + p.x * Math.sin(P.h) + p.y * Math.cos(P.h)).toFixed(2) })),
-      fit: slamFix ? +slamFix.score.toFixed(2) : null, following: !!(f && f.target), places: placeList() };
+      fit: eyes && eyes.fit ? +eyes.fit.score.toFixed(2) : null, following: !!(f && f.target), places: placeList() };
   });
   // Named places on the office map ("My desk"): ~/.maxdesk/places.json, kept with the map.
   function placeList() { try { return JSON.parse(require('fs').readFileSync(placesFile, 'utf8')); } catch (_) { return []; } }

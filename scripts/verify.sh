@@ -95,6 +95,7 @@ node tests/pi/test_bay_watch.js > /tmp/bay.log 2>&1 && ok "bay watch: someone si
 node tests/pi/test_power_log.js > /tmp/pow.log 2>&1 && ok "power recorder: volts, amps, Wh each second; never disturbs the driving" || { no "power recorder"; grep FAIL /tmp/pow.log | head -5; }
 node tests/pi/test_bench_app.js > /tmp/bapp.log 2>&1 && ok "bench app: the real desk app set up for the bench frame (one LiDAR, slow)" || { no "bench app"; grep FAIL /tmp/bapp.log | head -5; }
 node tests/pi/test_pi_bench.js > /tmp/pbn.log 2>&1 && ok "pi bench (no roboRIO/DS): RB deadman, jig zero directions, self test, refuses with a SPARK missing, Xbox on Linux" || { no "pi bench"; grep FAIL /tmp/pbn.log | head -6; }
+node tests/pi/test_two_lidars.js > /tmp/two.log 2>&1 && ok "bench program with two LiDARs: merged while turning, blind wedge covered, either one silent = stop" || { no "two LiDARs"; grep FAIL /tmp/two.log | head -5; }
 node tests/pi/test_spark_bus.js > /tmp/sbus.log 2>&1 && ok "SPARK CAN helper end to end (pretend SPARKs): units, heartbeat stops motors, dead helper = stale" || { no "SPARK CAN helper end to end"; grep -A3 FAIL /tmp/sbus.log | head -10; }
 if MAXDESK_ROOM=office node tests/sim/run.js office > /tmp/of.log 2>&1 && grep -q "OFFICE PASS" /tmp/of.log; then
   ok "office floor (32 x 20 m): summons into offices, kitchen, lounge, meeting room arrive with no contact"
