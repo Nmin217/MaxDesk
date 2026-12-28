@@ -185,7 +185,7 @@ function httpJson(method, urlStr, token, body) {
   });
 }
 
-function createRuntime({
+function createRuntime({ camLead = 2,
   io, bridgeUrl, token, hz = 60,
   dataDir = process.env.MAXDESK_DATA_DIR || path.join(os.homedir(), '.maxdesk'),   // room map + no-go zones
   nowMs = () => Date.now(),
@@ -373,6 +373,7 @@ function createRuntime({
     let cam = null;
     if (typeof io.readCamera === 'function') { try { cam = io.readCamera(); } catch (_) {} }
     if (cam && Array.isArray(cam.pts) && cam.seq !== lastCamSeq && cam.ageMs < 500 && !(office && office.lost)) {
+      if (lastCamSeq === undefined) sim.hwCamLead(camLead);   // a camera is fitted: drive the side it looks out of first, where there is room
       lastCamSeq = cam.seq; const T = sim.getState().T, at = { x: T.x * PX, y: -T.y * PX, h: Math.PI / 2 - T.th };
       if (!tipped(at, rampList) && lowSight.step(cam.pts, at, nowMs() / 1000, l && Array.isArray(l.rays) ? l.rays.filter(r => r[4]).map(r => [r[2], r[3]]) : [])) sim.hwLowThings(offRamp(lowSight.cells().map(p => [0, 0, p[0], p[1], 1]), { x: 0, y: 0, h: 0 }, rampList).map(q => [q[2], -q[3]]));   // a drawn ramp is not a thing
     }

@@ -97,6 +97,7 @@ node tests/pi/test_bay_watch.js > /tmp/bay.log 2>&1 && ok "bay watch: someone si
 node tests/pi/test_power_log.js > /tmp/pow.log 2>&1 && ok "power recorder: volts, amps, Wh each second; never disturbs the driving" || { no "power recorder"; grep FAIL /tmp/pow.log | head -5; }
 node tests/pi/test_bench_app.js > /tmp/bapp.log 2>&1 && ok "bench app: the real desk app set up for the bench frame (one LiDAR, slow)" || { no "bench app"; grep FAIL /tmp/bapp.log | head -5; }
 node tests/pi/test_pi_bench.js > /tmp/pbn.log 2>&1 && ok "pi bench (no roboRIO/DS): RB deadman, jig zero directions, self test, refuses with a SPARK missing, Xbox on Linux" || { no "pi bench"; grep FAIL /tmp/pbn.log | head -6; }
+node tests/pi/test_glide.js > /tmp/glide.log 2>&1 && ok "drives like a swerve: straight slides, turns on the way, no stops" || { no "gliding routes"; grep FAIL /tmp/glide.log | head -5; }
 node tests/pi/test_low_sight.js > /tmp/lowsight.log 2>&1 && ok "depth camera: low things found, walls left to the LiDARs, forgotten when gone" || { no "depth camera low things"; grep FAIL /tmp/lowsight.log | head -5; }
 node tests/pi/test_unseen.js > /tmp/unseen.log 2>&1 && ok "low things the LiDAR can't see: notices, backs off, goes round, gives up politely, no false alarms" || { no "unseen obstacles"; grep FAIL /tmp/unseen.log | head -5; }
 node tests/pi/test_two_lidars.js > /tmp/two.log 2>&1 && ok "bench program with two LiDARs: merged while turning, blind wedge covered, either one silent = stop" || { no "two LiDARs"; grep FAIL /tmp/two.log | head -5; }
@@ -107,7 +108,7 @@ else
   no "office floor"; grep '"ok":false' /tmp/of.log | head -6
 fi
 if node tests/sim/run.js boxed > /tmp/bx.log 2>&1 && grep -q "BOXED PASS" /tmp/bx.log; then
-  ok "boxed in: gives up after 15 s with an alert (block on/under the desk); a short blocker doesn't trigger it"
+  ok "boxed in: gives up after 15 s with an alert (block on/under the desk); slides away from a block at one corner; a short blocker doesn't trigger it"
 else
   no "boxed in"; grep '"ok":false' /tmp/bx.log | head -6
 fi

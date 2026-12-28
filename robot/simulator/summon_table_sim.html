@@ -794,7 +794,8 @@ const DIRS=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
 const STEPC=[];for(let k=0;k<NK;k++)STEPC.push(DIRS.map(([dx,dy])=>Math.hypot(dx,dy)*(1+ALIGN_PEN*Math.abs(Math.sin(Math.atan2(dy,dx)-k*DK)))));
 // The depth camera looks out of one long side only (where you sit, th + 90 deg). With one fitted, going any other way costs more, so the
 // desk turns to look where it drives when there is room. 0 = no camera: every way costs the same.
-function hwCamLead(pen){for(let k=0;k<NK;k++)STEPC[k]=DIRS.map(([dx,dy])=>{const a=Math.atan2(dy,dx)-k*DK;return Math.hypot(dx,dy)*(1+ALIGN_PEN*Math.abs(Math.sin(a))+pen*(1-Math.sin(a))/2)})}
+let camLead=0;
+function hwCamLead(pen){camLead=pen;for(let k=0;k<NK;k++)STEPC[k]=DIRS.map(([dx,dy])=>{const a=Math.atan2(dy,dx)-k*DK;return Math.hypot(dx,dy)*(1+ALIGN_PEN*Math.abs(Math.sin(a))+pen*(1-Math.sin(a))/2)})}
 function makeKernels(mg){
   const out=[];
   for(let k=0;k<NKF;k++){
@@ -1056,6 +1057,45 @@ function planGrids(occ,S){
 // Try the spot above/below you first (table ends up horizontal); use it unless it means a big detour.
 function planBest(B){return planOri(B)}
 function pathLength(p){let L=0;for(let i=1;i<p.length;i++)L+=Math.hypot(p[i].x-p[i-1].x,p[i].y-p[i-1].y);return L}
+// ---- Drive like a swerve (2026-12-28) ----
+// The search gives 45-degree steps with the turns as moves of their own: a staircase with stops. A swerve can slide any way and turn at
+// the same time, so: replace steps by the longest straight slides that fit, spread the turn over them, then round the corners. Every
+// point is checked against the grid B the route was planned on (same margin), at both of the 22.5-degree angles it lies between.
+// Ramps, gates and what lies next to them are left exactly as planned.
+const GLIDE_LOOK=.045, GLIDE_YAW=.02;   // rad per px: 0.8 rad/s at full speed, so the turn keeps up with the drive
+function glideFree(B,x,y,th){
+  const i=x/CS|0,j=y/CS|0;if(!(x>=0&&y>=0&&i<GW&&j<GH))return false;const c=j*GW+i;if(rampRisk&&(rampZ[c]||rampT[c]||lanePen[c]>0))return false;
+  for(const L of lanes){const v=L.z===1?x:y,w=L.z===1?y:x;if(v>L.a-CS*2.5&&v<L.b+CS*2.5&&Math.abs(w-L.mid)<CS*3)return false}
+  const q=th/DK,a=Math.floor(q),f=q-a;return (f>.9||!B[a&7][c])&&(f<.1||!B[(a+1)&7][c]);
+}
+function glide(r,B){
+  if(r.length<3)return r;
+  const P=r.map(p=>({...p})),e=P[P.length-1];
+  if(mode==='user'&&!following){   // the last bit of the turn to face you belongs in the drive too, not after it (same rule as in planOriStart)
+    const u=Math.atan2(user.y-e.y,user.x-e.x),thP=u-Math.PI/2,thH=Math.sin(u)>0?0:Math.PI,t=Math.abs(ang(thP,thH))<=.65?thH:thP,d=ang(t,e.th);
+    if(Math.abs(d)<DK&&glideFree(B,e.x,e.y,e.th+d))e.th+=d}
+  for(let i=1;i<P.length;i++)P[i].th=P[i-1].th+ang(P[i].th,P[i-1].th);
+  const look=(dx,dy,th)=>camLead?camLead*(1-Math.sin(Math.atan2(dy,dx)-th))/2:0;   // camera side first: a shortcut may not look away from where it goes more than the plan did
+  const risk=(x,y)=>RISK[(y/CS|0)*GW+(x/CS|0)],len=[0],cost=[0];
+  for(let i=1;i<P.length;i++){const d=Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y);len.push(len[i-1]+d);cost.push(cost[i-1]+d*(1+look(P[i].x-P[i-1].x,P[i].y-P[i-1].y,P[i].th)+risk(P[i].x,P[i].y)))}
+  const slide=(a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy),dt=b.th-a.th;const yaw=camLead?GLIDE_LOOK:GLIDE_YAW;if(L<CS||Math.abs(dt)>yaw*L)return null;
+    const full=camLead?Math.max(.05,Math.abs(dt)/(yaw*L)):1;   // with a camera the turn comes first, so it sees the way before the desk is there
+    const n=Math.ceil(L/CS),out=[];let co=0;
+    for(let m=1;m<=2*n;m++){const f=m/(2*n),x=a.x+dx*f,y=a.y+dy*f,th=a.th+dt*Math.min(1,f/full);if(!glideFree(B,x,y,th))return null;co+=L/(2*n)*(1+look(dx,dy,th)+risk(x,y));if(!(m&1))out.push({x,y,th})}
+    return {out,co}};
+  let Q=[P[0]];
+  for(let i=0;i<P.length-1;){let done=false;
+    for(let j=Math.min(P.length-1,i+70);j>i+1;j=j>i+12?j-3:j-1){const s=slide(P[i],P[j]);if(s&&s.co<=(cost[j]-cost[i])*1.02+1){Q.push(...s.out);i=j;done=true;break}}
+    if(!done){i++;Q.push(P[i])}}
+  // it counts as arrived up to 22 px before the end: have the turn done by then
+  for(let i=Q.length-2,z=Q[Q.length-1];i>0&&Math.hypot(Q[i].x-z.x,Q[i].y-z.y)<28;i--)if(Math.abs(z.th-Q[i].th)<.5&&glideFree(B,Q[i].x,Q[i].y,z.th))Q[i].th=z.th;else break;
+  // round the corners: pull every point towards the middle of its neighbours while it still fits
+  const fix=Q.map((q,i)=>!i||i===Q.length-1||Math.hypot(q.x-Q[i-1].x,q.y-Q[i-1].y)<1||Math.hypot(q.x-Q[i+1].x,q.y-Q[i+1].y)<1||!glideFree(B,q.x,q.y,q.th));
+  for(let it=0;it<24;it++)for(let i=1;i<Q.length-1;i++){if(fix[i])continue;const a=Q[i-1],b=Q[i+1],q=Q[i],x=q.x*.5+(a.x+b.x)*.25,y=q.y*.5+(a.y+b.y)*.25,th=q.th*.5+(a.th+b.th)*.25;
+    if(glideFree(B,x,y,th)&&risk(x,y)<=risk(q.x,q.y)+.01){q.x=x;q.y=y;q.th=th}}
+  for(const q of Q)q.k=((Math.round(q.th/DK)%NK)+NK)%NK;
+  return Q;
+}
 function pathBlockedAhead(Bs){
   // True if any of the next few waypoints of the CURRENT path is blocked.
   if(!path.length) return true;
@@ -1112,6 +1152,7 @@ function* planJob(){
   if(lanes.length)onLane(r);
   // The search works in 20 cm squares; a saved place is exact: move the end of the route (and any turn there) onto it.
   if(mode==='place'&&r.length){const e={x:r[r.length-1].x,y:r[r.length-1].y};if(Math.max(Math.abs(e.x-placeT.x),Math.abs(e.y-placeT.y))<=CS)for(let i=r.length-1;i>=0&&Math.hypot(r[i].x-e.x,r[i].y-e.y)<1;i--){r[i].x=placeT.x;r[i].y=placeT.y}}
+  r=glide(r,squeeze?Bt:Bs);
   const newGoal=r.length?{x:r[r.length-1].x,y:r[r.length-1].y}:null,dd=dest();
   // Path persistence: keep the current path (and its goal) while it is clear, the destination has not moved, and what is
   // LEFT of it is not much longer than the new plan. Compare against the parking spot the user is at (dest), not the
@@ -1166,6 +1207,15 @@ function footprintHit(P=G){const d=deskPoly(P),hits=o=>objZ0(o)<deskH;
 // Translation: sweep the real rectangular footprint along the commanded AND the actual velocity,
 // and cap speed so the desk can always stop (at SAFE_DEC, below its real 60 px/s^2) before contact.
 // Rotation: refuse yaw that would swing a corner into a lidar point.
+// Something beside the desk: the closer it is, the slower the desk may move sideways towards it; 1.6 cm/s at 8 cm, nothing under 4 cm (SAFE_M).
+// Sliding along it stays free. Needed since routes glide: they pass things at any shallow angle.
+const sideSpeed=g=>Math.max(0,g-SAFE_M)*.4+Math.max(0,g-4.2)*6;   // px, px/s
+function slideAlong(pts,cx,cy){
+  const co=Math.cos(T.th),si=Math.sin(T.th);let vx=co*cx+si*cy,vy=-si*cx+co*cy;
+  for(const p of pts){const ax=Math.abs(p[2]),ay=Math.abs(p[3]);
+    if(ax<=HW&&ay>HH&&ay<HH+12&&vy*p[3]>0)vy=Math.sign(vy)*Math.min(Math.abs(vy),sideSpeed(ay-HH));else if(ay<=HH&&ax>HW&&ax<HW+12&&vx*p[2]>0)vx=Math.sign(vx)*Math.min(Math.abs(vx),sideSpeed(ax-HW))}
+  return [co*vx-si*vy,si*vx+co*vy];
+}
 function sweepFree(pts,ux,uy,m){
   const co=Math.cos(T.th),si=Math.sin(T.th),udx=co*ux+si*uy,udy=-si*ux+co*uy,hx=HW+m,hy=HH+m;
   let free=1e9;
@@ -1186,6 +1236,7 @@ function supervise(cx,cy,w){
   for(const h of hits){const dx=h.x-T.x,dy=h.y-T.y;if(dx*dx+dy*dy>180*180)continue;pts.push([dx,dy,co*dx+si*dy,-si*dx+co*dy])}
   if(barPts.length&&!locLost)for(const b of barPts){if(!b[2]&&manualDrive.enabled)continue;const dx=b[0]-T.x,dy=b[1]-T.y;if(dx*dx+dy*dy<180*180)pts.push([dx,dy,co*dx+si*dy,-si*dx+co*dy])}
   if(!locLost)for(const b of lowThings){const dx=b.x-T.x,dy=b.y-T.y;if(dx*dx+dy*dy<180*180)pts.push([dx,dy,co*dx+si*dy,-si*dx+co*dy])}
+  [cx,cy]=slideAlong(pts,cx,cy);
   let held=false;
   const v=Math.hypot(cx,cy),va=Math.hypot(T.vx,T.vy);
   if(v>1||va>3){
@@ -1276,7 +1327,7 @@ function startParking(){
   const u=Math.atan2(user.y-T.y,user.x-T.x);
   const thP=u-Math.PI/2;                                  // local +y points at you
   const thH=Math.sin(u)>0?0:Math.PI;                      // horizontal table: you below -> 0, you above -> PI
-  const t=Math.abs(ang(thP,thH))<=.65?thH:thP;
+  const e=path[path.length-1],t=e&&Math.abs(ang(e.th,thP))<=.85?e.th:Math.abs(ang(thP,thH))<=.65?thH:thP;   // the angle it drove in for, if you still sit well at it: no second turn
   parkTh=t+Math.round((T.th-t)/(2*Math.PI))*2*Math.PI;parkT=8;   // mod 2*PI here: which SIDE faces you matters
   return true;
 }
@@ -1390,7 +1441,7 @@ if(active){
       rotHere=true;thTarget=thT;break;
     }
     pathI=bi;
-    if(!rotHere)thTarget=angleNear(path[bi].th,T.th);
+    if(!rotHere)thTarget=angleNear(path[Math.min(bi+1,tiLimit)].th,T.th);
     let ti=bi;
     // Aim 38 px ahead, which cuts corners. Right after a safety hold, aim just 14 px ahead so the desk follows the planned
     // path (which has margin) around the corner, instead of stopping dead against it.

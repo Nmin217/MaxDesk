@@ -42,10 +42,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **Unseen things (new, simulator only):** on the robot, put a soft low thing (a folded towel over a board, 5 cm) in its way at low speed, someone at the breaker: it should stop within about 1 s, back off, go round. Watch for
   false alarms ("Something I can't see is in the way" with nothing there), above all on the ramp.
 - **Camera:** the part that finds low things is written and tested in the simulator (`robot/pi/low_sight.js`); the part that reads the OAK-D Lite is not. `io.readCamera()` must return `{ pts: [[x, y, z]...] desk frame m, ageMs, seq }`.
-  Decided (owner, 28 Dec): ONE camera. Camera side first (`sim.hwCamLead(1)`) is still off: it got stuck in the narrowest gap once in 23 empty trips.
-- **IN PROGRESS (28 Dec, stopped for a computer restart; nothing changed yet):** someone who saw the video said the desk "isn't driving like swerve". Find out why, then fix it: a swerve can slide any way and turn at the same time, smoothly.
-  To look at first in `summon_table_sim.html`: routes made of 45-degree steps (`DIRS`), turning on the spot (`rotHere`), turning while moving allowed only in roomy places (`ROOMY`), wheel angles in the recordings.
-  Then compare trips before/after with `tools/sensor_mix_office.js` (time, stops, contacts) and redo the video. Video and check scripts: `Downloads/MaxDesk-main/recordings/video-tools/` on the laptop (paths inside point at the old temp folder).
+  Decided (owner, 28 Dec): ONE camera. Camera side first switches on by itself once a camera sends pictures (`camLead` in `runtime.js`).
+- **Drives like a swerve (done 28 Dec, simulator only):** straight slides, turns while driving. First time on the real frame: slowly, blocks first, and look whether the wheels keep up when it slides and turns together.
 - **LiDAR height rule:** the beam must not sit within 1 cm of the gate ramp's ridge (6 cm on the drawing; measure ours). Level with it, the ridge looks like a shut gate.
 - **Clear walls:** `pi_bench` tap-to-go drove through them in the simulator until 28 Dec (fixed, not tried on the robot). Without `office-plan.json` next to the map on the Pi it still does not know about them:
   the start-up lines must say "Floor plan: N short walls".
