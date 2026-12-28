@@ -17,6 +17,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - **Belly pan is now 1/4 in POLYCARBONATE** (owner: easier to cut), not 1/8 in aluminium. Leg plates stay 1/4 in aluminium. Update the sheet.
 - On the frame the legs start 5 in off the floor: if the feet are ~1-1/4 in (guess) the desk's lowest height goes from ~27 to ~31 in. Owner will measure
   the lowest height and the foot BEFORE cutting. Too tall to sit at = the legs need a lower mount.
+- **Pi stack: owner wants NO extra M2.5 hardware**, only what came in the CAN HAT and terminal HAT boxes. Mount and roof changed for that (standoffs' threaded ends
+  into the posts, box screws through the roof). Assumes male-female standoffs: owner to confirm. The sheet's 17 mm standoff row may go to 0.
 - Picture of every custom part with how many: `hardware/cad/whole_desk/parts_print_1.png`, `parts_print_2.png`, `parts_cut.png` (`parts_sheet.py`).
   The owner uses Fusion for CAM and a 1/8 in single-flute bit.
 - **G-code for the pan** (owner has a Sienci AltMill 4x4 with gSender): `hardware/cad/belly_pan/cam/`. Simulated only; test piece first. Leg plate G-code

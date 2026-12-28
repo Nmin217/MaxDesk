@@ -7,8 +7,8 @@ Run:
     python3 pi5_mount.py --check    # prints the numbers and checks that nothing overlaps
 
 What it is: a flat plate that bolts to the belly pan with four #10-32 bolts, and four short posts the Pi sits on.
-  - The Pi's four corner holes (M2.5) line up with the posts. The posts have a 2.2 mm pilot hole all the way down:
-    an M2.5 screw, or the HAT's brass standoffs (male thread down), screw straight into the plastic.
+  - The Pi's four corner holes (M2.5) line up with the posts. NO BOLTS TO BUY: the brass standoffs from the HAT's box go
+    through the Pi's holes and their threaded ends screw straight into the posts (a 2.2 mm hole, closed at the bottom).
   - The posts lift the Pi 6 mm, clear of the solder joints under it, and keep it off the metal pan (plastic doesn't
     conduct, so no insulating sheet is needed).
   - The #10 bolt holes are on the two short ends, outside the Pi, so a hex key reaches them with the Pi in place.
@@ -37,6 +37,8 @@ PLATE_CORNER_R = 6.0
 POST_H = 6.0                          # Pi sits this high above the plate top
 POST_D = 6.5                          # post outside diameter (the Pi's pads around each hole are 6 mm)
 PILOT_D = 2.2                         # M2.5 self-tapping pilot hole
+PILOT_DEPTH = 8.0                     # from the post's top; the rest of the plate stays closed
+PI_T = 1.6                            # the Pi's board
 
 BOLT_CLEAR_D = 5.2                    # #10-32 clearance hole
 BOLT_DX, BOLT_DY = 104.0, 36.0        # bolt hole spacing (2 at each short end)
@@ -62,9 +64,9 @@ def build():
     posts = (cq.Workplane("XY").workplane(offset=PLATE_T).pushPoints(PI_HOLES)
              .circle(POST_D / 2).extrude(POST_H))
     part = plate.union(posts)
-    # pilot holes all the way through (posts and plate), bolt holes through the plate
-    part = part.cut(cq.Workplane("XY").pushPoints(PI_HOLES)
-                    .circle((PILOT_D + HOLE_COMP) / 2).extrude(PLATE_T + POST_H))
+    # pilot holes from the top, bolt holes through the plate
+    part = part.cut(cq.Workplane("XY").workplane(offset=PLATE_T + POST_H - PILOT_DEPTH).pushPoints(PI_HOLES)
+                    .circle((PILOT_D + HOLE_COMP) / 2).extrude(PILOT_DEPTH))
     part = part.cut(cq.Workplane("XY").pushPoints(BOLTS)
                     .circle((BOLT_CLEAR_D + HOLE_COMP) / 2).extrude(PLATE_T))
     return part
@@ -82,6 +84,9 @@ def check():
         say(gap >= 1.0, f"bolt at ({bx:+.0f},{by:+.0f}): head clears the Pi's end by {gap:.1f} mm")
         edge = min(PLATE_L / 2 - abs(bx), PLATE_W / 2 - abs(by)) - BOLT_CLEAR_D / 2
         say(edge >= 2.5, f"bolt at ({bx:+.0f},{by:+.0f}): {edge:.1f} mm of plastic to the plate edge")
+    for thread in (5.0, 6.0, 8.0):
+        grip = thread - PI_T
+        say(3.0 <= grip <= PILOT_DEPTH - 1, f"standoff with a {thread:.0f} mm threaded end: {grip:.1f} mm of it in the plastic, doesn't reach the bottom")
     # posts inside the plate and clear of the window
     for px, py in PI_HOLES:
         inside = abs(px) + POST_D / 2 <= PLATE_L / 2 and abs(py) + POST_D / 2 <= PLATE_W / 2

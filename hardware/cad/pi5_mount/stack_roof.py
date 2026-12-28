@@ -13,7 +13,7 @@ stack doesn't matter; only CLEARANCE does: the space between the CAN HAT's top a
 
   - Before printing: put a ruler on the CAN HAT and measure its TALLEST part (screw terminals, pins, jumpers).
     CLEARANCE below must be at least that + 2 mm. --check prints the most it allows.
-  - Screws: M2.5 x 10 mm, one per leg, in place of the HAT's own top screws. The head sits down inside the leg
+  - Screws: NONE TO BUY. The short M2.5 screws from the HAT's box (5 or 6 mm), one per leg, hold the CAN HAT and the roof. The head sits down inside the leg
     (counterbored), so the same length works whatever CLEARANCE is.
   - The sides are open: the CAN wires, the bumper-wire terminals, USB, power and the SD card stay reachable, and the
     Pi's heat gets out. Slots in the top let the air through.
@@ -36,8 +36,8 @@ ROOF_CORNER_R = 4.0
 
 LEG_D = 6.0                           # leg diameter (the HAT's pad around each hole is ~6 mm)
 SCREW_CLEAR_D = 2.8                   # M2.5 clearance
-HEAD_D, HEAD_SEAT = 5.2, 4.0          # counterbore for an M2.5 head; HEAD_SEAT = plastic left under the head
-SCREW_LEN = 10.0                      # the screw it is designed for
+HEAD_D, HEAD_SEAT = 5.2, 1.6          # counterbore for an M2.5 head; HEAD_SEAT = plastic left under the head
+SCREW_LEN = (5.0, 6.0)                # the box screws: measure yours, under the head
 
 SLOT_W, SLOT_GAP, SLOT_MARGIN = 3.0, 3.0, 9.0   # air slots in the roof
 
@@ -75,8 +75,9 @@ def check():
         nonlocal ok
         ok &= good
         print(("ok    " if good else "PROBLEM ") + text)
-    reach = SCREW_LEN - HEAD_SEAT - 1.6            # thread left below the HAT (1.6 mm board) into the standoff
-    say(2.5 <= reach <= 6.0, f"M2.5 x {SCREW_LEN:.0f} screw goes {reach:.1f} mm into the standoff under the HAT")
+    for n in SCREW_LEN:
+        reach = n - HEAD_SEAT - 1.6                # thread left below the HAT (1.6 mm board) into the standoff
+        say(1.5 <= reach <= 6.0, f"M2.5 x {n:.0f} screw goes {reach:.1f} mm into the standoff under the HAT (it only holds the HAT and the roof)")
     say(CLEARANCE > HEAD_SEAT + 3, f"room under the roof: {CLEARANCE:.1f} mm -> the HAT's tallest part must be "
         f"{CLEARANCE - 2:.1f} mm or less")
     _, xs = build()

@@ -42,7 +42,8 @@ cable, a few inches of 18 AWG.
    standoffs would sit on the fan: every layer is raised. Bottom to top:
    - Pi 5 + cooler, on the printed mount (`hardware/cad/pi5_mount/`).
    - An **extra-tall stacking header as a riser**: its socket pushed down onto the Pi's pins, long pins pointing up.
-     **16-17 mm M2.5 standoffs** in the Pi's corners (the HATs' own standoffs are too short).
+     **M2.5 standoffs** in the Pi's corners, threaded ends down through the Pi into the printed mount's posts: nothing else to buy. Use the ones
+     from the HAT boxes if they are taller than ~15 mm (over the fan); shorter ones touch it, then 16-17 mm is needed.
    - **GPIO terminal HAT** (pass-through type). Check from the side before screwing down: at least 2 mm of air above
      the fan. **Wire it now** (bumper, E-stop, cord switch): once the CAN HAT is on, its screws can't be reached.
    - Another **extra-tall stacking header** + standoffs as tall as the gap needs (measure: the CAN HAT must clear the
