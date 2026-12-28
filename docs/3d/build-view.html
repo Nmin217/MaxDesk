@@ -219,9 +219,9 @@ const views=[];
 const STEPS=[
  ["Rails onto the swerve modules","Printed crush supports go inside the tubes first. The modules are the corners. Bolt the 36-1/2 in back rail between the two back modules and a 23 in side rail from each back module to its front module, the same way the tube goes on your bench frame. Measure both diagonals: equal means square."],
  ["Cross brace","The 41-1/2 in cross brace fits between the side rails, level with them, 10 in from the back edge. A printed tube plug goes in each end; bolt through the side rail into the plug (2 × #10-32 × 1-1/2 in per end)."],
- ["Gussets","Flat gussets on top and underneath where the cross brace meets each side rail, #10-32 × 2-1/2 in bolts through, nylock nuts. Snug, then a quarter turn."],
+ ["Gussets","A flat gusset underneath each joint where the cross brace meets a side rail (the leg plates lie on top later), #10-32 × 2-1/2 in bolts through, nylock nuts. Snug, then a quarter turn."],
  ["Belly pan","The ~35 × 11 in polycarbonate sheet under the back rail and the cross brace, between the back modules (the wheels are under the modules). Riveted or bolted, grommets in every wire hole."],
- ["Electronics","Battery between printed corner blocks with its strap; PDH, Pi and USB hub on printed trays. Each module's 2 SPARK MAXes in one printed holder on the side rail next to it (2 × #10-32 × 2-1/2 in down through the rail, 2 zip ties)."],
+ ["Electronics","Battery between two printed end cradles with its strap; PDH, Pi and USB hub on printed trays. Each module's 2 SPARK MAXes in one printed holder on the side rail next to it (2 × #10-32 × 2-1/2 in down through the rail, 2 zip ties)."],
  ["Low LiDARs","Printed towers on the corner caps of the front-left and back-right modules, so the scan sits about 9 in off the floor, just above the NEO motor."],
  ["Desk legs and top","Feet off. Each leg column stands on its side rail (they are 42-3/8 in apart, centre to centre) on a leg plate, M8 bolts into the leg. The 48 × 30 in top overhangs the frame 2-1/4 in at each end. Two upper LiDARs hang under the top at front-right and back-left."],
  ["Bumpers and corner caps","Bumper strips along the side and back rails, and printed caps with rubber trim over each module corner."]
@@ -259,7 +259,7 @@ add(0,box(BACK,2,1),C.alu,0,RY,-14.5,{dz:-12,delay:0.35});
 [-1,1].forEach((s,i)=>add(0,box(1,2,SIDE),C.alu,s*SX,RY,0,{dx:s*12,delay:0.45+i*0.1}));
 add(1,box(BRACE,2,1),C.alu,0,RY,BZ);
 [-1,1].forEach((x,i)=>add(1,box(1.2,1.8,0.85),C.dark,x*(BRACE/2-0.4),RY,BZ,{dx:x*6,dy:0,delay:0.3+i*0.1}));
-[-1,1].forEach((x,i)=>{add(2,box(3,0.12,3),C.plate,x*(SX-1.6),RY+1.06,BZ,{delay:i*0.15});add(2,box(3,0.12,3),C.plate,x*(SX-1.6),RY-1.06,BZ,{dy:-14,delay:0.3+i*0.15})});
+[-1,1].forEach((x,i)=>{add(2,box(3,0.12,3),C.plate,x*(SX-1.6),RY-1.06,BZ,{dy:-14,delay:i*0.15})});
 add(3,box(35,0.25,11),C.plate,0,RY-1.13,-15+5.5,{dy:-16});
 add(4,box(7,6.5,3),C.black,0,RY-1+3.25,-9.5,{metal:0.1});
 [[-3.9,-10.9],[3.9,-10.9],[-3.9,-8.1],[3.9,-8.1]].forEach(([x,z],i)=>add(4,box(0.8,1.5,0.8),C.petg,x*0.98,RY-0.25,z,{delay:0.1+i*0.04,metal:0}));
@@ -295,7 +295,7 @@ const T=RY+1;
  [0,{a:V(-WX,0.1,WZ),b:V(WX,0.1,WZ),off:V(0,0,2.5),text:'wheels 40 in apart',cls:'d'}],
  [1,{a:V(-BRACE/2,T,BZ),b:V(BRACE/2,T,BZ),off:V(0,2,0),text:'cross brace 41-1/2 in'}],
  [1,{a:V(-SX+4,T,-15),b:V(-SX+4,T,BZ-0.5),off:V(0,0.6,0),text:'10 in from the back',cls:'d'}],
- [2,{a:V(SX-0.5-3,RY+1.2,BZ),b:V(SX-0.5,RY+1.2,BZ),off:V(0,2,0),text:'gusset ~3 in',cls:'d'}],
+ [2,{a:V(SX-0.5-3,RY-1.2,BZ),b:V(SX-0.5,RY-1.2,BZ),off:V(0,-2,0),text:'gusset ~3 in',cls:'d'}],
  [3,{a:V(-17.5,RY-1.1,-4),b:V(17.5,RY-1.1,-4),off:V(0,0,3),text:'belly pan ~35 in',cls:'d'}],
  [3,{a:V(17.5,RY-1.1,-15),b:V(17.5,RY-1.1,-4),off:V(3,0,0),text:'~11 in',cls:'d'}],
  [4,{a:V(SX-1.6,RY+1.64,HZ+1.22),b:V(SX+1.6,RY+1.64,HZ+1.22),off:V(0,2.5,0),text:'SPARK holder 3.2 in (2 SPARKs)',cls:'d'}],
