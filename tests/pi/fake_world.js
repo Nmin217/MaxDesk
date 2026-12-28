@@ -19,8 +19,13 @@ const LOW_H = 0.25, DESK_TOP_H = 0.76;                   // low LiDARs' height; 
 // The two low LiDARs (desk frame), from robot/pi/frames.js (default "new" frame); createFakeWorld({ sensors }) for another.
 const SENSORS = require('../../robot/pi/frames').getFrame().lidars.filter(u => u.layer === 'low').map(u => [u.x, u.y]);
 
+// room.ramps [{ x0, y0, x1, y1, axis, h, slope }]: driven over, not into. Up over `slope` metres, flat, down again. The desk tips on it,
+// so the LiDARs' beams do too: they hit the slope from below and the floor ahead from the top.
+const rampH = (r, x, y) => { if (x < r.x0 || x > r.x1 || y < r.y0 || y > r.y1) return 0;
+  const a = r.axis === 'x' ? Math.min(x - r.x0, r.x1 - x) : Math.min(y - r.y0, r.y1 - y); return r.h * Math.min(1, a / r.slope); };
+
 function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -95 * PX, heading: Math.PI / 2 },
-  slip = { scale: 0.02, yawPerM: 0.01 }, rays = 180, maxRange = 6, scanHz = 10, noise = 0.01, seed = 1, units = null, sensors = SENSORS, outline = [HALF_FWD, HALF_LEFT] } = {}) {
+  slip = { scale: 0.02, yawPerM: 0.01 }, rays = 180, maxRange = 6, scanHz = 10, noise = 0.01, seed = 1, units = null, sensors = SENSORS, lidarH = LOW_H, wheelbase = 0.55, outline = [HALF_FWD, HALF_LEFT] } = {}) {
   const kin = S.createKinematics(modules.map(m => ({ x: m.x, y: m.y })));
   room = { ...room, circs: [...room.circs] };   // our own list, so a person can be added without changing ROOM
   let person = null;
@@ -62,6 +67,16 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
     return best;
   }
 
+  const ground = (x, y) => (room.ramps || []).reduce((m, r) => Math.max(m, rampH(r, x, y)), 0);
+  function tip() {   // height of the desk's middle, and how much it tips forward and left (metres per metre)
+    const c = Math.cos(pose.heading), s = Math.sin(pose.heading), b = wheelbase / 2, g = (f, l) => ground(pose.x + c * f - s * l, pose.y + s * f + c * l);
+    const F = g(b, 0), B = g(-b, 0), L = g(0, b), R = g(0, -b); return { z: (F + B) / 2, f: (F - B) / wheelbase, l: (L - R) / wheelbase };
+  }
+  function slopeHit(ox, oy, dx, dy, z0, up, lim) {   // where a tipped beam meets a ramp or the floor
+    for (let d = 0.05; d < Math.min(lim, maxRange); d += 0.02) if (z0 + up * d <= ground(ox + dx * d, oy + dy * d)) return d;
+    return Infinity;
+  }
+
   // Raw readings the way an RPLIDAR reports them, for each mounted unit (lidar_bus.js DESK_LIDARS): [angle in degrees,
   // CLOCKWISE seen from the top of the unit, distance m], misses left out. Lets tests run the real lidar_bus maths.
   function makeUnitScan(u) {
@@ -78,13 +93,15 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
   let unitScans = null;
 
   function makeScan() {
-    const c = Math.cos(pose.heading), s = Math.sin(pose.heading), out = [];
+    const c = Math.cos(pose.heading), s = Math.sin(pose.heading), out = [], k = room.ramps ? tip() : null;
     for (const [sx, sy] of sensors) {
       const ox = pose.x + c * sx - s * sy, oy = pose.y + s * sx + c * sy;
       for (let i = 0; i < rays; i++) {
         const a = i / rays * 2 * Math.PI, ldx = Math.cos(a), ldy = Math.sin(a);            // desk-frame direction
         const fdx = c * ldx - s * ldy, fdy = s * ldx + c * ldy;
-        const d = rayHit(ox, oy, fdx, fdy), hit = d <= maxRange, r = (hit ? d : maxRange) + (hit ? (rand() - .5) * 2 * noise : 0);
+        let d = rayHit(ox, oy, fdx, fdy);
+        if (k) d = Math.min(d, slopeHit(ox, oy, fdx, fdy, k.z + lidarH + k.f * sx + k.l * sy, k.f * ldx + k.l * ldy, d));
+        const hit = d <= maxRange, r = (hit ? d : maxRange) + (hit ? (rand() - .5) * 2 * noise : 0);
         out.push([sx, sy, sx + ldx * r, sy + ldy * r, hit]);
       }
     }

@@ -13,8 +13,10 @@
  * did since it arrived, or a turning robot would see everything double. The map and Follow run once per scan of the
  * FIRST unit, as with one LiDAR; the wall stop takes every scan of either.
  */
+const { dropRamp, offRamp } = require('./ramp_sight');
+
 function createBenchEyes({ units, rays, now, odom = () => null, bf, slam = null, pose = null, wallAt = null, wallPad = 0, half = 0.286,
-  followRange = 4, onScan = null }) {
+  followRange = 4, onScan = null, ramps = [] }) {   // ramps: drawn in the floor plan, in the map's metres (ramp_sight.js)
   const eye = units.map(u => ({ u, seen: null, pts: [], O: null, at: -1e9 })), two = eye.length > 1;
   let last = null, wallPts = [], slamFix = null, slamOdom = null;
 
@@ -46,9 +48,15 @@ function createBenchEyes({ units, rays, now, odom = () => null, bf, slam = null,
     let all = eye[0].pts;
     if (two) all = eye.flatMap(e => { const mv = mover(e.O, O); return e.pts.filter(q => Math.abs(q.x) > half || Math.abs(q.y) > half)
       .map(q => { const p = mv(q.x, q.y), o = mv(q.ox, q.oy); return { x: p.x, y: p.y, ox: o.x, oy: o.y }; }); });
+    const at = ramps.length ? mapPose() : null;
+    let mapPts = all;
+    if (at) {   // a slope is not a wall: not for the wall stop, and nothing on a ramp for the map
+      const R = all.map(q => [q.ox, q.oy, q.x, q.y, true]), back = L => L.map(q => ({ x: q[2], y: q[3], ox: q[0], oy: q[1] }));
+      mapPts = back(offRamp(R, at, ramps)); all = back(dropRamp(R, at, ramps));
+    }
     wallPts = wallAt ? all.map(q => ({ x: q.x - q.ox + wallAt.x, y: q.y - q.oy + wallAt.y })) : all.map(q => ({ x: q.x, y: q.y }));
     if (!first) return true;
-    if (slam && O) { slamFix = slam.update(all, O, t, { x: units[0].x, y: units[0].y }); slamOdom = O; }
+    if (slam && O) { slamFix = slam.update(mapPts, O, t, { x: units[0].x, y: units[0].y }); slamOdom = O; }
     const P = pose ? pose() : mapPose() || O, near = all.filter(q => Math.hypot(q.x - q.ox, q.y - q.oy) <= followRange).map(q => ({ x: q.x, y: q.y }));
     last = bf.step(near, t, P);
     if (onScan) onScan({ t, pose: P, pts: near, last });

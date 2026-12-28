@@ -34,8 +34,12 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   round; tap the name and it parks itself on that exact spot (a summon stops ~1.5 m from you instead). Same `places.json` as the bench page, one per space, so
   Places saved with `pi_bench.js` show up too (older ones have no direction: it parks any way round). Code `robot/pi/places.js`, `goPlace()` in the simulator page.
   On the robot: save one, summon it away, send it back, measure how far off it parks.
-- **OPEN: it gets stuck coming back from around (15.5, 5.9) on the recorded office map** (near the ramps, simulator, 28 Dec): backs out 3-4 times, then usually gives up
-  ("boxed in"), no contact. Same with an ordinary summon and on the code before Places, so it is the ramp driving, not Places. Not fixed yet.
+- **Ramps fixed in the simulator (28 Dec), NOT tried on the robot.** They are the gates of an FRC field perimeter (AndyMark am-2800): two plates over a low ridge, clear
+  panels either side of the gate that the LiDAR sees through. The scan's posts are 6 ft apart, as in the drawing. The opening is taken as 38 in: **measure it**, plus ridge height and plate length.
+  Causes: (1) the low LiDAR read the slope as a wall AND learnt it into the office map; (2) the planner lost its way when a few cm off the ramp's line. Now: `robot/pi/ramp_sight.js`
+  (used by the app and by pi_bench) and driving on the gate's exact centre line. Desk 30 in deep = about 4 in spare each side.
+- **First ramp try on the robot:** copy the new `office-plan.json` next to `office-map.json` on the Pi (pi_bench then prints "Floor plan: 2 ramps"); gate OPEN, nobody on it, someone at the breaker, slowly.
+  **A LiDAR lower than the ridge cannot see that a gate is closed**, and something within 5 cm of the slope's line is not told from the slope. Mounting the LiDAR above the ridge fixes the first.
 - **Battery plug: SB120 with 4 AWG for the final desk** (owner has a crimper and parts at the Refinery, 28 Dec); the bench frame keeps its SB50 plugs. The PDH's big + and - are lever clamps for one bare wire each (REV docs), no lugs. `docs/WIRING.md` changed for both.
 - **Belly pan is now 1/4 in POLYCARBONATE** (owner: easier to cut), not 1/8 in aluminium. Leg plates stay 1/4 in aluminium.
 - On the frame the legs start 5 in off the floor: if the feet are ~1-1/4 in (guess) the desk's lowest height goes from ~27 to ~31 in. Owner will measure
@@ -86,7 +90,7 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   first, crosses straight and square near the middle, no turning on it, never parks on it. The left ramp's exact spot is by eye.
 - The full-size desk uses only the LEFT ramp: behind the right one the cabinet and chairs leave no room to drive straight off. It finds
   NO way to the workshop side (partition gap about 0.9 m). The app always plans with the full-size desk, also for the bench frame.
-- **Not tested: climbing a ramp by itself.** The low LiDAR has read ramps as walls before, so the desk may stop in front of one.
+- **Not tested: climbing a ramp by itself.**
   First time: slowly, someone at the E-stop. Measure the ramps' height, width and length.
 - **TWO SPACES (owner, 24 Dec): the recorded office is one of two places the desk will drive in.** Owner's plan for the next visit: a new
   video and another mapping drive. Do it like this:

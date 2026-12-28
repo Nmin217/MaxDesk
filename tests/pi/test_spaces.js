@@ -53,6 +53,7 @@ const caller = (d, port) => (method, url, body) => new Promise(res => {
       const code = await Promise.race([first, sleep(8000).then(() => 'still running')]);
       assert.equal(code, RESTART);
       const second = run(); await sees('Workshop');
+      for (let k = 0; k < 50 && !fs.existsSync(path.join(d, 'spaces', 'Workshop', 'office-room.json')); k++) await sleep(100);   // written just after the app shows the space
       const one = JSON.parse(fs.readFileSync(path.join(d, 'office-map.json'))), two = JSON.parse(fs.readFileSync(path.join(d, 'spaces', 'Workshop', 'office-map.json')));
       assert.ok(one.id && two.id && fs.existsSync(path.join(d, 'office-room.json')) && fs.existsSync(path.join(d, 'spaces', 'Workshop', 'office-room.json')), 'each has its own room file');
       assert.notEqual(one.lo8, two.lo8);

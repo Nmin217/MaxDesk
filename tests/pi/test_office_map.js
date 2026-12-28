@@ -82,8 +82,8 @@ function scanAt(room, x, y, h, rays = 360) {
   // The whole software on the map: bridge stub, brain, wheels, LiDARs.
   const pend = [], srv = http.createServer((q, r) => { const o = q.url.startsWith('/v1/sim/poll') ? { commands: pend.splice(0), epoch: 1 } : { ok: true }; q.resume(); q.on('end', () => { r.writeHead(200, { 'Content-Type': 'application/json' }); r.end(JSON.stringify(o)); }); });
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
-  function rig(world, file, start) {
-    let ms = 0; const bus = createFakeSparkBus({ logLimit: 100 }), w = createFakeWorld({ bus, modules: DEFAULT_MODULES, room: world.room, start, maxRange: 10 });
+  function rig(world, file, start, more = {}) {
+    let ms = 0; const bus = createFakeSparkBus({ logLimit: 100 }), w = createFakeWorld({ bus, modules: DEFAULT_MODULES, room: world.room, start, maxRange: 10, ...more });
     const io = createPiIO({ bus, modules: DEFAULT_MODULES, lidar: w.lidar, inputs: { estopEngaged: () => false, readCord: () => ({ plugged: false, interlock_on: false }), readBumpers: () => null } });
     const rt = createRuntime({ io, bridgeUrl: 'http://127.0.0.1:' + srv.address().port, token: 't', statePushMs: 1e12, pollMs: 1e12, nowMs: () => ms, autoLoop: false, dataDir: path.dirname(file), officeMap: file, officeSync: true });
     let n = 0; const run = async (s, until = () => false) => { for (let t = 0; t < s; t += 1 / 60) { w.step(1 / 60); ms += 1000 / 60; if (++n % 6 === 0) await rt.pollNow(); await rt.tickOnce(1 / 60); if (until()) return t; } return s; };
@@ -153,6 +153,27 @@ function scanAt(room, x, y, h, rays = 360) {
     assert.ok(span(on, 0) < 0.25 && span(top, 0) < 0.12, `slid sideways ${span(on, 0).toFixed(2)} / ${span(top, 0).toFixed(2)}`); assert.ok(span(on, 1) < 0.12, 'turned ' + span(on, 1).toFixed(2));
     assert.ok(Math.abs(Math.sin(2 * top[0][1])) < 0.2, 'not square to it: ' + top[0][1].toFixed(2)); assert.ok(Math.max(...top.map(q => Math.abs(q[0]))) < 0.35, 'not in the middle');
     await r.summon(inRoom(14.3, 6.9), 120); const p = r.w.pose; assert.ok(Math.abs(p.x - c.x) > 0.9 || Math.abs(p.y - c.y) > 0.9, 'parked on the ramp'); assert.equal(r.w.contacts, 0); r.rt.stop();
+  });
+  // The owner's field gates (2026-12-28): 38 in wide, two plates over a 6 cm ridge, the LiDAR lower than the ridge. It used to stop: "too close".
+  const gateRoom = async more => {
+    const file = put(map0), h = 0.4826, rail = (a, b) => ({ kind: 'rail', pts: [spot(13, a), spot(13, b)] });
+    fs.writeFileSync(path.join(path.dirname(file), 'office-plan.json'), JSON.stringify({ shapes: [{ kind: 'wall', pts: [[0, 0], [20, 0], [20, 12], [0, 12], [0, 0]].map(p => spot(...p)) }, rail(1, 6.9 - h), rail(6.9 + h, 10.8),
+      { kind: 'ramp', name: 'Ramp', pts: [[12.57, 6.9 - h], [12.57, 6.9 + h], [13.43, 6.9 + h], [13.43, 6.9 - h]].map(p => spot(...p)) }] }));
+    const a = inRoom(12.57, 6.9), b = inRoom(13.43, 6.9), c = inRoom(13, 6.9), room = { ...base.room, ramps: [{ x0: a.x, x1: b.x, y0: c.y - h, y1: c.y + h, axis: 'x', h: 0.06, slope: 0.42 }] };
+    const r = rig({ ...base, room }, file, { ...inRoom(11, 8.2), heading: 0.9 }, { lidarH: 0.05, ...more }); await r.rt.start(); await r.run(20, () => !r.rt.office.lost); assert.equal(r.rt.office.lost, false, 'not found');
+    const through = [], step0 = r.w.step; let last = null, wide = 0; r.w.step = d => { step0.call(r.w, d); const p = r.w.pose; if (last !== null && (last - c.x) * (p.x - c.x) < 0) through.push(p.y - c.y); last = p.x;
+      if (Math.abs(p.x - c.x) < 0.55) wide = Math.max(wide, Math.abs(p.y - c.y) + 0.381 * Math.abs(Math.sin(p.heading))); };
+    return { r, c, through, wide: () => wide };
+  };
+  await test('field gate, 10 cm to spare each side, a LiDAR lower than the ridge: over it and back, through the middle, the ramp never learnt as a wall', async () => {
+    const g = await gateRoom(); assert.equal(await g.r.summon(inRoom(15.8, 5), 120), 'arrived', g.r.rt.sim.getStatusText()); assert.equal(await g.r.summon(inRoom(10, 8), 120), 'arrived', g.r.rt.sim.getStatusText());
+    assert.equal(g.through.length, 2, 'crossings ' + g.through.length); for (const y of g.through) assert.ok(Math.abs(y) < 0.07, 'off the middle by ' + y.toFixed(3));
+    assert.ok(g.wide() < 0.48, 'reached ' + g.wide().toFixed(2)); assert.equal(g.r.w.contacts, 0); assert.ok(g.r.err() < 0.12, 'off by ' + g.r.err().toFixed(2)); assert.equal(g.r.wall(g.c), 0, 'a wall in the gate'); g.r.rt.stop();
+  });
+  await test('field gate with someone standing in it: the desk does not touch them, and goes once they have left', async () => {
+    const g = await gateRoom(), u = inRoom(15.8, 5); g.r.w.setPerson({ x: g.c.x - 0.25, y: g.c.y + 0.1 });
+    await g.r.summon(u, 40); assert.equal(g.r.w.contacts, 0, 'touched them'); assert.equal(g.through.length, 0, 'went through them');
+    g.r.w.setPerson(null); await g.r.run(3); assert.equal(await g.r.summon(u, 120), 'arrived', g.r.rt.sim.getStatusText()); assert.equal(g.r.w.contacts, 0); g.r.rt.stop();
   });
   srv.close(); process.exit(failed ? 1 : 0);
 })();

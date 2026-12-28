@@ -1,0 +1,45 @@
+'use strict';
+// What counts as a ramp and what still stops the desk: robot/pi/ramp_sight.js.   node tests/pi/test_ramp_sight.js
+const assert = require('node:assert/strict');
+const { dropRamp, offRamp, openRamps, tipped } = require('../../robot/pi/ramp_sight');
+const { createBenchEyes } = require('../../robot/pi/bench_eyes');
+const { createFakeWorld } = require('./fake_world');
+let passed = 0, failed = 0;
+function test(name, fn) { try { fn(); passed++; console.log('PASS ' + name); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } }
+
+const R = { x0: 5, x1: 5.965, y0: -9.15, y1: -8.29, axis: 'y' }, MID = 5.4825, bus = { step() {}, truth: () => ({ rpm: 0, angle: 0 }) };
+function look(y, { h = -Math.PI / 2, x = MID, lidarH = 0.05, circs = [], rects = [], ridge = 0.06 } = {}) {   // the scan from there, before and after
+  const mods = [[.2, .2], [.2, -.2], [-.2, .2], [-.2, -.2]].map(([a, b], i) => ({ x: a, y: b, turnId: i, driveId: i }));
+  const w = createFakeWorld({ bus, modules: mods, room: { w: 32, h: 20, rects, circs, ramps: [{ ...R, h: ridge, slope: 0.42 }] }, start: { x, y, heading: h }, maxRange: 10, lidarH }); w.step(0.1);
+  const at = { x, y, h }, c = Math.cos(h), s = Math.sin(h), F = q => ({ x: x + c * q[2] - s * q[3], y: y + s * q[2] + c * q[3] });
+  const ahead = L => L.filter(q => q[4]).map(F).filter(p => Math.abs(p.x - x) < 0.381 && (h < 0 ? p.y < y : p.y > y) && Math.abs(p.y - y) < 2);   // in the desk's way
+  const rays = w.lidar.read().rays; return { rays, at, before: ahead(rays), after: ahead(dropRamp(rays, at, [R])), F };
+}
+test('the slope from in front, near and far, and the floor from the top: not in the way any more', () => {
+  for (const lidarH of [0.03, 0.05]) for (const y of [-7.0, -7.4, -7.75, -8.3, -9.3, -9.6]) { const v = look(y, { lidarH }); assert.equal(v.after.length, 0, `${v.after.length} of ${v.before.length} left from ${y}, LiDAR at ${lidarH}`); }
+  assert.ok(look(-7.4).before.length > 10, 'the test shows no ramp');
+});
+test('legs, a box and half a line on the ramp still stop it', () => {
+  for (const cs of [[{ x: 5.3, y: -8.35, r: 0.06 }, { x: 5.6, y: -8.35, r: 0.06 }], [{ x: MID, y: -8.4, r: 0.15 }]]) assert.ok(look(-7.4, { circs: cs }).after.length >= 3, 'not seen');
+  assert.ok(look(-7.4, { rects: [{ x0: 5.1, x1: 5.45, y0: -8.5, y1: -8.4 }], lidarH: 0.2 }).after.length > 3, 'a line over a third of the width was dropped');
+});
+test('a closed gate stops it when the LiDAR is higher than the ridge', () => {
+  const v = look(-7.4, { lidarH: 0.2, rects: [{ x0: 5, x1: 5.965, y0: -8.73, y1: -8.71 }] }); assert.ok(v.after.length > 10 && v.after.length === v.before.length, `${v.after.length} of ${v.before.length}`);
+});
+test('a wall across anywhere else, or without a drawn ramp, is a wall', () => {
+  const v = look(-7.0, { lidarH: 0.2, rects: [{ x0: 4, x1: 7, y0: -8.0, y1: -7.95 }] }); assert.equal(v.after.length, v.before.length); assert.ok(v.after.length > 10);
+  const q = look(-7.4); assert.equal(dropRamp(q.rays, q.at, []), q.rays); assert.equal(dropRamp(q.rays, null, [R]), q.rays);
+});
+test('the map: nothing on a ramp is learnt, a ramp learnt before is opened, no scan while tipped', () => {
+  const v = look(-7.4), left = offRamp(v.rays, v.at, [R]).filter(q => q[4]).map(v.F).filter(p => p.x > 5.06 && p.x < 5.9 && p.y > -9.15 && p.y < -8.29); assert.equal(left.length, 0);
+  const room = { gw: 160, cell: 0.2 }, on = 43 * 160 + 27, off = 43 * 160 + 40; assert.deepEqual(openRamps([on, 2, off, 2, on + 160, 0], room, [R]), [on, 1, off, 2, on + 160, 0]);
+  assert.equal(tipped({ x: MID, y: -8.4 }, [R]), true); assert.equal(tipped({ x: MID, y: -7.4 }, [R]), false); assert.equal(tipped({ x: 7, y: -8.7 }, [R]), false);
+});
+test('bench program: the wall stop lets the ramp through, not legs on it; the map gets neither', () => {
+  const run = (v, ramps) => { let learnt = null; const slam = { update: (p, O) => { learnt = p; return { pose: { ...O } }; } }, unit = { name: 'first', x: 0.2, y: 0.2 }; let rays = [[0, 0, 5, 0, true]], t = 0;
+    const eyes = createBenchEyes({ units: [unit], rays: () => rays, now: () => t, odom: () => v.at, bf: { step: () => null, reset() {} }, slam, ramps });
+    eyes.step(); rays = v.rays; t = 0.1; eyes.step(); const onIt = L => L.filter(q => { const p = v.F([0, 0, q.x, q.y]); return p.x > 5.1 && p.x < 5.86 && p.y > -9.15 && p.y < -8.2; }).length; return [onIt(eyes.guard().pts), onIt(learnt)]; };
+  const v = look(-7.4), legs = look(-7.4, { circs: [{ x: 5.3, y: -8.35, r: 0.06 }, { x: 5.6, y: -8.35, r: 0.06 }] });
+  assert.ok(run(v, [])[0] > 10); assert.deepEqual(run(v, [R]), [0, 0]); const l = run(legs, [R]); assert.ok(l[0] >= 3); assert.equal(l[1], 0);
+});
+console.log(`\n${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

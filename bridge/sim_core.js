@@ -327,23 +327,52 @@ function hwBarriers(list){
     for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=y0+(y1-y0)*i/n,gx=x/CS|0,gy=y/CS|0;barPts.push([x,y,b[4]?1:0]);if(x>=0&&y>=0&&gx<GW&&gy<GH)cells.add(gy*GW+gx)}}
   barCells=[...cells];rp=0;homeDistAt=-99}
 // Ramps in the openings between short walls: [x0,y0,x1,y1,axis] in metres, axis 'x' or 'y' = the way you drive over it. There, and
-// for RAMP_RUN before and after (the whole desk is off it by then), only straight moves along that axis: no turning, no sliding
+// for RAMP_RUN before and after (the wheels are off it by then), only straight moves along that axis: no turning, no sliding
 // sideways, near the middle, square to it, and never a parking spot. The bench frame got stuck on one at an angle (2026-12-23).
-let rampZ=new Uint8Array(0),rampRisk=null;const RAMP_RUN=33;   // px: half the desk's long side and a bit
+let rampZ=new Uint8Array(0),rampRisk=null,lanes=[],barOnly=new Uint8Array(0);const RAMP_RUN=26;   // px: the wheels (23 px from the middle) are off the ramp, and the desk is past the gate
 function hwRamps(list){
-  const any=Array.isArray(list)&&list.length;rampZ=new Uint8Array(any?GW*GH:0);rampRisk=any?new Float32Array(GW*GH):null;
+  const any=Array.isArray(list)&&list.length;rampZ=new Uint8Array(any?GW*GH:0);rampRisk=any?new Float32Array(GW*GH):null;lanes=[];
   for(const r of any?list:[]){let [x0,y0,x1,y1]=r.slice(0,4).map(v=>+v/M_PER_PX);const ax=r[4]==='x';if(![x0,y0,x1,y1].every(Number.isFinite))continue;
     const mid=ax?(y0+y1)/2:(x0+x1)/2;if(ax){x0-=RAMP_RUN;x1+=RAMP_RUN}else{y0-=RAMP_RUN;y1+=RAMP_RUN}
+    lanes.push({z:ax?1:2,mid,col:mid/CS|0,a:ax?x0:y0,b:ax?x1:y1});
     for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const px=(x+.5)*CS,py=(y+.5)*CS;if(px<x0||px>x1||py<y0||py>y1)continue;
       rampZ[y*GW+x]=ax?1:2;rampRisk[y*GW+x]=Math.abs((ax?py:px)-mid)/CS*.5}}
   rp=0;homeDistAt=-99}
 function rampOk(c,n,dx,dy){const z=rampZ[c]|rampZ[n];return !z||(z===1?!dy:z===2?!dx:false)}
+// A field gate is 38 in wide and the desk 30 in deep: 10 cm a side, too fine for 20 cm squares. So on a ramp's centre line, long side
+// along it, the short walls are measured exactly, and a square with something in it blocks only if it reaches well into the desk's
+// way (a thing beside the ramp's corner used to close the gate). The supervisor still stops for the exact LiDAR points.
+const LANE_M=3, LANE_IN=6;   // px: room each side (a bit more than the supervisor's SAFE_M); how far into the way a square may reach
+function openLanes(B,occ,kern){
+  for(const L of lanes){const k=L.z===1?0:NKF/2;
+    for(let q=(L.a/CS|0)-2;q<=(L.b/CS|0)+2;q++){const x=L.z===1?q:L.col,y=L.z===1?L.col:q,c=y*GW+x;
+      if(!(x>=0&&y>=0&&x<GW&&y<GH)||!B[k][c])continue;   // and the two squares at each end, or it can't get on or off
+      if(kern[k].some(([a,b])=>{const n=(y+b)*GW+x+a;if(!(x+a>=0&&x+a<GW&&y+b>=0&&y+b<GH&&occ[n]&&!barOnly[n]))return false;
+        const w=(L.z===1?y+b:x+a)*CS;return Math.min(w+CS,L.mid+HH)-Math.max(w,L.mid-HH)>LANE_IN}))continue;
+      const at=(q+.5)*CS;if(!barPts.some(p=>Math.abs((L.z===1?p[1]:p[0])-L.mid)<HH+LANE_M&&Math.abs((L.z===1?p[0]:p[1])-at)<HW+CS/2+2))B[k][c]=0}}
+}
+function onLane(r){   // the route over a ramp runs on its exact centre line, not through the middles of the squares
+  for(const L of lanes)for(const p of r){const v=L.z===1?p.x:p.y,w=L.z===1?p.y:p.x;if(v>L.a-CS*2.5&&v<L.b+CS*2.5&&(w/CS|0)===L.col){if(L.z===1)p.y=L.mid;else p.x=L.mid}}
+}
+// Through a gate: first slide onto its centre line, forward only as far as that is done (all of it within 2 cm, none from 7 cm off).
+function laneSteer(cx,cy,sp,p){
+  for(const L of lanes){const X=L.z===1,v=X?T.x:T.y,off=(X?T.y:T.x)-L.mid,pv=X?p.x:p.y,pw=X?p.y:p.x;
+    if(Math.abs(pw-L.mid)>1||pv<L.a||pv>L.b||v<L.a-CS||v>L.b+CS||Math.abs(off)>CS*1.5)continue;
+    const al=Math.sign(pv-v)*sp*Math.max(0,Math.min(1,(3.5-Math.abs(off))/2.5)),la=Math.max(-15,Math.min(15,-3*off));return X?[al,la]:[la,al]}
+  return [cx,cy]}
+// On the straight part of a ramp the plan may not slide sideways, so a start a few cm into the next square (it swung wide lining
+// up) had no way at all: "boxed in" (2026-12-28). Then plan from the square beside it that does lead over, and ease back onto that line.
+function rampLane(x,y,S,hfa){
+  const z=rampRisk?rampZ[y*GW+x]:0;if(!z||hfa[y*GW+x]<1e9)return [x,y];
+  const side=(z===1?S.y/CS-y:S.x/CS-x)<.5?-1:1;
+  for(const d of [side,-side]){const nx=z===1?x:x+d,ny=z===1?y+d:y,c=ny*GW+nx;if(nx>=0&&ny>=0&&nx<GW&&ny<GH&&rampZ[c]===z&&hfa[c]<1e9)return [nx,ny]}
+  return [x,y]}
 function rampNear(){if(!rampRisk)return false;for(let i=nearestAhead(),d=0;i<path.length&&d<8;i++,d++)if(rampZ[(path[i].y/CS|0)*GW+(path[i].x/CS|0)])return true;return rampZ[(T.y/CS|0)*GW+(T.x/CS|0)]>0}
 // Top speed for lining up with a ramp: slow where the straight part starts, full speed once on the line (it needs the run-up).
 function rampSpeed(){
   if(!rampRisk||!path.length)return 1e9;const at=(x,y)=>rampZ[(y/CS|0)*GW+(x/CS|0)];
   for(let i=nearestAhead(),d=0;i<path.length&&d<120;i++){const p=path[i],z=at(p.x,p.y);
-    if(z){const off=Math.abs(z===1?p.y-T.y:p.x-T.x);return off<4?1e9:8+Math.sqrt(2*30*Math.max(0,Math.hypot(p.x-T.x,p.y-T.y)-5))}
+    if(z){const off=Math.abs(z===1?p.y-T.y:p.x-T.x);return off<4&&Math.abs(z===1?T.vy:T.vx)<6?1e9:8+Math.sqrt(2*12*Math.max(0,Math.hypot(p.x-T.x,p.y-T.y)-5))}
     d=Math.hypot(p.x-T.x,p.y-T.y)}
   return 1e9}
 function hwHome(x,y){HOME.x=((x/M_PER_PX/CS|0)+.5)*CS;HOME.y=((y/M_PER_PX/CS|0)+.5)*CS;homeDistAt=-99}
@@ -741,7 +770,7 @@ function buildOccupancy(){
     }
   }
   markZones(occ);
-  for(const k of barCells)occ[k]=1;
+  if(barOnly.length!==GW*GH)barOnly=new Uint8Array(GW*GH);for(const k of barCells){barOnly[k]=occ[k]?0:1;occ[k]=1}
   return occ;
 }
 // Growing obstacles by the desk's footprint (2026-12-11, Pi timing): instead of stamping every obstacle cell's kernel
@@ -816,10 +845,10 @@ function planOriStart(B,Bt,S){
       kPk[c]=((Math.round(t/DK)%NK)+NK)%NK;
     }
   }
-  const sx=Math.max(0,Math.min(GW-1,S.x/CS|0)),sy=Math.max(0,Math.min(GH-1,S.y/CS|0));
+  let sx=Math.max(0,Math.min(GW-1,S.x/CS|0)),sy=Math.max(0,Math.min(GH-1,S.y/CS|0));
   const k0=((Math.round(S.th/DK)%NK)+NK)%NK;
   if(rampRisk&&!goHome)for(let c=0;c<NC;c++)if(rampZ[c])ring[c]=0;   // never park on a ramp
-  if(barCells.length){wayRound(Bt,ring,hfa);noWay=hfa[sy*GW+sx]>=1e9;if(noWay)return {B,Bt,ring,kPk,gpen,hfa,hn:0,goalS:-1,pops:0,bestS:-1,bestC:1e18,done:true}}
+  if(barCells.length){wayRound(Bt,ring,hfa);[sx,sy]=rampLane(sx,sy,S,hfa);noWay=hfa[sy*GW+sx]>=1e9;if(noWay)return {B,Bt,ring,kPk,gpen,hfa,hn:0,goalS:-1,pops:0,bestS:-1,bestC:1e18,done:true}}
   const s0=k0*NC+sy*GW+sx;G[s0]=0;_HF[0]=hfa[s0%NC];_HI[0]=s0;
   return {B,Bt,ring,kPk,gpen,hfa,hn:1,goalS:-1,pops:0,bestS:-1,bestC:1e18,done:false};
 }
@@ -881,7 +910,7 @@ let pgOcc=null,pgBt0=null,pgBs0=null;const pgBt=[],pgBs=[];for(let k=0;k<NKF;k++
 function planGrids(occ,S){
   let same=!!pgOcc;if(same)for(let i=0;i<GW*GH;i++)if(occ[i]!==pgOcc[i]){same=false;break}
   if(!same){pgOcc=occ;ROOMY=buildRoomy(occ,roomOffs,ROOMY_R);ROTOK=buildRoomy(occ,rotOffs,ROT_R);
-    pgBt0=buildBlocked(occ,KERN_TIGHT,MG_TIGHT,false);pgBs0=buildBlocked(occ,KERN_STRICT,MG_STRICT,false)}
+    pgBt0=buildBlocked(occ,KERN_TIGHT,MG_TIGHT,false);pgBs0=buildBlocked(occ,KERN_STRICT,MG_STRICT,false);if(lanes.length){openLanes(pgBt0,occ,KERN_TIGHT);openLanes(pgBs0,occ,KERN_TIGHT)}}
   const sx=S.x/CS|0,sy=S.y/CS|0;
   for(let k=0;k<NKF;k++){pgBt[k].set(pgBt0[k]);pgBs[k].set(pgBs0[k]);
     for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const x=sx+a,y=sy+b;if(x>=0&&x<GW&&y>=0&&y<GH){pgBt[k][y*GW+x]=0;pgBs[k][y*GW+x]=0}}}
@@ -943,6 +972,7 @@ function* planJob(){
       if(r2.length){r=r2;squeeze=true;squeezeUntil=time+3}
     }
   }
+  if(lanes.length)onLane(r);
   // The search works in 20 cm squares; a saved place is exact: move the end of the route (and any turn there) onto it.
   if(mode==='place'&&r.length){const e={x:r[r.length-1].x,y:r[r.length-1].y};if(Math.max(Math.abs(e.x-placeT.x),Math.abs(e.y-placeT.y))<=CS)for(let i=r.length-1;i>=0&&Math.hypot(r[i].x-e.x,r[i].y-e.y)<1;i--){r[i].x=placeT.x;r[i].y=placeT.y}}
   const newGoal=r.length?{x:r[r.length-1].x,y:r[r.length-1].y}:null,dd=dest();
@@ -1262,7 +1292,7 @@ if(active){
     } else if(recovery==='SPIN'){
       cx=0;cy=0;w=0.5; setSt('Re-scanning','warn');
     } else {
-      cx=dx/d*sp;cy=dy/d*sp;
+      cx=dx/d*sp;cy=dy/d*sp;[cx,cy]=laneSteer(cx,cy,sp,path[ti]);
       const sd=Math.max(0,Math.min(1,(md-TR-22)/70)),ss=1,sc=Math.min(sd,ss);
       if(sd===0&&sc>0)setSt('Waiting for person to move','warn');
       else if(ss===0&&sc>0)setSt('Blocked - re-routing','warn');

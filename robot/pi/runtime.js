@@ -16,6 +16,7 @@ const { createSurfaceMap } = require('./surface_map');
 const { createOfficeLink } = require('./office_link');
 const { createPlaces, openMapPlaces } = require('./places');
 const { shortWalls, ramps } = require('./office_plan');
+const { dropRamp, offRamp, openRamps, tipped } = require('./ramp_sight');
 const { createWheelCheck } = require('./wheel_check');
 const { stopReason } = require('./stop_reason');
 const { createBatteryLog } = require('./battery_log');
@@ -242,14 +243,14 @@ function createRuntime({
   // Office map: the position and the walls come from it instead of from the brain's own map (office_pose.js).
   const office = officeMap && hwMode ? createOfficeLink({ file: officeMap, room: sim.roomSize(), sync: officeSync }) : null;
   if (office) sim.hwOfficeMap(true);   // lost until it has found itself
-  let officeOdom = null;
+  let officeOdom = null, rampList = [];   // the drawn ramps, metres, y up (the room's own y runs down)
   // Saved places (places.js): with the office map they sit next to it and wait until it is loaded; else in the app's own room.
   let places = office ? null : createPlaces({ file: dataDir === null ? null : path.join(dataDir, 'room-places.json') });
   function officeStep() {              // every tick: pass on whatever the map side has worked out since
     const r = office.poll(officeOdom, nowMs() / 1000); if (!r) return;
     if (!places && r.cells) places = openMapPlaces(officeMap);
-    if (r.plan) { const w = shortWalls(r.plan), up = ramps(r.plan); sim.hwBarriers(w); sim.hwRamps(up); console.log(`Office map: ${w.length} short walls from the drawn floor plan (clear panels, low rail) block the desk; ${up.length} ramps are crossed straight.`); }
-    if (r.cells) sim.hwMapCells(r.cells);
+    if (r.plan) { const w = shortWalls(r.plan), up = ramps(r.plan); sim.hwBarriers(w); sim.hwRamps(up); rampList = up.map(([x0, y0, x1, y1, axis]) => ({ x0, y0: -y1, x1, y1: -y0, axis })); console.log(`Office map: ${w.length} short walls from the drawn floor plan (clear panels, low rail) block the desk; ${up.length} ramps are crossed straight.`); }
+    if (r.cells) sim.hwMapCells(openRamps(r.cells, sim.roomSize(), rampList));
     if (r.home) sim.hwHome(r.home.x, r.home.y);
     if (r.lost) sim.hwLost();
     if (r.pose) sim.hwPose(r.pose.x, r.pose.y, r.pose.th);
@@ -343,8 +344,13 @@ function createRuntime({
       if (l.seq !== lastScanSeq) {
         lastScanSeq = l.seq;
         bayRays = l.rays;
-        const rays = l.rays.filter(r => !(r[4] && Math.abs(r[2]) <= DESK_HALF_FWD && Math.abs(r[3]) <= DESK_HALF_LEFT));
-        if (office && officeOdom) office.push(rays, officeOdom, nowMs() / 1000);
+        let rays = l.rays.filter(r => !(r[4] && Math.abs(r[2]) <= DESK_HALF_FWD && Math.abs(r[3]) <= DESK_HALF_LEFT));
+        let mapRays = rays;
+        if (rampList.length && !office.lost) {   // a ramp is not a wall: ramp_sight.js
+          const T = sim.getState().T, at = { x: T.x * PX, y: -T.y * PX, h: Math.PI / 2 - T.th };
+          mapRays = tipped(at, rampList) ? null : offRamp(rays, at, rampList); rays = dropRamp(rays, at, rampList);
+        }
+        if (office && officeOdom && mapRays) office.push(mapRays, officeOdom, nowMs() / 1000);
         sim.hwScan(rays);
       }
     } else { lidarAgeMs = Infinity; viewLow = null; }
