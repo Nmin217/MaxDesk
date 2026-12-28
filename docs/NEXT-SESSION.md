@@ -41,8 +41,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   (used by the app and by pi_bench) and driving on the gate's exact centre line. Desk 30 in deep = about 5-3/4 in spare each side (the test uses a tighter 38 in).
 - **Which gates (owner, 28 Dec):** the two on the near side stay open MOST of the time; the two on the far side always stay closed (the room's wall is in the way), drawn as solid rail.
   The field's walls and driver stations are complete, as in the drawing (only the game pieces are gone): no gaps in the end walls, so the two near gates are the only ways in.
-  Keep about 2 m clear in front of both gates: with an object ~1.3 m past the left one (as in the 23 Dec scan) one simulator trip got stuck after crossing and backed over the ramp again
-  in about half its tries (no contact, always arrived). With that object cleared from the scan: none in 6.
+  Both robots and everything else in the 23 Dec video are STILL there (owner, 28 Dec). One stands ~1.3 m past the left gate, 11 cm into the desk's way; the desk now sidesteps it as soon as its
+  wheels are off the ramp (simulator). Closer than ~1.25 m past the ramp's end it may say it is boxed in: more room there is better. The right gate is still shut in by the cabinet.
   When a near gate is closed: draw a No-go zone over it in the app and remove it when the gate opens. A low LiDAR does not see that it is closed.
 - **First ramp try on the robot:** copy the new `office-plan.json` next to `office-map.json` on the Pi (pi_bench then prints "Floor plan: 2 ramps"); gate OPEN, nobody on it, someone at the breaker, slowly.
   **A LiDAR lower than the ridge cannot see that a gate is closed**, and something within 5 cm of the slope's line is not told from the slope. Mounting the LiDAR above the ridge fixes the first.

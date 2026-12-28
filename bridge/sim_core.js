@@ -329,19 +329,24 @@ function hwBarriers(list){
 // Ramps in the openings between short walls: [x0,y0,x1,y1,axis] in metres, axis 'x' or 'y' = the way you drive over it. There, and
 // for RAMP_RUN before and after (the wheels are off it by then), only straight moves along that axis: no turning, no sliding
 // sideways, near the middle, square to it, and never a parking spot. The bench frame got stuck on one at an angle (2026-12-23).
-let rampZ=new Uint8Array(0),rampRisk=null,lanes=[],barOnly=new Uint8Array(0);const RAMP_RUN=26;   // px: the wheels (23 px from the middle) are off the ramp, and the desk is past the gate
+let rampZ=new Uint8Array(0),rampRisk=null,lanes=[],barOnly=new Uint8Array(0),lanePen=null,rampT=new Uint8Array(0);
+const RAMP_RUN=23.4, RAMP_TURN=26;   // px: the wheels (23 px from the middle) are just off the ramp: sideways is fine (waiting longer ran it up to things past the gate); turning and parking (rampT) a bit further on
 function hwRamps(list){
-  const any=Array.isArray(list)&&list.length;rampZ=new Uint8Array(any?GW*GH:0);rampRisk=any?new Float32Array(GW*GH):null;lanes=[];
+  const any=Array.isArray(list)&&list.length;rampZ=new Uint8Array(any?GW*GH:0);rampT=new Uint8Array(any?GW*GH:0);rampRisk=any?new Float32Array(GW*GH):null;lanePen=any?new Float32Array(GW*GH):null;lanes=[];
   for(const r of any?list:[]){let [x0,y0,x1,y1]=r.slice(0,4).map(v=>+v/M_PER_PX);const ax=r[4]==='x';if(![x0,y0,x1,y1].every(Number.isFinite))continue;
     const mid=ax?(y0+y1)/2:(x0+x1)/2;if(ax){x0-=RAMP_RUN;x1+=RAMP_RUN}else{y0-=RAMP_RUN;y1+=RAMP_RUN}
     lanes.push({z:ax?1:2,mid,col:mid/CS|0,a:ax?x0:y0,b:ax?x1:y1});
-    for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const px=(x+.5)*CS,py=(y+.5)*CS;if(px<x0||px>x1||py<y0||py>y1)continue;
+    for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){const px=(x+.5)*CS,py=(y+.5)*CS;const t=RAMP_TURN-RAMP_RUN,tx=ax?t:0,ty=ax?0:t;if(px<x0-tx||px>x1+tx||py<y0-ty||py>y1+ty)continue;rampT[y*GW+x]=ax?1:2;
+      if(px<x0||px>x1||py<y0||py>y1)continue;
       rampZ[y*GW+x]=ax?1:2;rampRisk[y*GW+x]=Math.abs((ax?py:px)-mid)/CS*.5}}
   rp=0;homeDistAt=-99}
 function rampOk(c,n,dx,dy){const z=rampZ[c]|rampZ[n];return !z||(z===1?!dy:z===2?!dx:false)}
 // A field gate is 38 in wide and the desk 30 in deep: 10 cm a side, too fine for 20 cm squares. So on a ramp's centre line, long side
 // along it, the short walls are measured exactly, and a square with something in it blocks only if it reaches well into the desk's
 // way (a thing beside the ramp's corner used to close the gate). The supervisor still stops for the exact LiDAR points.
+// Such a square AHEAD of the desk, past the ramp, costs extra: step aside as soon as the wheels are off instead of driving up to it
+// (something 1.3 m past the owner's gate made it stop there and back over the ramp, 2026-12-28).
+const LANE_AHEAD=4;
 const LANE_M=3, LANE_IN=6;   // px: room each side (a bit more than the supervisor's SAFE_M); how far into the way a square may reach
 function openLanes(B,occ,kern){
   for(const L of lanes){const k=L.z===1?0:NKF/2;
@@ -349,7 +354,8 @@ function openLanes(B,occ,kern){
       if(!(x>=0&&y>=0&&x<GW&&y<GH)||!B[k][c])continue;   // and the two squares at each end, or it can't get on or off
       if(kern[k].some(([a,b])=>{const n=(y+b)*GW+x+a;if(!(x+a>=0&&x+a<GW&&y+b>=0&&y+b<GH&&occ[n]&&!barOnly[n]))return false;
         const w=(L.z===1?y+b:x+a)*CS;return Math.min(w+CS,L.mid+HH)-Math.max(w,L.mid-HH)>LANE_IN}))continue;
-      const at=(q+.5)*CS;if(!barPts.some(p=>Math.abs((L.z===1?p[1]:p[0])-L.mid)<HH+LANE_M&&Math.abs((L.z===1?p[0]:p[1])-at)<HW+CS/2+2))B[k][c]=0}}
+      const at=(q+.5)*CS;if(barPts.some(p=>Math.abs((L.z===1?p[1]:p[0])-L.mid)<HH+LANE_M&&Math.abs((L.z===1?p[0]:p[1])-at)<HW+CS/2+2))continue;
+      B[k][c]=0;if(kern[k].some(([a,b])=>{const n=(y+b)*GW+x+a,v=(L.z===1?x+a:y+b)*CS;return occ[n]&&!barOnly[n]&&(v>=L.b||v+CS<=L.a)}))lanePen[c]=LANE_AHEAD}}
 }
 function onLane(r){   // the route over a ramp runs on its exact centre line, not through the middles of the squares
   for(const L of lanes)for(const p of r){const v=L.z===1?p.x:p.y,w=L.z===1?p.y:p.x;if(v>L.a-CS*2.5&&v<L.b+CS*2.5&&(w/CS|0)===L.col){if(L.z===1)p.y=L.mid;else p.x=L.mid}}
@@ -847,7 +853,7 @@ function planOriStart(B,Bt,S){
   }
   let sx=Math.max(0,Math.min(GW-1,S.x/CS|0)),sy=Math.max(0,Math.min(GH-1,S.y/CS|0));
   const k0=((Math.round(S.th/DK)%NK)+NK)%NK;
-  if(rampRisk&&!goHome)for(let c=0;c<NC;c++)if(rampZ[c])ring[c]=0;   // never park on a ramp
+  if(rampRisk&&!goHome)for(let c=0;c<NC;c++)if(rampT[c])ring[c]=0;   // never park on a ramp
   if(barCells.length){wayRound(Bt,ring,hfa);[sx,sy]=rampLane(sx,sy,S,hfa);noWay=hfa[sy*GW+sx]>=1e9;if(noWay)return {B,Bt,ring,kPk,gpen,hfa,hn:0,goalS:-1,pops:0,bestS:-1,bestC:1e18,done:true}}
   const s0=k0*NC+sy*GW+sx;G[s0]=0;_HF[0]=hfa[s0%NC];_HI[0]=s0;
   return {B,Bt,ring,kPk,gpen,hfa,hn:1,goalS:-1,pops:0,bestS:-1,bestC:1e18,done:false};
@@ -876,7 +882,7 @@ function planOriRun(j,deadline){
       for(let dk=-1;dk<=1;dk++){
         const nk=(k+dk+NK)%NK,gn=ring[nc]===1&&(kPk[nc]===-2||nk===kPk[nc])&&!Bt[nk&7][nc];   // the final parking spot may be tighter than a travel lane
         const bn=gn?Bt[nk&7]:B[nk&7],bo=gn?Bt[k&7]:bk;
-        if(bn[nc]||(rz&&(dk||(!rampZ[c]&&(k&3)))))continue;   // onto a ramp only square to it, so both wheels of a side climb together
+        if(bn[nc]||(dk&&rampRisk&&(rampT[c]|rampT[nc]))||(rz&&(dk||(!rampZ[c]&&(k&3)))))continue;   // onto a ramp only square to it, so both wheels of a side climb together
         if(dk!==0&&(ROOMY[c]||ROOMY[nc]))continue;   // moving turns only where there's lots of room (see buildRoomy)
         if(dk!==0&&(bo[nc]||bn[c]))continue;     // turning while moving: the mixed old/new footprints must be free too
         if(dx&&dy&&(bn[y*GW+nx]||bn[ny*GW+x]||bo[y*GW+nx]||bo[ny*GW+x]))continue;
@@ -886,7 +892,7 @@ function planOriRun(j,deadline){
       }
     }
     for(const dk of[1,NK-1]){   // pure in-place turn: only when no combined move gets there
-      const nk=(k+dk)%NK;if(B[nk&7][c]||ROTOK[c]||(rampRisk&&rampZ[c]))continue;   // in-place turns only where it could turn to ANY angle with margin (no exception for the start cell)
+      const nk=(k+dk)%NK;if(B[nk&7][c]||ROTOK[c]||(rampRisk&&rampT[c]))continue;   // in-place turns only where it could turn to ANY angle with margin (no exception for the start cell)
       const ns=nk*NC+c;if(Cl[ns])continue;
       const ng=G[s]+ROT_COST;
       if(ng<G[ns]){G[ns]=ng;P[ns]=s;push(ng+hfa[c],ns)}
@@ -910,7 +916,7 @@ let pgOcc=null,pgBt0=null,pgBs0=null;const pgBt=[],pgBs=[];for(let k=0;k<NKF;k++
 function planGrids(occ,S){
   let same=!!pgOcc;if(same)for(let i=0;i<GW*GH;i++)if(occ[i]!==pgOcc[i]){same=false;break}
   if(!same){pgOcc=occ;ROOMY=buildRoomy(occ,roomOffs,ROOMY_R);ROTOK=buildRoomy(occ,rotOffs,ROT_R);
-    pgBt0=buildBlocked(occ,KERN_TIGHT,MG_TIGHT,false);pgBs0=buildBlocked(occ,KERN_STRICT,MG_STRICT,false);if(lanes.length){openLanes(pgBt0,occ,KERN_TIGHT);openLanes(pgBs0,occ,KERN_TIGHT)}}
+    pgBt0=buildBlocked(occ,KERN_TIGHT,MG_TIGHT,false);pgBs0=buildBlocked(occ,KERN_STRICT,MG_STRICT,false);if(lanes.length){lanePen.fill(0);openLanes(pgBt0,occ,KERN_TIGHT);openLanes(pgBs0,occ,KERN_TIGHT)}}
   const sx=S.x/CS|0,sy=S.y/CS|0;
   for(let k=0;k<NKF;k++){pgBt[k].set(pgBt0[k]);pgBs[k].set(pgBs0[k]);
     for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const x=sx+a,y=sy+b;if(x>=0&&x<GW&&y>=0&&y<GH){pgBt[k][y*GW+x]=0;pgBs[k][y*GW+x]=0}}}
@@ -959,7 +965,7 @@ function plan(){planDeadline=Infinity;const g=planJob();while(!g.next().done);}
 function* planJob(){
   const S={x:T.x,y:T.y,th:T.th};
   const occ=buildOccupancy();
-  for(let i=0;i<GW*GH;i++)RISK[i]=(seen[i]?0:UNK_PEN)+Math.min(TRAF_MAX,traffic[i]*TRAF_K)+stuckP[i]+(rampRisk?rampRisk[i]:0);
+  for(let i=0;i<GW*GH;i++)RISK[i]=(seen[i]?0:UNK_PEN)+Math.min(TRAF_MAX,traffic[i]*TRAF_K)+stuckP[i]+(rampRisk?rampRisk[i]+lanePen[i]:0);
   const {Bt,Bs}=planGrids(occ,S);
   let r;
   if(time<squeezeUntil){   // flipping between a strict route and a tight one every replan made the desk go back and forth
@@ -1759,12 +1765,12 @@ function goPlace(p){
   if(locLost){batAlert('Lost: finding my position first. Try again in a moment.');setSt('Lost: finding my position first','bad');return}
   const x=p.x/M_PER_PX,y=p.y/M_PER_PX,name='"'+p.name+'"',c=(y/CS|0)*GW+(x/CS|0);
   if(!(x>=HH&&x<=W-HH&&y>=HH&&y<=H-HH)){batAlert(name+' is outside the map.');return}
-  if(rampRisk&&rampZ[c]){batAlert(name+' is on a ramp: I don\'t park there.');return}
+  if(rampRisk&&rampT[c]){batAlert(name+' is on a ramp: I don\'t park there.');return}
   if(!tripBatteryOk(x,y,name))return;
   placeT={x,y,th:Number.isFinite(p.th)?p.th:null,name};parkTh=null;path=[];goal=null;mode='place';startTrip('place');trip.place=p.name;active=true;tripReset();setSt('Going to '+name,'')}
 // Could the desk drive itself onto the spot it stands on now? '' = yes, else why not ('ramp', 'tight').
 function placeCheck(){
-  const c=Math.max(0,Math.min(GH-1,T.y/CS|0))*GW+Math.max(0,Math.min(GW-1,T.x/CS|0));if(rampRisk&&rampZ[c])return 'ramp';
+  const c=Math.max(0,Math.min(GH-1,T.y/CS|0))*GW+Math.max(0,Math.min(GW-1,T.x/CS|0));if(rampRisk&&rampT[c])return 'ramp';
   const k=((Math.round(T.th/DK)%NK)+NK)%NK;return buildBlocked(buildOccupancy(),KERN_TIGHT,MG_TIGHT,false)[k&7][c]?'tight':''}
 $('go').onclick=()=>{resumeExplore=false;manualDrive.enabled=false;manualDrive.x=manualDrive.y=manualDrive.turn=0;if(cordBlocks()||hwBlocks())return;if(locLost){batAlert('Lost: finding my position first. Try again in a moment.');setSt('Lost: finding my position first','bad');return}if(!estop&&!tripBatteryOk(user.x,user.y,'you'))return;parkTh=null;mode='user';didArrive=false;arT=0;trail=[];retreats=0;waitT=0;if(estop){setSt('E-stop engaged - release it first','bad');return}startTrip('summon');active=true;peakA=0;rp=0;minGap=1e9;stuckTime=0;recovery=null;recoveryT=0;stuckWindowT=0;stuckCmdTransT=0;stuckCmdRotT=0;stuckWindowX=T.x;stuckWindowY=T.y;stuckWindowTh=T.th;headTarget=T.th;headState='SETTLED';setSt('Request sent…','')};
 $('back').onclick=startReturn;

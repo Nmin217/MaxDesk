@@ -8,7 +8,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **Ramps.** Owner: on the robot it said "too close" at a ramp and stopped; the ramps are the gates of an FRC field (AndyMark am-2800). Cause: the low LiDAR reads the slope as a wall and even
   learns it into the map. New `robot/pi/ramp_sight.js` (app and pi_bench): a drawn ramp's straight line is not a wall; legs, boxes and, for a LiDAR above the ridge, a closed gate still stop it.
   The planner now drives a gate's exact centre line (it got stuck beside it before). Local floor plan corrected: clear panels either side of each gate, 41.5 in opening (2026 field drawing), and the field's left end moved to where the scan and the drawing agree.
-  Simulator only: real-height ramp, 5-15 cm LiDAR, crossings within 4 cm of the middle, no contact. `test_spaces.js` waited too little for a file (failed now and then, before this too): fixed.
+  Simulator only: real-height ramp, 5-15 cm LiDAR, crossings within 4 cm of the middle, no contact. An object just past a gate made it stop and back over the ramp: it now steps aside
+  as soon as the wheels are off (`lanePen`, `RAMP_RUN` 23.4; turning and parking still wait for `RAMP_TURN` 26). `test_spaces.js` waited too little for a file (failed now and then, before this too): fixed.
 - Designed: under-desk LiDAR bracket, E-stop holder, charging socket + grip (Powerpoles and a spare bumper switch), bumper units with sliding bars, leg plate
   (draft, waiting for the owner's measurements), and the whole desk in one STEP file. Computer checks only; nothing printed.
 - Pictures redrawn with a real 3D renderer, outlines and labels (owner: pieces blended together). Parts unchanged; `shade()` in `hardware/cad/cadkit.py`.
