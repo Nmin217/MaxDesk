@@ -5,6 +5,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 
 ## 2026-12-28: CAD for the pieces that had none
 
+- **The bench program did not know about clear walls.** Recording a drive for a 3D video, `pi_bench`'s tap-to-go went straight through the field's clear panels (the LiDAR sees through them; only the app read
+  the floor plan's short walls). Now `planRoute` takes `barriers` and `ramps` (through a gate only along its middle) and the wall stop holds at the measured ones. Simulator: 5 routes, 10 trips, all by the gate,
+  at least 15 cm clear, no contact. Needs `office-plan.json` next to `office-map.json` on the Pi. Video (local, not in the repo): `bench-frame-drive-3d.mp4`.
 - **Ramps.** Owner: on the robot it said "too close" at a ramp and stopped; the ramps are the gates of an FRC field (AndyMark am-2800). Cause: the low LiDAR reads the slope as a wall and even
   learns it into the map. New `robot/pi/ramp_sight.js` (app and pi_bench): a drawn ramp's straight line is not a wall; legs, boxes and, for a LiDAR above the ridge, a closed gate still stop it.
   The planner now drives a gate's exact centre line (it got stuck beside it before). Local floor plan corrected: clear panels either side of each gate, 41.5 in opening (2026 field drawing), and the field's left end moved to where the scan and the drawing agree.

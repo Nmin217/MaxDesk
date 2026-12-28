@@ -42,4 +42,10 @@ test('bench program: the wall stop lets the ramp through, not legs on it; the ma
   const v = look(-7.4), legs = look(-7.4, { circs: [{ x: 5.3, y: -8.35, r: 0.06 }, { x: 5.6, y: -8.35, r: 0.06 }] });
   assert.ok(run(v, [])[0] > 10); assert.deepEqual(run(v, [R]), [0, 0]); const l = run(legs, [R]); assert.ok(l[0] >= 3); assert.equal(l[1], 0);
 });
+test('wall stop: a drawn clear panel counts though the laser sees through it, from where the robot is on the map', () => {
+  const unit = { name: 'u', x: 0, y: 0 }, slam = { update: () => ({ pose: { x: 5, y: 2, h: Math.PI / 2 }, score: 1 }) }; let rays = [[0, 0, 3, 0, true]];
+  const eyes = createBenchEyes({ units: [unit], rays: () => rays, now: () => 0, odom: () => ({ x: 0, y: 0, h: 0 }), bf: { step: () => null, reset() {} }, slam, barriers: [[4, 3, 6, 3]] });
+  assert.deepEqual(eyes.guard().pts, [], 'nothing before it knows where it is'); eyes.step();
+  const front = eyes.guard().pts.filter(q => Math.abs(q.y) < 0.03); assert.equal(front.length, 2); assert.ok(front.some(q => Math.abs(q.x - 1) < 1e-6), 'the panel is 1 m ahead'); assert.ok(front.some(q => q.x === 3), 'what the LiDAR sees stays');
+});
 console.log(`\n${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

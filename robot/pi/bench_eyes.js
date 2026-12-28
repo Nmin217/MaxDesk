@@ -16,7 +16,7 @@
 const { dropRamp, offRamp } = require('./ramp_sight');
 
 function createBenchEyes({ units, rays, now, odom = () => null, bf, slam = null, pose = null, wallAt = null, wallPad = 0, half = 0.286,
-  followRange = 4, onScan = null, ramps = [] }) {   // ramps: drawn in the floor plan, in the map's metres (ramp_sight.js)
+  followRange = 4, onScan = null, ramps = [], barriers = [] }) {   // ramps, barriers: drawn in the floor plan, in the map's metres (ramp_sight.js, office_plan.js shortWalls)
   const eye = units.map(u => ({ u, seen: null, pts: [], O: null, at: -1e9 })), two = eye.length > 1;
   let last = null, wallPts = [], slamFix = null, slamOdom = null;
 
@@ -32,6 +32,15 @@ function createBenchEyes({ units, rays, now, odom = () => null, bf, slam = null,
     const O = odom(); if (!O) return slamFix.pose;
     const m = mover(O, slamOdom)(0, 0), M = slamFix.pose, c = Math.cos(M.h), s = Math.sin(M.h);
     return { x: M.x + m.x * c - m.y * s, y: M.y + m.x * s + m.y * c, h: M.h + (O.h - slamOdom.h) };
+  }
+
+  const plastic = barriers.flatMap(([ax, ay, bx, by]) => { const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.05)); return Array.from({ length: m + 1 }, (_, k) => [ax + (bx - ax) * k / m, ay + (by - ay) * k / m]); });
+  /** The drawn short walls near the robot, robot frame: the laser goes through clear plastic, so the wall stop needs telling. */
+  function drawn() {
+    const P = plastic.length ? mapPose() : null; if (!P) return [];
+    const c = Math.cos(P.h), s = Math.sin(P.h), out = [];
+    for (const [x, y] of plastic) { const dx = x - P.x, dy = y - P.y; if (dx * dx + dy * dy < 4) out.push({ x: dx * c + dy * s, y: -dx * s + dy * c }); }
+    return out;
   }
 
   function step() {
@@ -69,7 +78,7 @@ function createBenchEyes({ units, rays, now, odom = () => null, bf, slam = null,
     resetFollow() { bf.reset(); last = null; },
     guard() {
       const t = now(), old = eye.reduce((a, e) => (e.at < a.at ? e : a));
-      return { pts: wallPts, ageS: t - old.at, pad: wallPad, silent: two ? old.u.name : null };
+      return { pts: plastic.length ? wallPts.concat(drawn()) : wallPts, ageS: t - old.at, pad: wallPad, silent: two ? old.u.name : null };
     },
     get fit() { return slamFix; }
   };

@@ -8,7 +8,9 @@
  *       path = a few corner points from `from` to `to` (line-of-sight shortened), map frame.
  *   lookahead(path, at {x, y}, m) -> the point `m` metres along the path past the closest point to `at`
  */
-function planRoute(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3, maxCells = 250000, extra = null } = {}) {
+function planRoute(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3, maxCells = 250000, extra = null, barriers = [], ramps = [] } = {}) {
+  // barriers: [[x0, y0, x1, y1]] short walls drawn in the floor plan (office_plan.js): the laser goes through a clear panel, so the map
+  // has a hole there. ramps: [{ x0, y0, x1, y1, axis }] drawn openings: not walls, and driven along their middle only.
   // extra: [{x, y}] more walls (things the LiDAR can't see that the robot bumped into)
   const im = slam.image(0);
   if (!im.w) return { ok: false, path: [], note: 'no map yet' };
@@ -31,6 +33,14 @@ function planRoute(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3,
     const a = Math.floor((p.x - x0) / cell), b = Math.floor((p.y - y0) / cell);
     if (a >= 0 && b >= 0 && a < W && b < H) wall[b * W + a] = 1;
   }
+  const RUN = 0.6, MID = 0.08;   // m: straight from this far before a ramp to this far after; how near its middle
+  const onRamp = (r, x, y, run = 0) => { const a = r.axis === 'x' ? [run, 0] : [0, run]; return x > r.x0 - a[0] && x < r.x1 + a[0] && y > r.y0 - a[1] && y < r.y1 + a[1]; };
+  const offMid = (r, x, y) => Math.abs(r.axis === 'x' ? y - (r.y0 + r.y1) / 2 : x - (r.x0 + r.x1) / 2);
+  if (ramps.length) for (let k = 0; k < W * H; k++) if (wall[k] && ramps.some(r => onRamp(r, cx(k % W), cy(Math.floor(k / W))) && offMid(r, cx(k % W), cy(Math.floor(k / W))) < 0.45)) wall[k] = 0;   // the slope, learnt as a wall
+  for (const [ax, ay, bx, by] of barriers) {
+    const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (cell / 2)));
+    for (let k = 0; k <= m; k++) { const a = Math.floor((ax + (bx - ax) * k / m - x0) / cell), b = Math.floor((ay + (by - ay) * k / m - y0) / cell); if (a >= 0 && b >= 0 && a < W && b < H) wall[b * W + a] = 1; }
+  }
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (!slam.known(cx(i), cy(j))) unk[j * W + i] = 1;
   const R = Math.ceil(radius / cell), blocked = new Uint8Array(W * H);
   const disk = [];
@@ -38,6 +48,8 @@ function planRoute(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3,
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (wall[j * W + i]) {
     for (const [di, dj] of disk) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < W && b < H) blocked[b * W + a] = 1; }
   }
+  for (const r of ramps) for (let k = 0; k < W * H; k++) { const x = cx(k % W), y = cy(Math.floor(k / W));
+    if (onRamp(r, x, y, RUN)) { const d = offMid(r, x, y); if (d > MID) blocked[k] = 1; else if (onRamp(r, x, y)) blocked[k] = 0; } }
   const gi = p => Math.max(0, Math.min(W - 1, Math.floor((p.x - x0) / cell))), gj = p => Math.max(0, Math.min(H - 1, Math.floor((p.y - y0) / cell)));
   const s = gj(from) * W + gi(from), g0 = gj(to) * W + gi(to);
   // the robot may start "in" a grown wall (it is near one): it is there, so that spot is free

@@ -94,5 +94,17 @@ test('a spot inside the desk: goes as near as fits; no map: refused', () => {
   assert.equal(planRoute(createSlam(), { x: 0, y: 0 }, { x: 1, y: 0 }).ok, false);
 });
 
+test('a clear panel from the floor plan: the route goes through its gate, straight and in the middle, not through the plastic', () => {
+  const slam = createSlam();
+  for (const p of [{ x: 1, y: 1, h: 0 }, { x: 1, y: 4, h: 0 }]) { slam.setPose({ x: p.x - 1, y: p.y - 1, h: 0 }); for (let k = 0; k < 15; k++) slam.update(scan(p), null, 0); }
+  const from = { x: 0, y: 0 }, to = { x: 0, y: 3 }, bare = planRoute(slam, from, to); assert.ok(bare.ok, bare.note);
+  const wall = 1.5, gate = [0.7, 1.7], barriers = [[-3, wall, gate[0], wall], [gate[1], wall, 9, wall]], ramps = [{ x0: gate[0], x1: gate[1], y0: wall - 0.4, y1: wall + 0.4, axis: 'y' }];
+  const cross = r => { const out = []; for (let k = 1; k < r.path.length; k++) { const p = r.path[k - 1], q = r.path[k]; if ((p.y - wall) * (q.y - wall) < 0) out.push([p.x + (q.x - p.x) * (wall - p.y) / (q.y - p.y), Math.abs(q.x - p.x) / Math.abs(q.y - p.y)]); } return out; };
+  assert.ok(cross(bare)[0][0] < 0.5, 'without the plan it goes straight through the panel');
+  const r = planRoute(slam, from, to, { barriers, ramps }); assert.ok(r.ok, r.note); const c = cross(r);
+  assert.equal(c.length, 1); assert.ok(Math.abs(c[0][0] - 1.2) < 0.12, 'crosses at ' + c[0][0].toFixed(2)); assert.ok(c[0][1] < 0.15, 'not straight');
+  assert.equal(planRoute(slam, from, to, { barriers: [[-9, wall, 12, wall]] }).ok, false, 'no gate: no way');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

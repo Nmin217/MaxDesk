@@ -735,7 +735,7 @@ function main() {
   if (used) console.log(`Wheel zeros from ${deskFile}: ` + mods.map(m => `${m.name} ${-m.zeroPointsDeg}`).join(', ') + ' (angleOffsetDeg)');
   // Follow mode's LiDAR (optional): the same person-picking as tools/bench_follow.js, fed ~10 scans a second.
   let follow = null, lidar = null, guardFn = null, followResetFn = null, poseFn = () => null, followPickFn = null, followSpeedFn = null;
-  let odomFn = () => null, slam = null, rampList = [], eyes = null, plannerFn = null, saveMap = () => {}, savedTurns = -1, mapFile = null;
+  let odomFn = () => null, slam = null, rampList = [], wallList = [], eyes = null, plannerFn = null, saveMap = () => {}, savedTurns = -1, mapFile = null;
   const mapPoseNow = () => (eyes ? eyes.mapPose() : null);
   const lidarPort = opt('--follow-lidar', '') || opt('--lidar', '');
   if (lidarPort) {
@@ -780,12 +780,14 @@ function main() {
       // The drawn floor plan next to the map, if there is one: its ramps are not walls (robot/pi/ramp_sight.js).
       const planF = path.join(path.dirname(mapFile), 'office-plan.json');
       if (saved && fs.existsSync(planF)) try {
-        const { planFit, ramps } = require(path.join(__dirname, '..', 'robot', 'pi', 'office_plan.js')), plan = JSON.parse(fs.readFileSync(planF, 'utf8'));
+        const { planFit, ramps, shortWalls } = require(path.join(__dirname, '..', 'robot', 'pi', 'office_plan.js')), plan = JSON.parse(fs.readFileSync(planF, 'utf8'));
         if (planFit(plan, saved) < 0.6) throw new Error('it was drawn for another map');
         rampList = ramps(plan.shapes).map(([x0, y0, x1, y1, axis]) => ({ x0, y0, x1, y1, axis }));
+        wallList = shortWalls(plan.shapes);
+        console.log(`Floor plan: ${wallList.length} short walls (clear panels, rails) that trips go round; the wall stop holds at the measured ones.`);
         console.log(`Floor plan: ${rampList.length} ramps that the wall stop lets it drive over. Check that the gates are OPEN and nobody stands on them.`);
       } catch (e) { console.log('Floor plan not used (' + e.message + '): ramps count as walls.'); }
-      plannerFn = (from, to, extra) => planRoute(slam, from, to, { extra });
+      plannerFn = (from, to, extra) => planRoute(slam, from, to, { extra, barriers: wallList, ramps: rampList });
       saveMap = () => {
         if (!slam || slam.turns === savedTurns) return;
         savedTurns = slam.turns;
@@ -800,7 +802,7 @@ function main() {
     if (recPath) { require('fs').mkdirSync(path.dirname(recPath), { recursive: true }); rec = require('fs').createWriteStream(recPath); console.log('Recording Follow scans to ' + recPath); }
     // Wall stop: the LiDAR's place on THIS frame (--lidar-at); unknown = the centre plus 0.3 m all round.
     const { createBenchEyes } = require(path.join(__dirname, '..', 'robot', 'pi', 'bench_eyes.js'));
-    eyes = createBenchEyes({ units, rays: n => lidar.unitRays(n), now, odom: () => odomFn(), pose: () => poseFn(), bf, slam, ramps: rampList,
+    eyes = createBenchEyes({ units, rays: n => lidar.unitRays(n), now, odom: () => odomFn(), pose: () => poseFn(), bf, slam, ramps: rampList, barriers: wallList.filter(w => w[4]),
       wallAt: at ? null : { x: 0, y: 0 }, wallPad: at ? 0 : 0.3, half: HALF + 0.07,
       onScan: ({ t, pose: P, pts, last }) => {
         if (rec) rec.write(JSON.stringify({ t: +t.toFixed(3), pose: P && { x: +P.x.toFixed(3), y: +P.y.toFixed(3), h: +P.h.toFixed(4) },
