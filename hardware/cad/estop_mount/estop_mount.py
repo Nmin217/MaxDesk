@@ -85,7 +85,7 @@ def picture(p):
             ([(p, "#e07b2a"), (h, "#d62828"), (n, "#e9c46a"), (b, "#30353b"), (top, "#c9a27a")], -14, -58, "Under the front edge, from where you sit, looking up"),
             ([(p, "#e07b2a"), (h, "#d62828"), (n, "#e9c46a"), (b, "#30353b")], 14, 48, "From behind: the contact blocks between the ribs"))):
         ax = fig.add_subplot(1, 2, i + 1, projection="3d")
-        shade(ax, items, el, az, 1.25)
+        ax = shade(ax, items, el, az)
         ax.set_title(t)
     fig.savefig(os.path.join(HERE, "estop_mount.png"), dpi=90, bbox_inches="tight")
 

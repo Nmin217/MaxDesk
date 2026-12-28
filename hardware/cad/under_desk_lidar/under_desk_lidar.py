@@ -106,7 +106,7 @@ def pictures(p):
              "Hanging under the desk top, looking up"),
             ([(p, "#e07b2a")], 32, 35, "The bracket alone, from above"))):
         ax = fig.add_subplot(1, 2, i + 1, projection="3d")
-        shade(ax, items, el, az, 1.25)
+        ax = shade(ax, items, el, az)
         ax.set_title(t)
     fig.savefig(os.path.join(HERE, "under_desk_lidar.png"), dpi=90, bbox_inches="tight")
 

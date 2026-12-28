@@ -36,27 +36,78 @@ def save(chk, here, name, part, bed=256):
     return vol * 1.27e-3
 
 
-def shade(ax, items, elev, azim, zoom=1.3, light=(0.35, -0.6, 0.72)):
-    """items: [(cadquery part, colour)] drawn as shaded triangles, in a box that fits them."""
+def shade(ax, items, elev, azim, size=(1500, 1150), labels=()):
+    """Draws items [(cadquery part, colour)] with real depth and outlined edges (VTK comes with cadquery), in place of
+    the empty axes `ax`. Returns the new axes. labels: [(text, (x, y, z), (dx, dy))], the offset in parts of the picture."""
+    import math
+
     import matplotlib.colors as mc
-    import numpy as np
-    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
-    L = np.array(light)
-    allt, col = [], []
-    for p, c in items:
-        for s in p.vals():
-            v, t = s.tessellate(0.3, 0.3)
-            v = np.array([q.toTuple() for q in v])
-            t = v[np.array(t)]
-            n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
-            n /= np.linalg.norm(n, axis=1)[:, None] + 1e-9
-            sh = 0.5 + 0.5 * np.abs(n @ L)
-            allt.append(t)
-            col.append(np.clip(sh[:, None] * np.array(mc.to_rgb(c)), 0, 1))
-    T = np.concatenate(allt)
-    ax.add_collection3d(Poly3DCollection(T, facecolors=np.concatenate(col), edgecolors="none"))
-    lo, hi = T.reshape(-1, 3).min(0), T.reshape(-1, 3).max(0)
-    ax.set_xlim(lo[0], hi[0]), ax.set_ylim(lo[1], hi[1]), ax.set_zlim(lo[2], hi[2])
-    ax.set_box_aspect(hi - lo, zoom=zoom)
-    ax.view_init(elev, azim)
+    import vtk
+    from vtk.util.numpy_support import vtk_to_numpy
+    ren = vtk.vtkRenderer()
+    ren.SetBackground(1, 1, 1)
+    for part, colour in items:
+        for solid in part.vals():
+            v, t = solid.tessellate(0.1, 0.2)
+            pts, tri = vtk.vtkPoints(), vtk.vtkCellArray()
+            for q in v:
+                pts.InsertNextPoint(q.toTuple())
+            for f in t:
+                tri.InsertNextCell(3, f)
+            pd = vtk.vtkPolyData()
+            pd.SetPoints(pts), pd.SetPolys(tri)
+            clean = vtk.vtkCleanPolyData()                       # join the faces' seams, or every seam would look like an edge
+            clean.SetInputData(pd), clean.SetToleranceIsAbsolute(True), clean.SetAbsoluteTolerance(1e-3)
+            normals = vtk.vtkPolyDataNormals()
+            normals.SetInputConnection(clean.GetOutputPort())
+            normals.SetFeatureAngle(30), normals.SplittingOn(), normals.ConsistencyOn()
+            m = vtk.vtkPolyDataMapper()
+            m.SetInputConnection(normals.GetOutputPort()), m.ScalarVisibilityOff()
+            m.SetResolveCoincidentTopologyToPolygonOffset()      # keeps the outlines in front of their own faces
+            a = vtk.vtkActor()
+            a.SetMapper(m)
+            a.GetProperty().SetColor(*mc.to_rgb(colour))
+            a.GetProperty().SetAmbient(0.35), a.GetProperty().SetDiffuse(0.7)
+            ren.AddActor(a)
+            edge = vtk.vtkFeatureEdges()
+            edge.SetInputConnection(clean.GetOutputPort())
+            edge.SetFeatureAngle(30), edge.BoundaryEdgesOff(), edge.NonManifoldEdgesOff(), edge.ManifoldEdgesOff(), edge.FeatureEdgesOn()
+            em = vtk.vtkPolyDataMapper()
+            em.SetInputConnection(edge.GetOutputPort()), em.ScalarVisibilityOff()
+            e = vtk.vtkActor()
+            e.SetMapper(em)
+            e.GetProperty().SetColor(0.08, 0.08, 0.1), e.GetProperty().SetLineWidth(1.6), e.GetProperty().LightingOff()
+            ren.AddActor(e)
+    win = vtk.vtkRenderWindow()
+    win.SetOffScreenRendering(1), win.SetMultiSamples(8), win.SetSize(*size), win.AddRenderer(ren)
+    kit = vtk.vtkLightKit()
+    kit.AddLightsToRenderer(ren)
+    el, az = math.radians(elev), math.radians(azim)
+    b = ren.ComputeVisiblePropBounds()
+    mid = [(b[i] + b[i + 1]) / 2 for i in (0, 2, 4)]
+    cam = ren.GetActiveCamera()
+    cam.SetFocalPoint(*mid)
+    cam.SetPosition(mid[0] + math.cos(el) * math.cos(az), mid[1] + math.cos(el) * math.sin(az), mid[2] + math.sin(el))
+    cam.SetViewUp(0, 0, 1), cam.SetViewAngle(18)
+    ren.ResetCamera()
+    cam.Zoom(1.12)
+    ren.ResetCameraClippingRange()
+    win.Render()
+    grab = vtk.vtkWindowToImageFilter()
+    grab.SetInput(win), grab.ReadFrontBufferOff(), grab.Update()
+    im = grab.GetOutput()
+    w, h, _ = im.GetDimensions()
+    px = vtk_to_numpy(im.GetPointData().GetScalars()).reshape(h, w, -1)[::-1]
+    fig, pos = ax.figure, ax.get_position()
+    ax.remove()
+    ax = fig.add_axes(pos)
+    ax.imshow(px, interpolation="lanczos")
     ax.set_axis_off()
+    for text, p, (dx, dy) in labels:
+        ren.SetWorldPoint(*p, 1.0)
+        ren.WorldToDisplay()
+        x, y, _ = ren.GetDisplayPoint()
+        ax.annotate(text, (x, h - y), (x + dx * w, h - y - dy * h), fontsize=11, ha="center", va="center", annotation_clip=False,
+                    bbox=dict(fc="white", ec="#555", boxstyle="round,pad=0.25"), arrowprops=dict(arrowstyle="-", color="#222", lw=1.1))
+    win.Finalize()
+    return ax

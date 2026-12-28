@@ -141,7 +141,7 @@ def picture(p, g):
             ([(rail, "#aab3bf"), (p, "#e07b2a"), (fp, "#c0392b"), (b, "#30353b"), (l1, "#d9dde2"), (g, "#2e86c1"), (cp, "#c0392b")],
              "Plugged in: the grip (blue) lifts the lever, the desk stays put"))):
         ax = fig.add_subplot(1, 2, i + 1, projection="3d")
-        shade(ax, items, 32, -38, 1.0)
+        ax = shade(ax, items, 32, -38)
         ax.set_title(t)
     fig.savefig(os.path.join(HERE, "charge_plug.png"), dpi=90, bbox_inches="tight")
 

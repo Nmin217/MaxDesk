@@ -20,6 +20,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
 
 CAM_W, CAM_H, CAM_D = 91.0, 28.0, 17.5
 CAM_HOLE_DX, CAM_HOLE_UP, CAM_HOLE_DEEP = 75.0, 18.5, 6.5    # M4, height above the camera's own bottom, thread depth
@@ -206,34 +207,14 @@ def pictures(base, cr):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    import numpy as np
-    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+    from cadkit import shade
     cam, lens, plug = (place(p) for p in camera())
     crp = place(cr)
 
-    def tris(p):
-        v, t = p.val().tessellate(0.3, 0.3)
-        v = np.array([q.toTuple() for q in v])
-        return v[np.array(t)]
     fig = plt.figure(figsize=(16, 7.5))
-    light = np.array([0.35, 0.6, -0.72])
+    items = [(base, "#e07b2a"), (crp, "#2e86c1"), (cam, "#3a3f45"), (lens, "#9fd3ff"), (plug, "#cfd4d8")]
     for i, (el, az, title) in enumerate(((-16, 52, "From the front, looking up"), (-14, -38, "From behind, looking up"))):
-        ax = fig.add_subplot(1, 2, i + 1, projection="3d")
-        allt, col = [], []
-        L = light if i == 0 else light * [1, -1, 1]
-        for p, c in ((base, "#e07b2a"), (crp, "#2e86c1"), (cam, "#3a3f45"), (lens, "#9fd3ff"), (plug, "#cfd4d8")):
-            t = tris(p)
-            n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
-            n /= np.linalg.norm(n, axis=1)[:, None] + 1e-9
-            sh = 0.55 + 0.45 * np.clip(np.abs(n @ L), 0, 1)
-            rgb = np.array(matplotlib.colors.to_rgb(c))
-            allt.append(t)
-            col.append(np.clip(sh[:, None] * rgb, 0, 1))
-        ax.add_collection3d(Poly3DCollection(np.concatenate(allt), facecolors=np.concatenate(col), edgecolors="none"))
-        ax.set_xlim(-60, 60), ax.set_ylim(-40, 80), ax.set_zlim(-90, 30)
-        ax.set_box_aspect((1, 1, 1), zoom=1.45)
-        ax.view_init(el, az)
-        ax.set_axis_off()
+        ax = shade(fig.add_subplot(1, 2, i + 1, projection="3d"), items, el, az)
         ax.set_title(title)
     fig.suptitle("Orange: base, screws up into the desk top. Blue: cradle, tilts. Dark: OAK-D Lite, upside down, USB-C up")
     fig.savefig(os.path.join(HERE, "camera_mount.png"), dpi=95, bbox_inches="tight")

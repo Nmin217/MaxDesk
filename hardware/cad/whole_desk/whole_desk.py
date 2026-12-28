@@ -219,20 +219,37 @@ def clash(c):
     c.say(bad == 0, f"{len(PARTS)} parts, {n} close pairs tested as solids, {bad} clashes")
 
 
+def middle(name):
+    b = next(s for n, s, _ in PARTS if n == name).val().BoundingBox()
+    return b.center.x, b.center.y, b.center.z
+
+
 def pictures():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    everything = [(s, k) for _, s, k in PARTS]
-    low = [(s, k) for n, s, k in PARTS if s.val().BoundingBox().zmin < 300 and "desk leg" not in n]
-    for name, items, el, az, t in (("whole_desk", everything, 14, -58, "The whole desk from the front: you sit on this side"),
-                                   ("whole_desk_frame", low, 42, 52, "The frame from behind, without the legs and the top"),
-                                   ("whole_desk_under", [x for x in everything if x[0].val().BoundingBox().zmin > 400], -48, -62, "Looking up at the underside of the desk top, front edge nearest")):
-        fig = plt.figure(figsize=(15, 9))
+    top = [n for n, s, _ in PARTS if s.val().BoundingBox().zmin > 400]
+    low = [n for n, s, _ in PARTS if n not in top and "desk leg" not in n]
+    views = (
+        ("whole_desk", None, 14, -58, "The whole desk from the front: you sit on this side", (
+            ("E-stop", "E-stop button", (-.02, -.1)), ("camera", "camera", (0, -.12)), ("upper LiDAR", "high_fr LiDAR", (.02, -.13)),
+            ("low LiDAR", "front left LiDAR", (.02, .13)), ("swerve module", "front right module", (-.13, -.06)), ("desk leg", "right desk leg", (.12, .02)),
+            ("battery", "Battery", (-.11, .1)), ("bumper bar", "desk right bumper trim", (.06, -.1)))),
+        ("whole_desk_frame", low, 38, 60, "The frame from behind, without the legs and the top", (
+            ("battery", "Battery", (.0, .16)), ("PDH", "PDH", (.02, .15)), ("contactor", "Contactor", (.0, -.19)), ("main breaker", "Main breaker (printed plate)", (.07, -.2)),
+            ("fuses", "Fuse tray (Pi, hub, E-stop coil)", (.05, -.14)), ("Pi 5", "Pi 5 stack (pi5_mount)", (.05, .17)), ("Pi power", "Pi power module (tray)", (.09, -.12)),
+            ("USB hub", "USB hub (tray)", (.09, .12)), ("charging socket", "charging holder", (-.1, -.17)), ("SPARK MAXes", "front left SPARK MAX A", (.03, .12)),
+            ("leg plate (draft)", "right leg plate (draft)", (.05, .19)), ("low LiDAR", "back right LiDAR", (-.12, .02)))),
+        ("whole_desk_under", top, -42, -72, "Looking up at the underside of the desk top, front edge nearest", (
+            ("camera", "camera", (0, -.15)), ("E-stop", "E-stop button", (0, .16)), ("upper LiDAR", "high_fr LiDAR", (.03, -.17)), ("upper LiDAR", "high_bl LiDAR", (.12, .08)),
+            ("bumper unit", "desk front bumper unit 1", (0, .14)))))
+    for name, only, el, az, t, marks in views:
+        fig = plt.figure(figsize=(15, 10.5))
         ax = fig.add_subplot(projection="3d")
-        shade(ax, items, el, az, 1.05)
-        ax.set_title(t)
-        fig.savefig(os.path.join(HERE, name + ".png"), dpi=100, bbox_inches="tight")
+        ax = shade(ax, [(s, k) for n, s, k in PARTS if only is None or n in only], el, az, (2000, 1400),
+                   [(text, middle(n), off) for text, n, off in marks])
+        ax.set_title(t, fontsize=14)
+        fig.savefig(os.path.join(HERE, name + ".png"), dpi=110, bbox_inches="tight")
 
 
 if __name__ == "__main__":

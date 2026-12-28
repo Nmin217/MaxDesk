@@ -146,10 +146,10 @@ def picture(p):
     pin, head, spr = hardware()
     parts = [(p, "#e07b2a"), (s, "#30353b"), (lev, "#d9dde2"), (spr, "#9aa3ad")]
     ax = fig.add_subplot(1, 2, 1, projection="3d")
-    shade(ax, parts, 55, -35, 1.0)
+    ax = shade(ax, parts, 55, -35)
     ax.set_title("Unit with switch (black) and springs (grey), bar left out")
     ax = fig.add_subplot(1, 2, 2, projection="3d")
-    shade(ax, parts + [(b, "#b9c4d0"), (t, "#2b2b2b"), (pin, "#777"), (head, "#777")], 50, -35, 1.0)
+    ax = shade(ax, parts + [(b, "#b9c4d0"), (t, "#2b2b2b"), (pin, "#777"), (head, "#777")], 50, -35)
     ax.set_title("With the bar and its rubber trim (a short piece drawn)")
     fig.savefig(os.path.join(HERE, "bumper_unit.png"), dpi=90, bbox_inches="tight")
 
