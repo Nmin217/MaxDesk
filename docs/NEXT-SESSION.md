@@ -22,6 +22,7 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
   `bumper/` (14 units, seven sliding bars), `leg_plate/` (DRAFT), `whole_desk/` (STEP, pictures, clash check of 180 parts, and `whole_desk_3d.html`: a 3D view for the browser: none).
 - **Owner must measure the desk leg:** four M8 holes (both spacings), thread depth, column front to back, column's middle to the top's back edge; also the
   top's thickness and the crossbeam/brackets under it. Then `leg_plate.py` and `COL_Y` in `whole_desk.py`.
+- **Battery and PDH lead have Anderson SB50 plugs** (owner, 28 Dec). The PDH's big + and - are lever clamps for one bare wire each (REV docs), no lugs. `docs/WIRING.md` changed for both.
 - **Belly pan is now 1/4 in POLYCARBONATE** (owner: easier to cut), not 1/8 in aluminium. Leg plates stay 1/4 in aluminium.
 - On the frame the legs start 5 in off the floor: if the feet are ~1-1/4 in (guess) the desk's lowest height goes from ~27 to ~31 in. Owner will measure
   the lowest height and the foot BEFORE cutting. Too tall to sit at = the legs need a lower mount.

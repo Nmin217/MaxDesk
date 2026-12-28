@@ -182,8 +182,8 @@ See it built in 3D, step by step with the sizes labelled: https://claude.ai/arti
    - Into the PDH: one SPARK per 40 A channel, red to +, black to −, 40 A breaker in that channel.
 5. **18 AWG low-current feeds:** Pi power module (DC plug) and USB hub (screw terminal, +/−). **On the final desk these do NOT
    come from the PDH:** the PDH is behind the E-stop contactor, so the E-stop would also cut the Pi. Take their + from the main
-   breaker's output stud (before the contactor), each through its own inline fuse holder (10 A) close to the stud; − goes to the battery's
-   negative side. (On the bench, with no contactor, the PDH's low-current channels are fine.)
+   breaker's output stud (before the contactor), each through its own inline fuse holder (10 A) close to the stud; − goes into the − side
+   of a spare PDH channel (it stays joined to the battery). (On the bench, with no contactor, the PDH's low-current channels are fine.)
 6. **Tidy:** spiral wrap the bundles along the tubes, zip-tie to printed tie mounts. Keep everything at least an inch
    from the wheels and steering.
 
