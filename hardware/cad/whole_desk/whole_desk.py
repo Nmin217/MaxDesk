@@ -129,7 +129,7 @@ def frame():
         for m, y in (("back", SPARK_Y), ("front", D - SPARK_Y)):
             add(f"{m} {n} SPARK holder", at(turn(spark, a), x, y, Z1), "#f2a65a")
             for i in (-1, 1):
-                add(f"{m} {n} SPARK MAX {'AB'[i > 0]}", at(cq.Workplane("XY").box(35, 70, 25.5, centered=(True, True, False)), x + i * 19.6 / IN, y, Z1 + 6), "#30353b")
+                add(f"{m} {n} SPARK MAX {'AB'[i > 0]}", at(turn(spark_max_mount.spark(i), a), x, y, Z1), "#30353b")
 
 
 def pi_stack():

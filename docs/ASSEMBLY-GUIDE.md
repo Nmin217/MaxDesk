@@ -172,8 +172,9 @@ See it built in 3D, step by step with the sizes labelled: https://claude.ai/arti
    Where everything sits: `hardware/cad/belly_pan/belly_pan_layout.png`. The PDH's own bolt holes are broken: it sits in two
    printed end cradles.
 2. **Battery:** a printed cradle at each end, the strap over the top.
-3. **SPARK holders:** each module's 2 SPARKs in one printed holder (`hardware/cad/spark_max_mount/`) on top of the
-   rail beside that module, 2 x #10-32 x 2-1/2 in bolts + nylocks down through the tube, 2 x 12 in zip ties over both.
+3. **SPARK holders:** each module's 2 SPARKs in one printed saddle (`hardware/cad/spark_max_mount/`) over the rail beside
+   that module, one SPARK on each side of the rail, label out. Put 2 zip ties (8 in or longer) per SPARK in the grooves BEFORE the saddle
+   goes on the rail; then 2 x #10-32 x 2-1/2 in bolts + nylocks down through the tube.
 4. **12 AWG leads (PDH → each SPARK):** cut red/black to length with some slack.
    - Crimp a Powerpole contact on each end: strip 5/16 in, contact in the crimper, wire in, squeeze.
    - Push the contact into the housing until it clicks (red housing on red wire). Tug test.

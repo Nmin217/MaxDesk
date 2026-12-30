@@ -1,87 +1,78 @@
 #!/usr/bin/env python3
-r"""Holder for TWO SPARK MAXes (REV-11-2158) side by side on top of a 2 x 1 in frame rail (the rail's 1 in face).
+r"""Saddle for TWO SPARK MAXes (REV-11-2158), one on each SIDE of a 2 x 1 in frame rail (owner's idea, 2026-12-30; the first
+version was a tray with both on top: it hung 28 mm over each side of the rail and stood 31 mm above it).
 
-A tray the two SPARK MAXes lie in, a low wall between them, two zip ties over both, two #10-32 x 2-1/2 in bolts down
-through the rail. Print 4: one per swerve module (its drive + steer controllers), on the rail next to that module: their
-wires are ~15 cm. SLOTS = 1 makes the single version.
+It drops over the rail from above. Each SPARK MAX stands on a ledge, its label facing out, lengthwise along the rail; two zip ties hold it.
+The same two #10-32 x 2-1/2 in bolts as before go down through the top and the 2 in tall rail (nylock underneath). No holes in the
+rail's sides. Print 4: one per swerve module, on the side rail next to it.
 
-Sizes: REV's specs, 70 x 35 x 25.5 mm body (docs.revrobotics.com/brushless/spark-max/specs). REV gives no
-mounting holes for it; the case has zip-tie notches. Ports and wires are on the two END faces (power in + CAN/USB
-at one end, motor out + encoder at the other), the status LED and data port on top: the tray leaves all of them
-open. The rail: REV MAXTube-style 2 x 1 tube, #10 holes every 1/2 in on the 1 in faces, so the tray's two bolts
-are 1 in apart (every other hole). Plain tube: drill 3/16 in holes 1 in apart on the centreline.
-Run:
-    pip install cadquery
-    python3 spark_max_mount.py            # writes spark_max_mount.step / .stl
+Sizes: REV's specs, 70 x 35 x 25.5 mm body. Ports and wires are on the two END faces: the saddle is shorter, so they stay free.
+
+Seen from the end of the rail:
+                 bolt
+             ____|____
+            |  ______ |
+       tie =| |      | |= tie (slot through the leg)
+     [SPARK]| | rail | |[SPARK]
+     [ MAX ]| |      | |[ MAX ]
+     |______| |______| |______|   ledge with a small lip
+
+Each tie: down the groove on the leg's rail side, out under the ledge, up over the SPARK MAX, back in through the slot. Put the ties in
+their grooves BEFORE the saddle goes on the rail. Ties: up to 4.8 mm (3/16 in) wide, 200 mm (8 in) or longer.
+Print: PETG (PLA only to try the fit), standing on its end as exported, no supports, 4 walls, 40 %.
+
+    python3 spark_max_mount.py            # writes spark_max_mount.step / .stl / .png
     python3 spark_max_mount.py --check    # the checks only
-
-Top view (both SPARK MAXes lengthwise along the rail, the rail running left-right under the middle):
-
-      wires/ports  |=====================|  wires/ports
-                   ||  SPARK MAX 1       ||
-                   |== tie = o === o = tie|    o = bolt (counterbored, the head below the floor), on the rail's
-                   ||  SPARK MAX 2       ||        centreline; the middle wall is notched over the bolt heads
-                   |=====================|
-          the walls hold them sideways; the ties go over both and hold them down and stop them sliding
-
-Bolts: #10-32 x 2-1/2 in button or socket head, up to 9.9 mm head, down through the tray and the whole 2 in tall
-tube, nylock nut underneath (the same bolt the gussets use). Ties: up to 4.8 mm (3/16 in) wide, 300 mm (12 in) long.
-Print: PETG, floor flat on the bed (it is exported that way), no supports (the tie tunnels bridge 5 mm).
-3 walls, 30 % infill.
 """
 import os
 import sys
 
 import cadquery as cq
 
-# ---- SPARK MAX (REV) and the rail ----------------------------------------------------------------------------
-SM_L, SM_W, SM_H = 70.0, 35.0, 25.5
-RAIL_W = 25.4                 # the rail's 1 in face the tray sits on
-RAIL_H = 50.8                 # the rail stands 2 in tall: the bolts go down through all of it
-HOLE_PITCH = 25.4             # every other #10 hole on the 1/2 in pitch
+SM_L, SM_W, SM_H = 70.0, 35.0, 25.5                 # SPARK MAX (REV)
+RAIL_W, RAIL_H = 25.4, 50.8
+HOLE_PITCH = 25.4                                   # every other #10 hole on the 1/2 in pitch
+FIT_RAIL = 0.3                                      # clearance each side of the rail
+FIT = 0.5                                           # ... of the SPARK MAX
+LEG = 5.0
+TOP = 6.0
+UNDER_HEAD = 2.5                                    # plastic under the bolt head, as before: the same bolts fit
+HEAD_D, BOLT_D = 10.6, 5.0
+LENGTH = 62.0                                       # shorter than the SPARK MAX: its ends hang free
+BOTTOM = -46.0                                      # below the rail's top; the side bumper units start at the rail's underside (-50.8)
+LEDGE = 3.0
+LIP, LIP_H = 2.5, 6.0
+TIE_W, TIE_H, TIE_X = 5.4, 2.2, 21.0                # ties: width, groove depth, distance from the middle
 
-# ---- Choices (mm) ------------------------------------------------------------------------------------------------
-FIT = 0.6                     # clearance each side of the SPARK MAX
-WALL = 3.0
-WALL_H = 10.0                 # side walls above the floor (the case is 25.5 tall: top, LED and data port stay clear)
-FLOOR = 6.0
-TRAY_L = 62.0                 # shorter than the SPARK MAX: its ends (wires, plugs) hang free past the tray
-BOLT_D = 5.0                  # #10 clearance
-HEAD_D = 10.6                 # counterbore for a #10 button head (9.5) or socket head (7.9)
-UNDER_HEAD = 2.5              # floor left under the bolt head
-TIE_W, TIE_H = 5.4, 2.2       # tunnel for a 4.8 mm tie
-TIE_DEPTH = 1.0               # tunnel's top this far below the floor's top
-TIE_X = 24.0                  # tie tunnels this far either side of the middle
-SLOTS = 2                     # SPARK MAXes side by side
-DIVIDER = 3.0                 # the wall between them
-
-IN_W = SM_W + 2 * FIT         # one slot
-OUT_W = SLOTS * IN_W + (SLOTS - 1) * DIVIDER + 2 * WALL
-HEIGHT = FLOOR + WALL_H
-
-
-def slot_centres():
-    pitch = IN_W + DIVIDER
-    return [(i - (SLOTS - 1) / 2) * pitch for i in range(SLOTS)]
+LEG_IN = RAIL_W / 2 + FIT_RAIL
+LEG_OUT = LEG_IN + LEG
+SM_Z = BOTTOM + LEDGE                               # the SPARK MAX's underside
+SM_Y = LEG_OUT + FIT + SM_H / 2                     # its middle, out from the rail's middle
+OUT = LEG_OUT + 2 * FIT + SM_H + LIP
 
 
 def build():
-    tray = cq.Workplane("XY").box(TRAY_L, OUT_W, HEIGHT, centered=(True, True, False)).edges("|Z").fillet(1.5)
-    # a pocket per SPARK MAX, open at both ends and on top
-    for y in slot_centres():
-        tray = tray.cut(cq.Workplane("XY").workplane(offset=FLOOR).center(0, y)
-                        .box(TRAY_L + 2, IN_W, WALL_H + 1, centered=(True, True, False)))
-    # bolt holes, counterbored from the top so the heads sit below the floor the SPARK MAX lies on
+    """x along the rail, y across it, z = 0 on the rail's top face."""
+    def box(y0, y1, z0, z1, x0=-LENGTH / 2, x1=LENGTH / 2):
+        return cq.Workplane("XY").box(x1 - x0, y1 - y0, z1 - z0).translate(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
+    p = box(-LEG_OUT, LEG_OUT, 0, TOP)
+    for s in (1, -1):
+        def side(a, b, z0, z1, **k):
+            return box(min(s * a, s * b), max(s * a, s * b), z0, z1, **k)
+        p = p.union(side(LEG_IN, LEG_OUT, BOTTOM, TOP)).union(side(LEG_IN, OUT, BOTTOM, SM_Z)).union(side(OUT - LIP, OUT, BOTTOM, SM_Z + LIP_H))
+        for x in (-TIE_X, TIE_X):
+            k = dict(x0=x - TIE_W / 2, x1=x + TIE_W / 2)
+            top = SM_Z + SM_W
+            p = p.cut(side(LEG_IN - 1, LEG_IN + TIE_H, BOTTOM - 1, top + TIE_H, **k)).cut(side(LEG_IN - 1, LEG_OUT + 1, top - 0.5, top + TIE_H, **k))
     for x in (-HOLE_PITCH / 2, HOLE_PITCH / 2):
-        tray = tray.cut(cq.Workplane("XY").center(x, 0).circle(BOLT_D / 2).extrude(HEIGHT))
-        tray = tray.cut(cq.Workplane("XY").workplane(offset=UNDER_HEAD).center(x, 0)
-                        .circle(HEAD_D / 2).extrude(HEIGHT))
-    # zip-tie tunnels: across under the floor, out through both side walls; the tie then goes up the walls' outside
-    # faces and over the SPARK MAX's top
-    for x in (-TIE_X, TIE_X):
-        tray = tray.cut(cq.Workplane("XY").workplane(offset=FLOOR - TIE_DEPTH - TIE_H).center(x, 0)
-                        .box(TIE_W, OUT_W + 2, TIE_H, centered=(True, True, False)))
-    return tray
+        p = p.cut(cq.Workplane("XY").center(x, 0).circle(BOLT_D / 2).extrude(TOP)).cut(
+            cq.Workplane("XY").workplane(offset=UNDER_HEAD).center(x, 0).circle(HEAD_D / 2).extrude(TOP))
+    return p
+
+
+def spark(s):
+    """A SPARK MAX in its place, s = 1 or -1: which side of the rail."""
+    return cq.Workplane("XY").box(SM_L, SM_H, SM_W).translate((0, s * SM_Y, SM_Z + SM_W / 2))
 
 
 def check():
@@ -89,27 +80,65 @@ def check():
 
     def say(cond, msg):
         nonlocal ok
-        ok &= cond
+        ok &= bool(cond)
         print(("ok    " if cond else "FAIL  ") + msg)
+    p = build()
+    rail = cq.Workplane("XY").box(300, RAIL_W, RAIL_H).translate((0, 0, -RAIL_H / 2))
 
-    say(IN_W - SM_W >= 1.0, f"{SLOTS} SPARK MAX slots, each {IN_W:.1f} mm for a {SM_W} mm case")
-    if SLOTS == 2:
-        say(DIVIDER / 2 + FIT < HEAD_D / 2, "the middle wall is notched over the bolt heads (so they go in from the top)")
-    say(TRAY_L < SM_L - 6, f"both SPARK MAX ends stick out {(SM_L - TRAY_L) / 2:.1f} mm: ports and wires stay free")
-    say(WALL_H < SM_H - 10, f"side walls {WALL_H} mm tall on a {SM_H} mm case: the top (LED, data port) is clear")
-    gap = TIE_X - TIE_W / 2 - (HOLE_PITCH / 2 + HEAD_D / 2)
-    say(gap >= 1.5, f"tie tunnel to bolt counterbore: {gap:.1f} mm of plastic")
-    say(TIE_X + TIE_W / 2 <= TRAY_L / 2 - 2, "tie tunnels are inside the tray's length")
-    head_floor = FLOOR - UNDER_HEAD
-    say(head_floor >= 3.4, f"counterbore {head_floor:.1f} mm deep: a 3.3 mm button head sits below the floor")
-    over = (OUT_W - RAIL_W) / 2
-    say(OUT_W >= RAIL_W and over <= 30, f"tray {OUT_W:.1f} mm wide on the {RAIL_W} mm rail face (overhangs {over:.1f}"
-        " mm each side, carried by the 6 mm floor)")
-    stack = UNDER_HEAD + RAIL_H + 1.5 + 6.0   # plastic + the 2 in tall tube + washer + nylock
+    def vol(a, b):
+        v = a.intersect(b).val()
+        return v.Volume() if v else 0
+    say(p.val().isValid() and p.solids().size() == 1, f"one valid solid, {p.val().Volume() / 1000:.1f} cm3")
+    say(vol(p, rail) < 0.01, "the rail fits inside")
+    say(vol(p, spark(1)) < 0.01 and vol(p, spark(-1)) < 0.01, "both SPARK MAXes fit")
+    say(BOTTOM > -RAIL_H + 3, f"ends {RAIL_H + BOTTOM:.1f} mm above the rail's underside: clear of the side bumper units")
+    say(OUT - RAIL_W / 2 < 38, f"sticks out {OUT - RAIL_W / 2:.1f} mm from the rail's face; the side bumper bar's edge is 39 mm out, so the bar is touched first")
+    say(LEG - TIE_H >= 2.5, f"{LEG - TIE_H:.1f} mm of leg left behind a tie")
+    stack = UNDER_HEAD + RAIL_H + 1.5 + 6.0
     say(stack <= 63.5, f"#10-32 x 2-1/2 in is long enough: needs {stack:.1f} of 63.5 mm")
-    part = build()
-    say(part.val().isValid(), f"solid is valid, {part.val().Volume() / 1000:.1f} cm3")
+    say(TOP - UNDER_HEAD >= 3.4, "a 3.3 mm button head sits below the top")
+    b = p.val().BoundingBox()
+    print(f"      {b.xlen:.0f} x {b.ylen:.0f} x {b.zlen:.0f} mm; {TOP:.0f} mm above the rail (the old tray with SPARKs: 31.5)")
     return ok
+
+
+def picture(path):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+    import numpy as np
+    rail = cq.Workplane("XY").box(130, RAIL_W, RAIL_H).translate((0, 0, -RAIL_H / 2))
+    fig = plt.figure(figsize=(14, 6))
+    for i, (title, parts) in enumerate((("Saddle alone", ((build(), "#f28c28"),)),
+                                        ("On the rail, one SPARK MAX each side", ((rail, "#c5cad3"), (build(), "#f28c28"), (spark(1), "#343a42"), (spark(-1), "#343a42"))))):
+        ax = fig.add_subplot(1, 2, i + 1, projection="3d")
+        T, C = [], []
+        for s, k in parts:
+            v, f = s.val().tessellate(0.3)
+            v = np.array([q.toTuple() for q in v])
+            rgb = np.array(matplotlib.colors.to_rgb(k))
+            for t in f:
+                q = v[list(t)]
+                n = np.cross(q[1] - q[0], q[2] - q[0])
+                n = n / (np.linalg.norm(n) or 1)
+                m = max(np.linalg.norm(q[a] - q[b]) for a, b in ((0, 1), (1, 2), (2, 0)))
+                todo = [q]
+                while m > 12:                       # small triangles, or matplotlib draws them in the wrong order
+                    todo = [w for a in todo for w in ((a[0], (a[0] + a[1]) / 2, (a[0] + a[2]) / 2), (a[1], (a[0] + a[1]) / 2, (a[1] + a[2]) / 2),
+                                                     (a[2], (a[0] + a[2]) / 2, (a[1] + a[2]) / 2), ((a[0] + a[1]) / 2, (a[1] + a[2]) / 2, (a[0] + a[2]) / 2))]
+                    m /= 2
+                T += todo
+                C += [np.clip(rgb * (0.55 + 0.45 * abs(n @ np.array([.35, .5, .8]))), 0, 1)] * len(todo)
+        ax.add_collection3d(Poly3DCollection([np.array(t) for t in T], facecolors=C, edgecolors=C, linewidths=0.2))
+        ax.set_xlim(-55, 55)
+        ax.set_ylim(-55, 55)
+        ax.set_zlim(-80, 30)
+        ax.set_box_aspect((1, 1, 1))
+        ax.view_init(24, 38)
+        ax.set_axis_off()
+        ax.set_title(title, fontsize=15)
+    fig.savefig(path, dpi=100, bbox_inches="tight")
 
 
 if __name__ == "__main__":
@@ -119,6 +148,9 @@ if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__))
     part = build()
     cq.exporters.export(part, os.path.join(here, "spark_max_mount.step"))
-    cq.exporters.export(part, os.path.join(here, "spark_max_mount.stl"), tolerance=0.05, angularTolerance=0.1)
-    print("wrote spark_max_mount.step / .stl")
+    up = part.rotate((0, 0, 0), (0, 1, 0), 90)      # standing on its end
+    up = up.translate((0, 0, -up.val().BoundingBox().zmin))
+    cq.exporters.export(up, os.path.join(here, "spark_max_mount.stl"), tolerance=0.05, angularTolerance=0.1)
+    picture(os.path.join(here, "spark_max_mount.png"))
+    print("wrote spark_max_mount.step / .stl / .png")
     sys.exit(0 if good else 1)

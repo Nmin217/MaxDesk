@@ -11,6 +11,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 - On the bench robot: LiDARs 1 (front-left) and 2 (back-right) straight into the Pi; the USB hub drops out, try another cable. Drives straight, slides straight, quick key changes OK (owner confirmed).
 - **UWB: owner wants a tracker AND the user's iPhone followed.** Robot side done, laptop-tested; needs boards and an iPhone app: `docs/UWB.md`. Ask: which iPhone model?
+- **Battery % and hours left** are on the drive page (`robot/pi/battery_life.js`); the 18 W for being on is a guess and the volts need one check with a meter.
+- **SPARK MAX holder is now a saddle**, one SPARK on each side of the rail (`spark_max_mount.stl`; `spark_max_mount_close.png` still shows the old tray). Print 1, try it, then 3 more.
 - Still to do on the floor: judge the new braking, stop checks, tap-to-go, a saved Place (measure the error), Follow with two LiDARs, map the room, measure the desk's legs.
 - The Pi's `~/MaxDesk` has hand-copied files: `git checkout . && git clean -n` (look first), then pull.
 

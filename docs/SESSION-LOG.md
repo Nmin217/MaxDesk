@@ -4,6 +4,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-30
+- **SPARK MAX holder redesigned** (owner's idea): a saddle over the side rail, one SPARK on each side instead of both on top. Same two bolts, no new holes. 6 mm above the rail instead of 31,
+  sticks out 34 mm (bumper bar 39). Whole-desk check: 180 parts, no clashes. Not printed or tried yet; how the wires run is not in the CAD.
 - **Battery percent and hours left on the drive page** (`robot/pi/battery_life.js`, from the power recorder's files): 73 %, 4.5 to 10.5 h switched on at 13:3x. By use (200 Wh, 18 W for being on: an ESTIMATE, nothing measures it) and
   by how fast the resting volts fall. Driving hardly counts: ~98 wheel-metres today took 1.1 Wh; resting 12.41 -> 12.37 V in about an hour on. To make it exact: a meter on the battery (`battery.offsetV`) and amps while idle (`battery.onW`, `battery.capWh` in desk.json).
 - **Still ~1 s after letting go (owner):** the SPARK helper holds the drive motors to 18 % power = 0.84 m/s, whatever the page's Drive speed said, while the command ran up to 2.2; braking started from the 2.2. Now it
