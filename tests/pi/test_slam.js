@@ -104,6 +104,10 @@ test('a clear panel from the floor plan: the route goes through its gate, straig
   const r = planRoute(slam, from, to, { barriers, ramps }); assert.ok(r.ok, r.note); const c = cross(r);
   assert.equal(c.length, 1); assert.ok(Math.abs(c[0][0] - 1.2) < 0.12, 'crosses at ' + c[0][0].toFixed(2)); assert.ok(c[0][1] < 0.15, 'not straight');
   assert.equal(planRoute(slam, from, to, { barriers: [[-9, wall, 12, wall]] }).ok, false, 'no gate: no way');
+  // 30 Dec, "why is go to not working": the walkway along the field is 1.2 m wide; the gate's run-up closed it for trips that only drive PAST the gate
+  const walk = [[-3, wall + 1.2, 9, wall + 1.2]], on = [{ ...ramps[0] }], a = { x: -0.6, y: wall + 0.6 }, b = { x: 2.1, y: wall + 0.6 };
+  const p = planRoute(slam, a, b, { barriers: [...barriers, ...walk], ramps: on }); assert.ok(p.ok, 'past the gate: ' + p.note); assert.ok(p.path.every(q => q.y > wall + 0.4), 'stays off the ramp');
+  const o = planRoute(slam, { x: 1.2, y: wall + 0.1 }, b, { barriers: [...barriers, ...walk], ramps: on }); assert.ok(o.ok, 'from on the ramp: ' + o.note);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

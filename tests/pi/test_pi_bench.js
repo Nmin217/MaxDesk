@@ -510,6 +510,16 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     pad.goto(2, 0); step(5); pad.stop(); step(5);
     assert.ok(lines.some(l => l === 'Summon cancelled.'));
   });
+  test('summon tapped in another mode: changes to Follow and goes; stopped: says to press Resume', () => {   // 30 Dec: five taps in Joystick mode did nothing
+    const { createRemotePad } = require('../../robot/pi/remote_pad');
+    let t = 0; const pad = createRemotePad({ listen: false, now: () => t * 1000 }), bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] }), lines = [];
+    const bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [] }), followRoll: true, autoFollow: true, needPage: true, guard: () => ({ pts: [], ageS: 0 }) });
+    const step = n => { for (let i = 0; i < n; i++) { t += DT; pad.pageSeen(); bus.step && bus.step(DT); bench.step(); } };
+    step(10); for (let k = 0; k < 3; k++) { pad.modeKey(1); step(2); } assert.equal(bench.status().mode, 'Joystick');
+    pad.goto(2, 0); step(Math.round(15 / DT)); assert.equal(bench.status().mode, 'Follow'); assert.ok(lines.some(l => l.startsWith('Summon: here')), lines.slice(-4).join(' | ')); assert.ok(bench.pose().x > 1.4);
+    assert.equal(bench.drives().length, 4);
+    pad.stop(); step(5); pad.goto(2, 0); step(5); assert.ok(lines.some(l => l.includes('Press Resume')), lines.slice(-3).join(' | ')); assert.equal(bench.status().summon, null);
+  });
   test('ramp: the page PUSH (arrow + Shift) drives forward through a false wall at half speed; without it, stopped', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');
     let t = 0;

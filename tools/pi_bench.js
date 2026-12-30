@@ -693,7 +693,9 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       const come = !!(gt && gt.tag);
       if (come) { gt = nearTag(); if (!gt) say('Come to me: the tracker or phone is not heard.'); }
       if (gt) {
-        if (MODES[mode] !== 'Follow' || !followRoll) say('Summon works in Follow mode with rolling on.');
+        if (followRoll && autoFollow && MODES[mode] !== 'Follow' && !enabled && !kb && !pad.stopped) { mode = MODES.indexOf('Follow'); say('Summon: changed to Follow mode.'); }   // 30 Dec: five taps in Joystick mode did nothing
+        if (pad.stopped) say('Summon: I am stopped. Press Resume, then tap again.');
+        else if (MODES[mode] !== 'Follow' || !followRoll) say('Summon works in Follow mode with rolling on.');
         else if (!guard) say('Summon needs the LiDAR (wall stop).');
         else if (gt.frame === 'map') {
           // a tap on the OFFICE map: map frame, as far as the map goes; a route round walls and desks
@@ -926,6 +928,9 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     get enabled() { return enabled; },
     results() { return tests ? tests.map(x => ({ name: x.m.name, step: x.step })) : []; },
     angles() { return mods.map(angle); },
+    /** Per wheel: turning speed (motor rpm) and amps, for the recording: pushing a cart that rolls along shows here first. */
+    drives() { return mods.map(m => { const s = bus.status(m.driveId) || {}; return [Math.round(s.velocityRpm || 0), +(s.currentA || 0).toFixed(1)]; }); },
+    asked() { const e = moveLog[moveLog.length - 1]; return e ? [+e.v.toFixed(2), +e.a.toFixed(2)] : null; },   // m/s and direction it wanted
     pose() { return { ...pose }; },          // wheel odometry
     mapPose() { return { ...curPose() }; },
   };
@@ -1076,7 +1081,7 @@ function main() {
           finder.look(pts, P); if (guessM > 15 && !toldLost) { toldLost = true; say0("I don't know this place yet: 15 m driven and nothing I saved fits. I keep trying. A new place? Press STOP, then \"This is a new place\"."); }
         }
         if (rec && !pad.stopped) rec.write(JSON.stringify({ t: +t.toFixed(3), pose: P && { x: +P.x.toFixed(3), y: +P.y.toFixed(3), h: +P.h.toFixed(4) },
-          pts: pts.map(q => [+q.x.toFixed(3), +q.y.toFixed(3)]), state: last && last.state, id: last && last.target ? last.target.id : null }) + '\n');
+          pts: pts.map(q => [+q.x.toFixed(3), +q.y.toFixed(3)]), state: last && last.state, id: last && last.target ? last.target.id : null, ask: benchRef() && benchRef().asked(), drv: benchRef() && benchRef().drives() }) + '\n');
       } });
     setInterval(() => eyes.step(), 20);
     follow = eyes.follow;

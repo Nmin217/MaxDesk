@@ -9,6 +9,12 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-30: floor driving, UWB
 
+- **"Go to / Summon not working" (30 Dec 16:00).** Two causes. (1) Taps in Joystick mode were ignored: it now changes to Follow by itself; stopped = it says to press Resume. (2) "no way through on the map": the clear run-up the planner keeps in front of a gate
+  closed the 1.2 m walkway for trips that only drive PAST the gate. Each ramp is now planned both ways, over it or past it, shortest wins: on the live map the walkway to "start" is 28 m. A drive past the gate grazes the ramp's low foot (as the hand drives did). NOT tried on the floor.
+- **Pushed a cart (30 Dec 16:01:50, Follow at 0.6 m/s).** The beam went through the cart: open floor 2.8 m ahead in the scan at contact, only one bit of it seen, front-right. The cart rolled along, so the stall check (moves < 25 % of what was asked) never fired. Not fixed.
+  Every scan now records what was asked and each drive motor's rpm and amps (`ask`, `drv`): build the "pushing something" check from a real push. Owner wants the LiDARs lower (motor height). Idea: LiDARs 1 and 2 stay, the spare 3 and 4 go low; clear of the 6 cm ramp ridge;
+  needs: heights measured, support for more than two LiDARs in pi_bench, load test. **Until then: Follow speed low, someone at STOP near carts.**
+- Robot shut down 16:03. **Not installed yet:** `tools/pi_bench.js`, `robot/pi/{map_plan,find_self,remote_pad}.js` (this and the "press Resume" page text).
 - **"Guessing is on and it still doesn't know" (15:27).** It had not moved since the restart: still STOPPED, 0 m driven (the page counted sensor jitter as 2.4 m; fixed, and it now says "Press Resume"). It stood OUTSIDE the field, in the strip beside it near the far gate, about
   (-15.5, 1.75), where the saved map was out of date. Refinery's map now has the 14:58-15:22 "Moving" drive added (old one: `~/maxdesk-backup-refinery-1527`). On three older drives not used for the repair: fit 0.53/0.80/0.66 -> 0.72/0.89/0.85, guesser
   right 13 -> 18 of 24, wrong 0. While it has not moved it keeps checking "still where I was left?" every 6 s.
