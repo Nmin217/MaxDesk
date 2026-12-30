@@ -102,6 +102,42 @@ def check():
     return ok
 
 
+def tie_picture(path):
+    """The end of the rail, cut through a tie: where the zip tie runs."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle as R
+    fig, ax = plt.subplots(figsize=(10, 7))
+    o = dict(fc="#f28c28", ec="#7a3d00")
+    top = SM_Z + SM_W
+    ax.add_patch(R((-RAIL_W / 2, -RAIL_H), RAIL_W, RAIL_H, fc="#c5cad3", ec="#666"))
+    ax.text(0, -30, "rail", ha="center", fontsize=14)
+    ax.add_patch(R((-LEG_OUT, 0), 2 * LEG_OUT, TOP, **o))
+    for s in (1, -1):
+        def r(a, b, z0, z1, **k):
+            ax.add_patch(R((min(s * a, s * b), z0), abs(b - a), z1 - z0, **k))
+        r(LEG_IN, LEG_OUT, top + TIE_H, TOP, **o)                    # above the slot
+        r(LEG_IN + TIE_H, LEG_OUT, BOTTOM, top - 0.5, **o)           # behind the groove
+        r(LEG_OUT, OUT, BOTTOM, SM_Z, **o)
+        r(OUT - LIP, OUT, SM_Z, SM_Z + LIP_H, **o)
+        y = SM_Y - SM_H / 2
+        r(y, y + SM_H, SM_Z, top, fc="#343a42", ec="black")
+        ax.text(s * SM_Y, SM_Z + SM_W / 2, "SPARK\nMAX", color="white", ha="center", va="center", fontsize=13)
+        g, e, u, t = LEG_IN + TIE_H / 2, OUT + 1.2, BOTTOM - 1.2, top + 1
+        ax.plot([s * q for q in (g, g, e, e, g)], [t, u, u, t, t], color="#d1242f", lw=4)
+    ax.annotate("1. in through the hole\n(2 holes each side = 2 ties)", (LEG_OUT, top + 1), (52, 6), fontsize=12, arrowprops=dict(arrowstyle="->"))
+    ax.annotate("2. down the groove between\nthe saddle and the rail", (LEG_IN + 1, -32), (52, -18), fontsize=12, arrowprops=dict(arrowstyle="->"))
+    ax.annotate("3. out at the bottom,\nunder the ledge", (OUT - 8, BOTTOM - 1.2), (52, -56), fontsize=12, arrowprops=dict(arrowstyle="->"))
+    ax.annotate("4. up over the SPARK MAX,\nclose it here", (OUT + 1.2, -25), (52, -36), fontsize=12, arrowprops=dict(arrowstyle="->"))
+    ax.set_xlim(-52, 112)
+    ax.set_ylim(-62, 18)
+    ax.set_aspect("equal")
+    ax.set_axis_off()
+    ax.set_title("Seen from the end of the rail. Red = zip tie", fontsize=15)
+    fig.savefig(path, dpi=90, bbox_inches="tight")
+
+
 def picture(path):
     import matplotlib
     matplotlib.use("Agg")
@@ -152,5 +188,6 @@ if __name__ == "__main__":
     up = up.translate((0, 0, -up.val().BoundingBox().zmin))
     cq.exporters.export(up, os.path.join(here, "spark_max_mount.stl"), tolerance=0.05, angularTolerance=0.1)
     picture(os.path.join(here, "spark_max_mount.png"))
-    print("wrote spark_max_mount.step / .stl / .png")
+    tie_picture(os.path.join(here, "spark_max_mount_close.png"))
+    print("wrote spark_max_mount.step / .stl / .png, spark_max_mount_close.png (where the ties run)")
     sys.exit(0 if good else 1)

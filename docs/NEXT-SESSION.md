@@ -12,7 +12,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 - On the bench robot: LiDARs 1 (front-left) and 2 (back-right) straight into the Pi; the USB hub drops out, try another cable. Drives straight, slides straight, quick key changes OK (owner confirmed).
 - **UWB: owner wants a tracker AND the user's iPhone followed.** Robot side done, laptop-tested; needs boards and an iPhone app: `docs/UWB.md`. Ask: which iPhone model?
 - **Battery % and hours left** are on the drive page (`robot/pi/battery_life.js`); the 18 W for being on is a guess and the volts need one check with a meter.
-- **SPARK MAX holder is now a saddle**, one SPARK on each side of the rail (`spark_max_mount.stl`; `spark_max_mount_close.png` still shows the old tray). Print 1, try it, then 3 more.
+- **SPARK MAX holder is now a saddle**, one SPARK on each side of the rail (`spark_max_mount.stl`). Print 1, try it, then 3 more.
+- **Office map in use on the Pi: space `Office-1230`** (copy of 23 Dec + the floor plan shifted by -5.145, -2.125 m). Main's own `office-plan.json` is still unshifted, so Main shows no plan and no ramps. Backup: `~/maxdesk-backup-1230`.
 - Still to do on the floor: judge the new braking, stop checks, tap-to-go, a saved Place (measure the error), Follow with two LiDARs, map the room, measure the desk's legs.
 - The Pi's `~/MaxDesk` has hand-copied files: `git checkout . && git clean -n` (look first), then pull.
 
@@ -239,8 +240,8 @@ Owner to measure when convenient: leg column centre from the top's back edge, co
 - **Real LiDAR** in the bench app (`~/.maxdesk/dryrun.args`, by-id path); `tools/lidar_view.py` checked on the phone.
 - **Safety inputs:** all 6 (IO5 front, IO6 back, IO12 left, IO26 right, IO27 e-stop, IO4 cord) read OK when closed
   to GND on the terminal HAT. HAT LEDs: red = power, blue/purple = pins sitting high (normal).
-- **SPARK MAX holder** for 2 SPARKs (`hardware/cad/spark_max_mount/`): 62 x 81 x 16 mm, 2 x #10-32 x 2-1/2 in bolts
-  through the rail, 2 x 12 in ties. Print 1 to test the fit, then 4.
+- **SPARK MAX holder** for 2 SPARKs (`hardware/cad/spark_max_mount/`): since 30 Dec a saddle, one SPARK on each side of the rail: 62 x 94 x 52 mm,
+  the same 2 x #10-32 x 2-1/2 in bolts, 4 zip ties (8 in or longer). Print 1 to test the fit, then 3 more.
 - **Frame cut list is wrong** (REV drawing: module body 3.96 in): back rail **40 in**, side rails **22 in** (not
   44 / 26) - those two can be cut. Desk = Humanscale Float? feet come off (4 x M8 per leg), legs to bolt straight
   through the leg rails. **Waiting on the owner's measurements** (leg column size, its 4 M8 hole spacing, leg

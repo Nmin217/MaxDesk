@@ -4,6 +4,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-30
+- **Follow on the office map, to be led over a gate ramp:** the finder placed the robot on the 23 Dec map from one LiDAR turn (0.84, then 0.96 while running). It runs on a COPY, `~/.maxdesk/spaces/Office-1230` (`--space Office-1230 --follow-roll --follow-auto until-stop`).
+  `office-plan.json` does NOT fit the raw map on the Pi: it is off by (-5.145, -2.125) m, no turn; shifted, all measured walls match and pi_bench takes the 2 ramps. Main still has the unshifted one. Hands-free now starts STOPPED until Resume. Ramp itself: not driven yet.
 - **SPARK MAX holder redesigned** (owner's idea): a saddle over the side rail, one SPARK on each side instead of both on top. Same two bolts, no new holes. 6 mm above the rail instead of 31,
   sticks out 34 mm (bumper bar 39). Whole-desk check: 180 parts, no clashes. Not printed or tried yet; how the wires run is not in the CAD.
 - **Battery percent and hours left on the drive page** (`robot/pi/battery_life.js`, from the power recorder's files): 73 %, 4.5 to 10.5 h switched on at 13:3x. By use (200 Wh, 18 W for being on: an ESTIMATE, nothing measures it) and

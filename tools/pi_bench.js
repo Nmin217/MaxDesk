@@ -940,6 +940,7 @@ function main() {
       writePlaces(L); console.log(`Places: saved "${name}" here.`); return true; },
     remove(name) { const L = placeList(), K = L.filter(p => p.name !== name); if (K.length === L.length) return false; writePlaces(K); console.log(`Places: removed "${name}".`); return true; },
   });
+  if (untilStop) { pad.stop(); console.log('Hands-free starts STOPPED: press Resume on the page when you are ready.'); }   // a page left open must not set it rolling
   if (autoS) {
     console.log(`HANDS-FREE FOLLOW: no controller needed. ${argv.includes('--follow-roll') ? 'It TURNS AND DRIVES toward you (0.25 m/s at most, wall stop on)' : 'The wheels turn to point at you (no rolling)'}. ${untilStop ? 'NO time limit: runs only while the laptop page is open' : `Stops by itself in ${autoS} s`}. STOP button on the laptop page, or the breaker.`);
     if (!untilStop) setTimeout(() => { console.log(`Hands-free Follow: ${autoS} s up, stopping.`); quit(); }, autoS * 1000);

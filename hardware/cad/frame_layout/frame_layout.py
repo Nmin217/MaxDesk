@@ -27,7 +27,7 @@ SPARK_Y = 7.0                    # SPARK holder's middle, in from the frame's ed
 WHEEL_IN = 1.75                  # wheel centre in from the module's outer faces
 BRACE_Y = 10.0                   # cross brace's back face, from the back edge
 PAN_W, PAN_D = 35.0, 11.0
-HOLDER = (81.4 / 25.4, 62 / 25.4)   # SPARK holder footprint: across the rail x along it
+HOLDER = (94 / 25.4, 62 / 25.4)     # SPARK holder (a saddle over the rail, one SPARK each side) footprint: across the rail x along it
 COL_Y = 12.0                     # leg column centre from the back edge: NOT MEASURED, drawn as a guess
 TOP_X0 = (FRAME_W - TOP_W) / 2   # the top overhangs equally each side
 
