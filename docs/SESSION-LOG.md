@@ -6,6 +6,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 ## 2026-12-30
 - **First ramp by itself (Follow, 13:48): over it in ~8 s**, 33 A at most, 11.1 V lowest. Before that it stood ~30 s with its front-left corner 10 cm from the rail's end; the owner slid it over by hand. Bench frame only: says nothing about the full desk's weight.
   Right after it the back-right LiDAR's USB dropped out (loose plug, off and on several times): it stopped as it should. Plugged in again.
+- **13:57: through the other gate, lined up by itself; but it stopped on the ridge for ~20 s** because it lost the owner there. Now: lined up and within 60 cm = it finishes the crossing at 0.25 m/s, seen or not, wall stop on. Not tried on the floor yet.
+- **14:00: a tote and a wall fooled it too.** With a floor plan it now lines up ONLY at the plan's gates.
+- **First real try of that (13:56): it took a gap between things in the field for a gate** and stood 33 s in front of it, after bumping twice into something too low for the LiDARs (it backed off by itself both times). Now: away from the plan's gates both sides must be
+  a solid wall of 40 cm; at a drawn gate (one side is only a post and the folded leaf) less will do; no headway for 3 s = gives up and follows as usual. Both recordings replayed: the gap is ignored, both gates are found.
 - **Follow lines up with an opening** (owner's idea, `robot/pi/opening.js`): two pieces of wall in one line, 0.72 to 1.7 m apart, the person beyond: slide to the middle, turn square, then straight through at 0.3 m/s at most. The wall stop still decides.
   On today's recording it finds the gate in 84 % of the scans before it, 1.1 m wide and ~11 cm beside where the floor plan draws it. Simulator: 7 led trips and today's stuck spot, both sides, no contact. A ramp that is not on the plan still looks like a wall.
 - **Follow on the office map, to be led over a gate ramp:** the finder placed the robot on the 23 Dec map from one LiDAR turn (0.84, then 0.96 while running). It runs on a COPY, `~/.maxdesk/spaces/Office-1230` (`--space Office-1230 --follow-roll --follow-auto until-stop`).

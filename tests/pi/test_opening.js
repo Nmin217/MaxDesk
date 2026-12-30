@@ -1,7 +1,7 @@
 'use strict';
 // robot/pi/opening.js: Follow through an opening between two walls.   node tests/pi/test_opening.js
 const assert = require('node:assert/strict');
-const { findOpening } = require('../../robot/pi/opening'), sim = require('../../tools/two_lidar_sim');
+const { findOpening, createThrough } = require('../../robot/pi/opening'), sim = require('../../tools/two_lidar_sim');
 let passed = 0, failed = 0;
 function test(name, fn) { try { fn(); passed++; console.log('PASS ' + name); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } }
 const wall = (x, y0, y1) => { const L = []; for (let y = y0; y <= y1 + 1e-9; y += 0.04) L.push({ x, y }); return L; };
@@ -22,6 +22,26 @@ test('not an opening: too narrow, too wide, something in it, only one wall, a wa
   assert.equal(findOpening(R, far), null);
   assert.equal(findOpening(wall(1, -1.6, 1.6), far), null);
   assert.equal(findOpening([...R, ...L], { x: 0.8, y: 0 }), null);
+});
+
+test('two rows of legs are not walls', () => {
+  const legs = [-1.6, -1.35, -1.1, -0.85, -0.6, 0.6, 0.85, 1.1, 1.35, 1.6].flatMap(y => [{ x: 1, y }, { x: 1.02, y: y + 0.02 }]);
+  assert.equal(findOpening(legs, { x: 3, y: 0 }), null);
+});
+test('no headway: gives up after 3 s and leaves that opening alone', () => {   // 30 Dec, real robot: stood 33 s in front of one
+  let t = 0; const th = createThrough({ now: () => t }), pts = [...wall(1, -1.6, -0.2), ...wall(1, 0.9, 2)], said = []; let on = 0;
+  for (; t < 30; t += 0.05) { const o = th.step({ pts, person: { x: 3, y: 0.3 }, pose: { x: 0, y: 0, h: 0 }, want: 0.3 }); if (o) { on += 0.05; if (o.say) said.push(o.say); } }
+  assert.ok(on > 2 && on < 4, 'held it for ' + on); assert.ok(said.some(s => s.includes("can't get to that opening")), said.join());
+});
+
+test('gates given: two solid walls anywhere else (a tote and a wall) are left alone', () => {
+  const pts = [...wall(1, -1.6, -0.5), ...wall(1, 0.5, 1.6)], go = gates => { let t = 0, on = false; const th = createThrough({ now: () => t, gates }); for (; t < 2; t += 0.05) if (th.step({ pts, person: { x: 3, y: 0 }, pose: { x: 0, y: 0, h: 0 }, want: 0.3 })) on = true; return on; };
+  assert.equal(go([{ x: 3, y: 3 }]), false); assert.equal(go([]), false); assert.equal(go(null), true);
+});
+test("a gate with a wall on one side and only a post and bits on the other: at a drawn gate only", () => {
+  const pts = [...wall(1, 0.5, 1.6), { x: 1, y: -0.55 }, { x: 1.01, y: -0.57 }, { x: 0.98, y: -0.9 }, { x: 1, y: -0.92 }, { x: 1.02, y: -0.94 }];
+  const go = gates => { let t = 0, on = false; const th = createThrough({ now: () => t, gates }); for (; t < 2; t += 0.05) if (th.step({ pts, person: { x: 3, y: 0 }, pose: { x: 0, y: 0, h: 0 }, want: 0.3 })) on = true; return on; };
+  assert.equal(go(null), false); assert.equal(go([]), false); assert.equal(go([{ x: 1.1, y: 0.1 }]), true); assert.equal(go([{ x: 1.1, y: 1.2 }]), false);
 });
 
 const GATE = -3;   // the opening's middle; the wall stands at x = 4
@@ -52,6 +72,15 @@ test('already at the wall and off to one side: slides to the middle and goes thr
     const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: room(), start: { x: 3.62, y: GATE + 0.34 * s, heading: 0 }, follow: true }); r.speed(0.6);
     let y = GATE - 0.5; r.run(30, t => { y = GATE - 0.5 + Math.min(0.9, 0.5 * t); r.world.setPerson({ x: 6.5, y }); return r.world.pose.x < 4.7; });
     assert.ok(r.world.pose.x > 4.6 && !r.world.contacts, `side ${s}: x ${r.world.pose.x}, hits ${r.world.contacts} ${r.lines.slice(-6).join(' / ')}`);
+  }
+});
+// 30 Dec, real robot: lost the owner on the ridge of the gate's ramp and stood there.
+test('half-way through, the person gone or standing close: finishes, then stops', () => {
+  for (const near of [false, true]) {
+    const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: room(), start: { x: 2.2, y: GATE + 0.2, heading: 0 }, follow: true }); r.speed(0.6);
+    let gone = false; r.run(40, t => { const X = r.world.pose.x; if (X > 3.75) gone = true; r.world.setPerson(gone && !near ? null : { x: X < 2.6 ? 4.9 : Math.min(5.45, 4.9 + (X - 2.6)), y: GATE - 0.6 + Math.min(0.6, 0.5 * t) }); return X < 4.6; });
+    const x = r.world.pose.x; assert.ok(gone && x > 4.55 && !r.world.contacts, `near ${near}: x ${x}, hits ${r.world.contacts} ${r.lines.slice(-6).join(' / ')}`);
+    r.run(4); assert.ok(r.world.pose.x < 5.1 && !r.world.contacts, 'rolled on to ' + r.world.pose.x);
   }
 });
 test('an opening too narrow for it: stays out, touches nothing', () => { const q = lead(-2.8, { w: 0.6 }); assert.ok(q.x < 4 && !q.hit && !q.lined, `x ${q.x}, hits ${q.hit}`); });

@@ -192,7 +192,7 @@ const TAU = 2 * Math.PI;
 // followRoll: let the wheels roll toward the person too (otherwise Follow only turns them).
 // guard: () => ({ pts: [{x, y}] robot frame from the centre, ageS, pad }) or null = no LiDAR wall stop.
 function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, print = console.log, follow = null,
-  followRoll = false, autoFollow = false, guard = null, followReset = null, needPage = false, followPick = null, followSpeed = null,
+  gates = null, followRoll = false, autoFollow = false, guard = null, followReset = null, needPage = false, followPick = null, followSpeed = null,
   poseSource = null, planner = null, uwb = null }) {   // uwb: robot/pi/uwb_tag.js, the tracker or phone someone carries
   // poseSource: the office-map pose (map frame) when --map is on; else the wheel odometry below is the pose.
   // planner(from, to) -> { ok, path, note }: a route across the office map (robot/pi/map_plan.js).
@@ -209,7 +209,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     return { ...g, pts: g.pts.concat(hidden.map(h => { const X = h.x - P.x, Y = h.y - P.y; return { x: X * c + Y * sn, y: -X * sn + Y * c }; })) };
   };
   let moveLog = [], backoff = null, stalls = [];
-  const through = createThrough({ now });   // Follow: an opening with a wall on each side = line up with its middle first
+  const through = createThrough({ now, gates });   // Follow: an opening with a wall on each side = line up with its middle first
   if (autoFollow && followRoll && !guard) throw new Error('hands-free rolling needs the wall stop (LiDAR)');
   const L = { ...LIMITS, ...limits };
   const mods = modules.map(m => ({ ...m, zero: (m.zeroPointsDeg || 0) * Math.PI / 180 }));
@@ -318,6 +318,19 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     if (summon) summon.path = null;   // re-plan round it
     moveLog = [];
     return true;
+  }
+
+  // One step of going through an opening (robot/pi/opening.js). The wall stop has the last word, as everywhere.
+  function driveThrough(t, o, g0) {
+    if (!o) { for (const m of mods) bus.setVelocity(m.driveId, 0); return; }
+    if (o.say) say(o.say);
+    let w = Math.max(-1, Math.min(1, o.w)) * L.cartTurnScale * maxOmega;
+    if (guardScale(g0.pts, 0, 0, w, { pad: g0.pad || 0 }).kw === 0) w = 0;
+    const g = guarded(t, o.vx, o.vy, w), vx = o.vx * g.k, vy = o.vy * g.k; w *= g.kw;
+    if (t - lastFollowSay > 1) { lastFollowSay = t; say(`Follow: ${o.phase}.`); }
+    if (stallCheck(t, vx, vy)) return;
+    const cur = mods.map(angle), states = kin.toModuleStates(vx, vy, w, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
+    mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
   }
 
   // Swerve doesn't need to turn to move: when turning is blocked, slide instead (2026-12-23 floor test: summon sat
@@ -675,7 +688,9 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
           else if (followRoll) {
             // Rolling: TURN to face the person, drive forward only when roughly facing them (2026-12-23: sliding
             // sideways at an angle looked wrong). Speed from bench_follow (0 within 1.5 m). The wall stop applies.
-            if (!(f && f.target) && f && f.state === 'lost' && Number.isFinite(f.lostBearingDeg)) {
+            const goOn = through.committed && (guard ? guard() : null);
+            if (goOn && goOn.ageS <= GUARD.staleS && !(f && f.target)) driveThrough(t, through.step({ pts: goOn.pts, person: null, pose: curPose(), want: 0 }), goOn);   // half-way through a gate: finish it
+            else if (!(f && f.target) && f && f.state === 'lost' && Number.isFinite(f.lostBearingDeg)) {
               // Lost you for a moment: turn on the spot toward where you went (no driving), to see you again.
               const b = f.lostBearingDeg * Math.PI / 180;
               let w = Math.abs(b) < 0.1 ? 0 : Math.max(-1, Math.min(1, 1.5 * b)) * L.cartTurnScale * maxOmega;
@@ -694,11 +709,10 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
               // person is blocked but another way is clear, slide that way (swerve: no need to turn) while still
               // facing them, until the straight way is clear again.
               const g0 = guard ? guard() : null, o = g0 && g0.ageS <= GUARD.staleS ? through.step({ pts: g0.pts, person: f.target, pose: curPose(), want }) : null;
-              if (o && o.say) say(o.say);
-              const d = want > 0 && !o ? detour(t, b) : null;
-              if (o) { vx = o.vx; vy = o.vy; w = Math.max(-1, Math.min(1, o.w)) * L.cartTurnScale * maxOmega; if (guardScale(g0.pts, 0, 0, w, { pad: g0.pad || 0 }).kw === 0) w = 0; }
-              else if (d !== null) { vx = 0.7 * want * Math.cos(d); vy = 0.7 * want * Math.sin(d); }
-              if (!o && Math.hypot(vx, vy) < 1e-6 && Math.abs(w) > 0) { const u = slideInstead(t, b, want, false); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
+              if (o) { driveThrough(t, o, g0); return { enabled, mode: MODES[mode] }; }
+              const d = want > 0 ? detour(t, b) : null;
+              if (d !== null) { vx = 0.7 * want * Math.cos(d); vy = 0.7 * want * Math.sin(d); }
+              if (Math.hypot(vx, vy) < 1e-6 && Math.abs(w) > 0) { const u = slideInstead(t, b, want, false); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
               const g = guarded(t, vx, vy, w);
               vx *= g.k; vy *= g.k; w *= g.kw;
               if (!stallCheck(t, vx, vy)) {
@@ -915,7 +929,7 @@ function main() {
   const autoS = argv.includes('--follow-auto') ? (untilStop ? Infinity : Math.min(600, Math.max(5, +opt('--follow-auto', '120') || 120))) : 0;
   if (autoS && !follow) { console.error('--follow-auto needs --follow-lidar <port>'); process.exit(2); }
 
-  const bench = createBench({ bus, pad, now, modules: mods, limits: { fullPower: argv.includes('--full-power') }, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, guard: guardFn, followReset: followResetFn, needPage: untilStop, followPick: followPickFn, followSpeed: followSpeedFn,
+  const bench = createBench({ bus, pad, now, modules: mods, limits: { fullPower: argv.includes('--full-power') }, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, gates: rampList.map(r => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 })), guard: guardFn, followReset: followResetFn, needPage: untilStop, followPick: followPickFn, followSpeed: followSpeedFn,
     poseSource: slam ? mapPoseNow : null, planner: plannerFn, uwb });
   odomFn = () => bench.pose();
   poseFn = () => (slam ? mapPoseNow() : null) || bench.pose();
