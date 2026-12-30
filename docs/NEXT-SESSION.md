@@ -9,6 +9,10 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-30: floor driving, UWB
 
+- **WiFi to the robot kept dropping (30 Dec 17:25-17:45), fixed:** the laptop's hotspot was on 2.4 GHz (~44 other networks there, and the laptop's one radio also serves the office WiFi): 20-50 % lost even side by side. On **5 GHz: 0 of 90 lost**, page in 0.05 s. `robot-hotspot.ps1` now uses 5 GHz. The robot's address changes with it (was 192.168.137.58); the link helper looks it up.
+  The robot's own "MaxDesk" WiFi came on by itself when the hotspot restarted, and the owner drove over it from the laptop for 2 min without a drop (page http://localhost:8792 through ssh to 10.42.0.1). The laptop has no internet meanwhile. The hotspot turns itself off when the laptop leaves the office WiFi.
+  Every drop also makes Follow forget who it follows, so a bad link looks like "it keeps stopping".
+- Window post fix installed on the robot 17:38.
 - **Glass hallway: "it gets close to the left side and stops" (30 Dec 17:15).** Follow had swapped from the owner onto the posts between the window panes (0.9 m apart, leg-sized) as they walked past one 4-5 m ahead, drove to it and waited. Now (`bench_follow.js` `walkedOn`): the target stops dead and somebody new comes into being at that spot and walks on the same way = that is them.
   Replayed: 2 of the 3 swaps fixed; the third (they were out of sight, the post was taken for them) still sits there until 30 s are up or "Find me again". The recording also shows front-first working on the floor.
 - **The whole MIE building is mapped (17:22):** 123 x 30 m, one piece, straight, loops closed. Backup on the Pi `~/maxdesk-backup-mie-full`; picture `mie-map.png` in the owner's MaxDesk-main (NOT for the repo). Next: the owner's video of the space -> name rooms, glass, doors, no-go areas (floor plan like Refinery's), save places, try Go to.
