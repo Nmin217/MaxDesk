@@ -8,6 +8,11 @@
  * File: office-plan.json next to office-map.json, in the map's own metres (y up):
  *   { shapes: [ { kind, pts: [[x, y], ...], name?, seen? } ] }
  *   kind: floor | wall | door | clear (see-through panel) | rail (low rail) | item | low (under the LiDAR's beam) | ramp | note
+ *         | keep | solid
+ *   keep:  a closed outline trips never enter (stairs, private offices). A tap inside one is refused.
+ *   solid: a closed outline of something the LiDAR sees too little of (tables, boxes on the floor). Trips go round it; a tap on it = as near as fits.
+ *   door with closed: true = normally shut: no trip goes through it. "stayInside": true next to shapes = trips stay inside the floor outlines.
+ *   These four are for tools/pi_bench.js (zones() below); they hold back trips only, never hand driving or Follow.
  *   ramp: four corners, the first two = the edge you drive up. The desk crosses it straight, in the middle, and never parks on it.
  *   floor, item and low are closed outlines; wall, door, clear and rail are lines; note is one point with a name.
  *   seen: "video" = placed by eye from a video, not measured: drawn dashed. A short wall like that stops trips, not manual drive.
@@ -15,7 +20,7 @@
  */
 const { decode, toRoom } = require('./office_map');
 
-const KINDS = ['floor', 'wall', 'door', 'clear', 'rail', 'item', 'low', 'ramp', 'note'];
+const KINDS = ['floor', 'wall', 'door', 'clear', 'rail', 'item', 'low', 'ramp', 'note', 'keep', 'solid'];
 const NEAR = 0.2, MIN_FIT = 0.6;   // metres; share of the measured walls' length that must lie on walls of the map
 
 /** How much of the plan's measured walls lies on walls of this map, 0-1. */
@@ -63,4 +68,31 @@ function ramps(plan) {
   });
 }
 
-module.exports = { placePlan, planFit, shortWalls, ramps };
+/** What trips must stay out of, in the plan's own metres: { areas: [{ name, pts, solid }], doors: [{ name, pts }], floors: [pts] or null }. */
+function zones(plan) {
+  const S = plan.shapes, num = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite), named = (s, d) => String(s.name || d).slice(0, 32);
+  const z = { areas: [], doors: [], floors: null };
+  for (const s of S) if (s.kind === 'keep' || s.kind === 'solid' || (s.kind === 'door' && s.closed) || (plan.stayInside && s.kind === 'floor')) {
+    const least = s.kind === 'door' ? 2 : 3;
+    if (!Array.isArray(s.pts) || s.pts.length < least || !s.pts.every(num)) throw new Error(`bad points in ${named(s, s.kind)}`);   // never drive on with a stay-out area missing
+    if (s.kind === 'door') z.doors.push({ name: named(s, 'door'), pts: s.pts });
+    else if (s.kind === 'floor') (z.floors = z.floors || []).push(s.pts);
+    else z.areas.push({ name: named(s, s.kind === 'keep' ? 'stay-out area' : 'furniture'), pts: s.pts, solid: s.kind === 'solid' });
+  }
+  if (plan.stayInside && !z.floors) throw new Error('stayInside without a floor');
+  return z;
+}
+
+/** Is the point inside the outline? */
+function inside(pts, x, y) {
+  let on = false;
+  for (let k = 0, j = pts.length - 1; k < pts.length; j = k++) { const [ax, ay] = pts[k], [bx, by] = pts[j]; if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) on = !on; }
+  return on;
+}
+/** The name of what (x, y) is in and trips must stay out of, or null. */
+function stayOut(z, x, y) {
+  const a = z && z.areas.find(q => inside(q.pts, x, y)); if (a) return a.name;
+  return z && z.floors && !z.floors.some(f => inside(f, x, y)) ? 'outside the floor plan' : null;
+}
+
+module.exports = { placePlan, planFit, shortWalls, ramps, zones, inside, stayOut };

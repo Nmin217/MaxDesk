@@ -6,11 +6,41 @@
  *
  *   planRoute(slam, from {x, y}, to {x, y}, { radius }) -> { ok, path: [{x, y}], note }
  *       path = a few corner points from `from` to `to` (line-of-sight shortened), map frame.
+ *       zones (office_plan.js zones()): stay-out areas, furniture, shut doors and the floor outline, none of which a route crosses.
+ *       Standing inside one already (driven there by hand) it may drive out again. note says which one is in the way.
  *   lookahead(path, at {x, y}, m) -> the point `m` metres along the path past the closest point to `at`
  */
+const { inside } = require('./office_plan');
+
 /** Each ramp is either driven over (straight, down its middle, with a clear run-up) or driven PAST (the robot's middle stays off it, no run-up
  *  needed). Both are tried and the shortest way wins. Before 30 Dec the run-up in front of a gate also closed the 1.2 m walkway along it. */
 function planRoute(slam, from, to, o = {}) {
+  const z = o.zones;
+  if (z) {
+    const a = z.areas.find(q => !q.solid && inside(q.pts, to.x, to.y)); if (a) return { ok: false, path: [], note: `that spot is in a stay-out area: ${a.name}` };
+    if (z.floors && !z.floors.some(f => inside(f, to.x, to.y)) && !z.floors.some(f => inside(f, from.x, from.y) && nearEdge(f, to))) return { ok: false, path: [], note: 'that spot is outside the floor plan' };
+  }
+  const r = bestRoute(slam, from, to, o);
+  if (!r.ok && z && z.floors && r.note === NO_WAY) { const d = shutDoors(z, from, to); if (d) r.note = `closed on the map: ${d}`; }
+  return r;
+}
+
+const NO_WAY = 'no way through on the map';
+/** Within 0.5 m of the outline: the map and the drawing differ by a few cm, and a spot saved beside a wall is still a spot. */
+function nearEdge(f, p) {
+  return f.some(([ax, ay], k) => { const [bx, by] = f[(k + 1) % f.length], dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / (dx * dx + dy * dy || 1e-9))); return Math.hypot(ax + t * dx - p.x, ay + t * dy - p.y) < 0.5; });
+}
+/** The shut doors between the two spots' floor outlines, by name, or ''. (The LiDAR map has a shut door as a wall: no route shows which one.) */
+function shutDoors(z, from, to) {
+  const at = p => z.floors.findIndex(f => inside(f, p.x, p.y)), A = at(from), B = at(to); if (A < 0 || B < 0 || A === B) return '';
+  const mid = d => ({ x: (d.pts[0][0] + d.pts[d.pts.length - 1][0]) / 2, y: (d.pts[0][1] + d.pts[d.pts.length - 1][1]) / 2 }), joins = z.doors.map(d => z.floors.map((f, k) => k).filter(k => nearEdge(z.floors[k], mid(d))));
+  const by = new Map([[A, []]]), q = [A];
+  while (q.length && !by.has(B)) { const f = q.shift();
+    for (const g of new Set(joins.filter(j => j.includes(f)).flat())) if (!by.has(g)) { by.set(g, [...by.get(f), z.doors.filter((d, k) => joins[k].includes(f) && joins[k].includes(g)).map(d => d.name).join(' or ')]); q.push(g); } }
+  return (by.get(B) || []).join(', then ');
+}
+
+function bestRoute(slam, from, to, o) {
   const ramps = o.ramps || [], on = r => from.x > r.x0 && from.x < r.x1 && from.y > r.y0 && from.y < r.y1; let best = null;
   for (let c = 0; c < 1 << Math.min(ramps.length, 3); c++) {
     const pick = ramps.filter((r, k) => k < 3 && c >> k & 1), past = pick.filter(r => !on(r)), off = pick.filter(on);   // standing on it: straight off it, then away
@@ -20,7 +50,7 @@ function planRoute(slam, from, to, o = {}) {
   return best;
 }
 
-function routeOnce(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3, maxCells = 1500000, extra = null, barriers = [], ramps = [], past = [], off = [] } = {}) {
+function routeOnce(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3, maxCells = 1500000, extra = null, barriers = [], ramps = [], past = [], off = [], zones = null } = {}) {
   // barriers: [[x0, y0, x1, y1]] short walls drawn in the floor plan (office_plan.js): the laser goes through a clear panel, so the map
   // has a hole there. ramps: [{ x0, y0, x1, y1, axis }] drawn openings: not walls, and driven along their middle only.
   // extra: [{x, y}] more walls (things the LiDAR can't see that the robot bumped into)
@@ -49,7 +79,25 @@ function routeOnce(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3,
   const onRamp = (r, x, y, run = 0) => { const a = r.axis === 'x' ? [run, 0] : [0, run]; return x > r.x0 - a[0] && x < r.x1 + a[0] && y > r.y0 - a[1] && y < r.y1 + a[1]; };
   const offMid = (r, x, y) => Math.abs(r.axis === 'x' ? y - (r.y0 + r.y1) / 2 : x - (r.x0 + r.x1) / 2);
   if (ramps.length) for (let k = 0; k < W * H; k++) if (wall[k] && ramps.some(r => onRamp(r, cx(k % W), cy(Math.floor(k / W))) && offMid(r, cx(k % W), cy(Math.floor(k / W))) < 0.45)) wall[k] = 0;   // the slope, learnt as a wall
-  for (const [ax, ay, bx, by] of barriers) {
+  const slow = new Uint8Array(W * H);   // inside something it must stay out of, and standing there already: the shortest way out
+  if (zones) {
+    const fill = (pts, put) => {   // every cell whose middle is inside the outline
+      const ys = pts.map(p => p[1]), j0 = Math.max(0, Math.floor((Math.min(...ys) - y0) / cell)), j1 = Math.min(H - 1, Math.ceil((Math.max(...ys) - y0) / cell));
+      for (let j = j0; j <= j1; j++) {
+        const y = cy(j), xs = [];
+        for (let k = 0, m = pts.length - 1; k < pts.length; m = k++) { const [ax, ay] = pts[k], [bx, by] = pts[m]; if ((ay > y) !== (by > y)) xs.push((bx - ax) * (y - ay) / (by - ay) + ax); }
+        xs.sort((a, b) => a - b);
+        for (let k = 0; k + 1 < xs.length; k += 2) for (let i = Math.max(0, Math.ceil((xs[k] - x0) / cell - 0.5)); i < W && cx(i) < xs[k + 1]; i++) put[j * W + i] = 1;
+      }
+    };
+    for (const a of zones.areas) fill(a.pts, inside(a.pts, from.x, from.y) ? slow : wall);
+    if (zones.floors) {
+      const floor = new Uint8Array(W * H), out = zones.floors.some(f => inside(f, from.x, from.y)) ? wall : slow;
+      for (const f of zones.floors) fill(f, floor);
+      for (let k = 0; k < W * H; k++) if (!floor[k]) out[k] = 1;
+    }
+  }
+  for (const [ax, ay, bx, by] of zones ? barriers.concat(zones.doors.flatMap(d => d.pts.slice(1).map((q, k) => [...d.pts[k], ...q]))) : barriers) {
     const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (cell / 2)));
     for (let k = 0; k <= m; k++) { const a = Math.floor((ax + (bx - ax) * k / m - x0) / cell), b = Math.floor((ay + (by - ay) * k / m - y0) / cell); if (a >= 0 && b >= 0 && a < W && b < H) wall[b * W + a] = 1; }
   }
@@ -58,6 +106,8 @@ function routeOnce(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3,
   const disk = [];
   for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) if (Math.hypot(di, dj) * cell <= radius) disk.push([di, dj]);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (wall[j * W + i]) {
+    const k = j * W + i; blocked[k] = 1;   // in the middle of a wall: its neighbours grow for it (the nearest wall to a free cell always has a free side)
+    if ((!i || wall[k - 1]) && (i === W - 1 || wall[k + 1]) && (!j || wall[k - W]) && (j === H - 1 || wall[k + W])) continue;
     for (const [di, dj] of disk) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < W && b < H) blocked[b * W + a] = 1; }
   }
   for (const r of ramps) if (!past.includes(r)) for (let k = 0; k < W * H; k++) { const x = cx(k % W), y = cy(Math.floor(k / W));
@@ -73,9 +123,9 @@ function routeOnce(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3,
     } }
   for (const r of past) for (let k = 0; k < W * H; k++) if (onRamp(r, cx(k % W), cy(Math.floor(k / W)))) blocked[k] = 1;
   let goal = g0;
-  if (blocked[goal]) {   // the spot is too close to a wall: the nearest free cell within 1 m
+  if (blocked[goal]) {   // the spot is too close to a wall: the nearest free cell within 1 m (2 m from a table's middle)
     let best = -1, bd = Infinity;
-    const gi0 = goal % W, gj0 = (goal - gi0) / W, r = Math.ceil(1 / cell);
+    const gi0 = goal % W, gj0 = (goal - gi0) / W, r = Math.ceil((zones && zones.areas.some(a => a.solid && inside(a.pts, to.x, to.y)) ? 2 : 1) / cell);
     for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
       const a = gi0 + di, b = gj0 + dj;
       if (a < 0 || b < 0 || a >= W || b >= H || blocked[b * W + a]) continue;
@@ -103,11 +153,11 @@ function routeOnce(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3,
       if (a < 0 || b < 0 || a >= W || b >= H) continue;
       const n = b * W + a;
       if (blocked[n]) continue;
-      const g = gs[k] + c * (unk[n] ? unknownCost : 1);
+      const g = gs[k] + c * (unk[n] ? unknownCost : 1) * (slow[n] ? 8 : 1);
       if (g < gs[n]) { gs[n] = g; came[n] = k; push(n, g + hf(n)); }
     }
   }
-  if (!done[goal]) return { ok: false, path: [], note: 'no way through on the map' };
+  if (!done[goal]) return { ok: false, path: [], note: NO_WAY };
   const cells = [];
   for (let k = goal; k !== -1; k = came[k]) cells.push(k);
   cells.reverse();
@@ -126,7 +176,7 @@ function routeOnce(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3,
     out.push(pts[b]); a = b;
   }
   if (goal === g0) out[out.length - 1] = { x: to.x, y: to.y };
-  return { ok: true, path: out, cost: gs[goal] * cell, note: goal === g0 ? '' : 'the spot is close to a wall: going as near as fits' };
+  return { ok: true, path: out, cost: gs[goal] * cell, note: goal === g0 ? '' : 'the spot is close to a wall: going as near as fits', ...(goal === g0 ? {} : { near: true }) };
 }
 
 function lookahead(path, at, m) {

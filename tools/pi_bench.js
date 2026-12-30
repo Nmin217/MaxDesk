@@ -194,9 +194,10 @@ const TAU = 2 * Math.PI;
 // guard: () => ({ pts: [{x, y}] robot frame from the centre, ageS, pad }) or null = no LiDAR wall stop.
 function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, print = console.log, follow = null,
   gates = null, followRoll = false, autoFollow = false, guard = null, followReset = null, needPage = false, followPick = null, followSpeed = null,
-  poseSource = null, planner = null, uwb = null }) {   // uwb: robot/pi/uwb_tag.js, the tracker or phone someone carries
+  poseSource = null, planner = null, stayOut = null, uwb = null }) {   // uwb: robot/pi/uwb_tag.js, the tracker or phone someone carries
   // poseSource: the office-map pose (map frame) when --map is on; else the wheel odometry below is the pose.
-  // planner(from, to) -> { ok, path, note }: a route across the office map (robot/pi/map_plan.js).
+  // planner(from, to, more walls, follow?) -> { ok, path, note }: a route across the office map (robot/pi/map_plan.js).
+  // stayOut(x, y) -> the name of the stay-out area or furniture drawn there, or null (robot/pi/office_plan.js). Holds back trips only.
   if (autoFollow && !follow) throw new Error('hands-free Follow needs the LiDAR');
   // Things the LiDAR can't see (2026-12-23: gym weights ~5 cm high; it pushed into them until stopped by hand). If the
   // robot is told to move but hardly moves, something low is in the way: stop, say so, back off, remember the spot
@@ -246,7 +247,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     bus.configure(m.turnId, { kind: 'turn', currentLimitA: L.turnCurrentA, idleMode: 'brake' });
   }
 
-  let mode = 0, enabled = false, holdAngle = 0, lastPrint = -1e9, lastWarn = '', lastFollowSay = -1e9, lastOffSay = -1e9;
+  let mode = 0, enabled = false, holdAngle = 0, lastPrint = -1e9, lastStaySay = -1e9, lastWarn = '', lastFollowSay = -1e9, lastOffSay = -1e9;
   let followAngles = null, lastGuardSay = -1e9;
   // The wall stop: scale a move, say why once a second when it holds back.
   let overriding = false;
@@ -296,7 +297,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     if (t - round.bestAt > ROUND.stuckS) return giveUp('the way round is blocked');
     if (t - round.planAt > ROUND.planS) {
       const near = g0.pts.filter(q => Math.hypot(q.x, q.y) < ROUND.seeM).map(room).filter(q => Math.hypot(q.x - round.goal.x, q.y - round.goal.y) > 0.6);
-      const r = planner({ x: P.x, y: P.y }, round.goal, hidden.concat(near)), first = !round.path; round.planAt = t;
+      const r = planner({ x: P.x, y: P.y }, round.goal, hidden.concat(near), true), first = !round.path; round.planAt = t;
       if (!r.ok) { if (first) return giveUp('no way round on the map'); }
       else {
         if (!first && r.path.length <= 2 && f && f.target) { round = null; swaps = []; say('Follow: round it, straight to you again.'); return null; }
@@ -466,6 +467,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
           if (!summon.path) { stopAll(); say(`Summon: can't find a way there (${r.note}).`); summon = null; return; }
         } else {
           if (r.note && !summon.path) say('Summon: ' + r.note + '.');
+          if (r.near) { const e = r.path[r.path.length - 1]; summon.x = e.x; summon.y = e.y; }   // that is where it ends: aiming on at a spot it can't reach, it never arrived
           summon.path = r.path;
         }
       }
@@ -491,9 +493,13 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     let vx = v * Math.cos(a), vy = v * Math.sin(a);
     if (v < 1e-6) { const u = slideInstead(t, b, want, true); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
     if (slides()) { const q = d !== null || dist < 1 ? null : leadFront(t, vx, vy, G, null); w = q === null ? keepFacing(Math.hypot(vx, vy)) : q; }
+    // going round something the route didn't know, or swinging wide: never into an area it must stay out of
+    const sp = Math.hypot(vx, vy); let no = null;
+    if (stayOut && sp > 1e-6 && !stayOut(P.x, P.y)) no = stayOut(P.x + 0.35 * (vx * c - vy * sn) / sp, P.y + 0.35 * (vx * sn + vy * c) / sp);
+    if (no) { vx = vy = 0; if (t - lastStaySay > 2) { lastStaySay = t; say(`Summon: not that way, stay-out area (${no}).`); } if (t - summon.planAt > 0.5) summon.planAt = -1e9; }
     const g = guarded(t, vx, vy, w);
-    ({ x: vx, y: vy, w } = ease(t, { x: vx * g.k, y: vy * g.k, w: w * g.kw }, g.k === 0, g.kw === 0));
-    const moving = Math.hypot(vx, vy) > 0.02 || Math.abs(w) > 0.05;
+    ({ x: vx, y: vy, w } = ease(t, { x: vx * g.k, y: vy * g.k, w: w * g.kw }, g.k === 0 || !!no, g.kw === 0));
+    const moving = Math.hypot(vx, vy) > 0.02 || (Math.abs(w) > 0.05 && !no);
     if (moving) summon.blockedSince = null;
     else if (summon.blockedSince === null) summon.blockedSince = t;
     else if (t - summon.blockedSince > SUMMON.giveUpS) { stopAll(); say(`Summon: blocked for ${SUMMON.giveUpS} s, giving up.`); summon = null; return; }
@@ -965,7 +971,7 @@ function main() {
   // Where is it? (--space-guess): where = the place's name, null while it works it out
   const find = require(path.join(__dirname, '..', 'robot', 'pi', 'find_self.js')), gateList = []; let guessing = false, where = null, finder = null, guessM = 0, guessFrom = null, toldLost = false, benchRef = () => null, say0 = m => console.log(m);
   let mapPic = { key: 0, at: -1e9, image: null };
-  let odomFn = () => null, slam = null, rampList = [], wallList = [], eyes = null, plannerFn = null, saveMap = () => {}, savedTurns = -1, mapFile = null;
+  let odomFn = () => null, slam = null, rampList = [], wallList = [], zoneList = null, zonesBad = '', eyes = null, plannerFn = null, saveMap = () => {}, savedTurns = -1, mapFile = null;
   const mapPoseNow = () => (eyes ? eyes.mapPose() : null);
   const lidarPort = opt('--follow-lidar', '') || opt('--lidar', '');
   if (lidarPort) {
@@ -1012,15 +1018,18 @@ function main() {
       if (pf && !saved && fs.existsSync(pf)) { fs.renameSync(pf, pf + '.old'); console.log('Places: the old places are kept as ' + pf + '.old'); }
       // The drawn floor plan next to the map, if there is one: its ramps are not walls (robot/pi/ramp_sight.js).
       const loadPlan = (dir, saved) => {
-      const planF = path.join(dir, 'office-plan.json'); rampList = []; wallList = [];
+      const planF = path.join(dir, 'office-plan.json'); rampList = []; wallList = []; zoneList = null; zonesBad = '';
       if (saved && fs.existsSync(planF)) try {
-        const { planFit, ramps, shortWalls } = require(path.join(__dirname, '..', 'robot', 'pi', 'office_plan.js')), plan = JSON.parse(fs.readFileSync(planF, 'utf8'));
+        const { planFit, ramps, shortWalls, zones } = require(path.join(__dirname, '..', 'robot', 'pi', 'office_plan.js')), plan = JSON.parse(fs.readFileSync(planF, 'utf8'));
         if (planFit(plan, saved) < 0.6) throw new Error('it was drawn for another map');
         rampList = ramps(plan.shapes).map(([x0, y0, x1, y1, axis]) => ({ x0, y0, x1, y1, axis }));
-        wallList = shortWalls(plan.shapes);
+        const Z = zones(plan);
+        wallList = shortWalls(plan.shapes); zoneList = Z.areas.length || Z.doors.length || Z.floors ? Z : null;
+        if (zoneList) console.log(`Floor plan: trips stay out of ${Z.areas.length} areas and go through none of the ${Z.doors.length} closed doors${Z.floors ? ', and stay inside the floor plan' : ''}. Hand driving and Follow are not held back.`);
         console.log(`Floor plan: ${wallList.length} short walls (clear panels, rails) that trips go round; the wall stop holds at the measured ones.`);
         console.log(`Floor plan: ${rampList.length} ramps that the wall stop lets it drive over. Check that the gates are OPEN and nobody stands on them.`);
-      } catch (e) { console.log('Floor plan not used (' + e.message + '): ramps count as walls.'); }
+      } catch (e) { console.log('Floor plan not used (' + e.message + '): ramps count as walls.');
+        if (/"(keep|solid|closed|stayInside)"/.test(fs.readFileSync(planF, 'utf8'))) zonesBad = e.message; }   // it named places to stay out of: no trips without them
       gateList.splice(0, Infinity, ...rampList.map(r => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 })));
       };
       if (mapFile) loadPlan(path.dirname(mapFile), saved);
@@ -1039,7 +1048,7 @@ function main() {
       if (guessing) startGuess();
       // The page's "Where it is" buttons. Only while stopped: everything it knows about the room changes.
       const emptyMap = () => {
-        saveMap(); if (finder) finder.stop(); finder = null; mapFile = null; guessM = 0; guessFrom = null; toldLost = false; rampList = []; wallList = []; gateList.length = 0; mapPic.at = -1e9;
+        saveMap(); if (finder) finder.stop(); finder = null; mapFile = null; guessM = 0; guessFrom = null; toldLost = false; rampList = []; wallList = []; zoneList = null; zonesBad = ''; gateList.length = 0; mapPic.at = -1e9;
         const core = createSlam(slamOpts), odom = benchRef().pose(); core.setPose({ x: 0, y: 0, h: 0 }, odom); slam.swap(core); eyes.moved({ pose: { x: 0, y: 0, h: 0 }, odom }); benchRef().mapMoved();
       };
       if (pad.setWhere) pad.setWhere((act, name) => {
@@ -1053,7 +1062,8 @@ function main() {
         if (!guessing) emptyMap();   // start afresh. Still working it out = what it drew so far IS this place
         if (finder) finder.stop(); finder = null; guessing = false; where = name; mapFile = path.join(root, name, 'office-map.json'); savedTurns = -1; saveMap(); say0(`New place: ${name}. Drive or lead me round all of it, the map saves itself.`); return { ok: true };
       });
-      plannerFn = (from, to, extra) => planRoute(slam, from, to, { extra, barriers: wallList, ramps: rampList });
+      // Follow's way round: furniture yes, stay-out areas and doors no (you may lead it through a door you hold open)
+      plannerFn = (from, to, extra, follow) => zonesBad && !follow ? { ok: false, path: [], note: `the floor plan with the stay-out areas can't be used: ${zonesBad}` } : planRoute(slam, from, to, { extra, barriers: wallList, ramps: rampList, zones: zoneList && follow ? { areas: zoneList.areas.filter(a => a.solid), doors: [], floors: null } : zoneList });
       let saveNo = 0;
       saveMap = () => {
         if (!slam || !mapFile || slam.turns === savedTurns) return;
@@ -1116,7 +1126,7 @@ function main() {
   if (autoS && !follow) { console.error('--follow-auto needs --follow-lidar <port>'); process.exit(2); }
 
   const bench = createBench({ bus, pad, now, modules: mods, limits: { fullPower: argv.includes('--full-power') }, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, gates: gateList, guard: guardFn, followReset: followResetFn, needPage: untilStop, followPick: followPickFn, followSpeed: followSpeedFn,
-    poseSource: slam ? mapPoseNow : null, planner: plannerFn, uwb });
+    poseSource: slam ? mapPoseNow : null, planner: plannerFn, stayOut: (x, y) => zoneList && require('../robot/pi/office_plan').stayOut(zoneList, x, y), uwb });
   odomFn = () => bench.pose(); benchRef = () => bench; say0 = m => bench.tell(m);
   poseFn = () => (slam ? mapPoseNow() : null) || bench.pose();
   // the map picture: rebuilt at most every 5 s, run-length coded (~300 KB -> a few tens), sent only when new
@@ -1132,7 +1142,7 @@ function main() {
     return { imageKey: pic.key, image: have === pic.key ? null : pic.image, pose: P, summon: st.summonMap, targetId: st.targetId,
       // people come robot-relative; put them on the map
       people: (st.people || []).map(p => ({ id: p.id, x: +(P.x + p.x * Math.cos(P.h) - p.y * Math.sin(P.h)).toFixed(2), y: +(P.y + p.x * Math.sin(P.h) + p.y * Math.cos(P.h)).toFixed(2) })),
-      fit: eyes && eyes.fit ? +eyes.fit.score.toFixed(2) : null, following: !!(f && f.target), where, looking: guessing ? +guessM.toFixed(1) : null, stopped: !!pad.stopped, places: placeList() };
+      fit: eyes && eyes.fit ? +eyes.fit.score.toFixed(2) : null, following: !!(f && f.target), where, looking: guessing ? +guessM.toFixed(1) : null, stopped: !!pad.stopped, places: placeList(), zones: zoneList && { areas: zoneList.areas, doors: zoneList.doors } };
   });
   // Named places on the office map ("My desk"): ~/.maxdesk/places.json, kept with the map.
   function placeList() { try { return JSON.parse(require('fs').readFileSync(placesFile(), 'utf8')); } catch (_) { return []; } }

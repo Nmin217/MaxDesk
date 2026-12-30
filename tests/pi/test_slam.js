@@ -110,6 +110,25 @@ test('a clear panel from the floor plan: the route goes through its gate, straig
   const o = planRoute(slam, { x: 1.2, y: wall + 0.1 }, b, { barriers: [...barriers, ...walk], ramps: on }); assert.ok(o.ok, 'from on the ramp: ' + o.note);
 });
 
+// 30 Dec, the owner on the MIE map: "the area i circle are all small room office and should be stay out", "doors are all normal close"
+test('stay-out areas, furniture, shut doors and the floor outline: no trip crosses them, and it can drive out of one', () => {
+  const { zones, stayOut } = require('../../robot/pi/office_plan'), slam = createSlam();
+  for (const p of [{ x: 1, y: 1, h: 0 }, { x: 1, y: 4, h: 0 }, { x: 6.5, y: 4, h: 0 }]) { slam.setPose({ x: p.x - 1, y: p.y - 1, h: 0 }); for (let k = 0; k < 15; k++) slam.update(scan(p), null, 0); }
+  const from = { x: 0, y: 0 }, to = { x: 0, y: 3 }, box = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], Z = (shapes, stayInside) => ({ zones: zones({ shapes, stayInside }) });
+  const enters = (r, z) => { for (let k = 1; k < r.path.length; k++) for (let m = 0; m <= 40; m++) { const p = r.path[k - 1], q = r.path[k], n = stayOut(z.zones, p.x + (q.x - p.x) * m / 40, p.y + (q.y - p.y) * m / 40); if (n) return n; } return null; };
+  const room = [{ kind: 'keep', name: 'Office', pts: box(-0.6, 1.2, 0.5, 1.8) }], keep = Z(room), table = Z([{ ...room[0], kind: 'solid', name: 'Table' }]);
+  assert.equal(enters(planRoute(slam, from, to), keep), 'Office', 'without the plan it goes straight through');
+  for (const z of [keep, table]) { const r = planRoute(slam, from, to, z); assert.ok(r.ok, r.note); assert.equal(enters(r, z), null); }
+  const on = { x: 0, y: 1.4 }, no = planRoute(slam, from, on, keep); assert.ok(!no.ok && /stay-out area: Office/.test(no.note), no.note);
+  const near = planRoute(slam, from, on, table), e = near.path[near.path.length - 1]; assert.ok(near.ok && near.near && !stayOut(table.zones, e.x, e.y), 'a tap on a table: beside it');
+  const out = planRoute(slam, on, to, keep); assert.ok(out.ok, 'driven in by hand, it can leave: ' + out.note);
+  const door = [{ kind: 'floor', pts: box(-0.9, -0.9, 6.9, 1.5) }, { kind: 'floor', pts: box(-0.9, 1.5, 6.9, 3.9) }, { kind: 'door', name: 'door 2', closed: true, pts: [[-0.9, 1.5], [6.9, 1.5]] }];
+  const shut = planRoute(slam, from, to, Z(door, true)); assert.ok(!shut.ok && /closed on the map: door 2/.test(shut.note), shut.note);
+  assert.ok(planRoute(slam, from, to, Z([door[0], door[1], { ...door[2], closed: false }], true)).ok, 'a door not marked closed is only a picture');
+  const far = planRoute(slam, from, to, Z([door[0]], true)); assert.ok(!far.ok && /outside the floor plan/.test(far.note), far.note);
+  assert.throws(() => zones({ shapes: [{ kind: 'keep', name: 'Office', pts: [[0, 0], [1, 1]] }] }), /Office/, 'a broken stay-out area is never skipped quietly');
+});
+
 // 30 Dec, "the map doesn't show us anymore": a 60 m map ends 30 m from the start, and the owner's building is longer.
 test('a long building: the map grows by itself, keeps its place and what it drew, saves and loads', () => {
   // a hall 3 m wide and 80 m long with a niche every 4 m (alternating sides), driven from x = 0 to 60, with wheels that read 1 % long

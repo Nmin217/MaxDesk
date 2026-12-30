@@ -301,6 +301,8 @@ const oPx=(p,F)=>[F.ox+p.x*F.s,F.oy-p.y*F.s];
 function drawOffice(){MX.clearRect(0,0,420,420);if(!M||!M.image||!M.image.w){MX.fillStyle='#aaa';MX.fillText('No office map yet: drive around a bit.',20,200);return}
  const F=ofit(),im=M.image;MX.imageSmoothingEnabled=false;
  const [ax,ay]=oPx({x:im.x0,y:im.y0+im.h*im.cell},F);MX.drawImage(mapImg,ax,ay,im.w*im.cell*F.s,im.h*im.cell*F.s);
+ if(M.zones){for(const a of M.zones.areas){MX.beginPath();a.pts.forEach((q,k)=>{const [x,y]=oPx({x:q[0],y:q[1]},F);k?MX.lineTo(x,y):MX.moveTo(x,y)});MX.closePath();MX.fillStyle=a.solid?'rgba(255,150,40,.45)':'rgba(255,70,70,.45)';MX.fill()}
+  MX.strokeStyle='#ff4646';MX.lineWidth=3;for(const d of M.zones.doors){MX.beginPath();d.pts.forEach((q,k)=>{const [x,y]=oPx({x:q[0],y:q[1]},F);k?MX.lineTo(x,y):MX.moveTo(x,y)});MX.stroke()}MX.lineWidth=1}
  MX.font='bold 13px system-ui';for(const p of M.places||[]){const [x,y]=oPx(p,F);MX.fillStyle='#ffd34d';MX.beginPath();MX.arc(x,y,5,0,7);MX.fill();MX.fillText(p.name,x+7,y-6)}
  if(M.summon&&M.summon.path){MX.strokeStyle='#ff8a2a';MX.lineWidth=2;MX.beginPath();M.summon.path.forEach((p,k)=>{const [x,y]=oPx(p,F);k?MX.lineTo(x,y):MX.moveTo(x,y)});MX.stroke();MX.lineWidth=1}
  if(M.summon){const [gx,gy]=oPx(M.summon,F);MX.strokeStyle='#ff8a2a';MX.lineWidth=4;MX.beginPath();MX.moveTo(gx-9,gy-9);MX.lineTo(gx+9,gy+9);MX.moveTo(gx+9,gy-9);MX.lineTo(gx-9,gy+9);MX.stroke();MX.lineWidth=1}

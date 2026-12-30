@@ -447,6 +447,20 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     assert.ok(maxY < 0.6, 'went along the route, not straight across the corner: ' + maxY.toFixed(2));
     assert.ok(plans >= 2, 're-planned as it went: ' + plans);
   });
+  test('summon: never swings into a stay-out area; the spot out of reach = it arrives beside it', () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad');
+    for (const [stayOut, near] of [[(x, y) => x > 1 ? 'Office' : null, false], [null, true]]) {
+      let t = 0, far = 0, bench; const lines = [], pad = createRemotePad({ listen: false, now: () => t * 1000 }), bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+      const planner = (from, to) => near ? { ok: true, near: true, path: [from, { x: 1.2, y: 0 }], note: 'near' } : { ok: true, path: [from, to], note: '' };
+      bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [] }), followRoll: true, autoFollow: true, needPage: true,
+        guard: () => ({ pts: [], ageS: 0, allRound: true }), planner, stayOut, poseSource: () => bench && bench.pose(), followSpeed: { get: () => 0.4, set: () => {} } });
+      const step = n => { for (let i = 0; i < n; i++) { t += DT; pad.pageSeen(); bus.step && bus.step(DT); bench.step(); far = Math.max(far, bench.pose().x); } };
+      step(10); const orig = pad.takeGoto; pad.takeGoto = () => { const v = orig(); return v ? { ...v, frame: 'map' } : v; }; pad.goto(2.5, 0); step(Math.round(30 / DT));
+      const said = lines.filter(l => l.startsWith('Summon')).slice(-4).join(' | ');
+      if (near) { assert.ok(lines.some(l => l.startsWith('Summon: here')), said); assert.ok(far < 1.4, 'stayed by the spot: ' + far); }
+      else { assert.ok(far < 0.9, 'stopped short of the area: ' + far.toFixed(2)); assert.ok(lines.some(l => /stay-out area \(Office\)/.test(l)) && lines.some(l => /giving up/.test(l)), said); }
+    }
+  });
   for (const [gx, gy, label] of [[0.2, 3, 'to the left'], [-2.5, 1.5, 'behind-left']]) test('summon: something by the back-left corner blocks turning: slides instead and arrives (' + label + ')', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');
     let t = 0;
