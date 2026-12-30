@@ -8,12 +8,15 @@
 plastic, and plastic under a tight bolt slowly creeps and comes loose. It is about 30 times less stiff, so the desk would wobble.
 By hand: 3 x 1/4 in 6061 flat bar, two pieces, 11/32 in holes, a 90 degree countersink.
 
-**Measure on the leg, with the T-foot off (inches or mm):**
+**Measure on the leg, with the foot off (inches or mm).** The owner's desk has caster feet: a flat bar under each leg with a
+wheel at each end, not glides (photo 30 Dec). Check what holds the bar on before taking it off: the plan assumes four M8 screws.
+
+
 1. The four M8 holes, centre to centre: left-right, and front-back.
 2. The column, front to back.
 3. The column's middle to the **back edge of the desk top** (12 in is a guess).
 4. How deep the M8 threads go: at least 14 mm needed.
-5. Desk's lowest height as it is now, and how thick a foot is under the leg: on the frame the desk sits higher (the leg starts 5 in off the floor).
+5. Desk's lowest height as it is now, and the floor to the BOTTOM OF THE LEG COLUMN (caster + bar), with the foot still on: on the frame the desk sits higher (the leg starts 5 in off the floor).
 
 Put 1 and 2 in `leg_plate.py`, set `MEASURED = True`, run it: `leg_plate.dxf` appears. Put 3 in `whole_desk/whole_desk.py` (`COL_Y`), run that: it says what hits.
 

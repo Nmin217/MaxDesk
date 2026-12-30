@@ -3,6 +3,11 @@
 One entry per day worked. Every chat reads the newest entry at the start and adds to today's entry as it works
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
+## 2026-12-30
+- Owner: the desk's feet are **caster bars** (a flat bar under each leg, a wheel at each end), not T-feet with glides (photo).
+  `hardware/cad/leg_plate/FIT.md` updated: check what holds the bar on (M8 x 4 assumed), and measure floor -> bottom of the
+  leg column with the foot on (caster + bar) for the height on the frame. Measurements still to come.
+
 ## 2026-12-28: CAD for the pieces that had none
 
 - **The desk app notices things the LiDAR can't see** (the gym weights of 23 Dec; only the bench program did). Before: with slipping wheels it pushed a low weight for 25 s and then said "arrived" 4 m away; with
