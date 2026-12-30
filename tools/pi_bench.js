@@ -62,6 +62,7 @@
 
 const path = require('path');
 const { lookahead } = require('../robot/pi/map_plan');
+const { createThrough } = require('../robot/pi/opening');
 const S = require(path.join(__dirname, '..', 'robot', 'pi', 'swerve.js'));
 
 // The four-module square frame, the same as firmware/module-test Constants.kModules. Keep the two in step.
@@ -208,6 +209,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     return { ...g, pts: g.pts.concat(hidden.map(h => { const X = h.x - P.x, Y = h.y - P.y; return { x: X * c + Y * sn, y: -X * sn + Y * c }; })) };
   };
   let moveLog = [], backoff = null, stalls = [];
+  const through = createThrough({ now });   // Follow: an opening with a wall on each side = line up with its middle first
   if (autoFollow && followRoll && !guard) throw new Error('hands-free rolling needs the wall stop (LiDAR)');
   const L = { ...LIMITS, ...limits };
   const mods = modules.map(m => ({ ...m, zero: (m.zeroPointsDeg || 0) * Math.PI / 180 }));
@@ -625,7 +627,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         say(`=== Enabled: ${MODES[mode]} ===`);
         holdAngle = 0;
         if (MODES[mode] === 'Self test') startTests(t);
-        if (MODES[mode] === 'Follow' && followReset) { followReset(); followAngles = null; say('Follow: looking for someone (walk past within 3 m).'); }
+        if (MODES[mode] === 'Follow' && followReset) { followReset(); through.reset(); followAngles = null; say('Follow: looking for someone (walk past within 3 m).'); }
       } else if (!want && enabled) {
         enabled = false;
         for (const m of mods) { bus.setVelocity(m.driveId, 0); }
@@ -691,9 +693,12 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
               // Going AROUND things (2026-12-23 floor test: it sat stuck with room to drive round). If the way to the
               // person is blocked but another way is clear, slide that way (swerve: no need to turn) while still
               // facing them, until the straight way is clear again.
-              const d = want > 0 ? detour(t, b) : null;
-              if (d !== null) { vx = 0.7 * want * Math.cos(d); vy = 0.7 * want * Math.sin(d); }
-              if (Math.hypot(vx, vy) < 1e-6 && Math.abs(w) > 0) { const u = slideInstead(t, b, want, false); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
+              const g0 = guard ? guard() : null, o = g0 && g0.ageS <= GUARD.staleS ? through.step({ pts: g0.pts, person: f.target, pose: curPose(), want }) : null;
+              if (o && o.say) say(o.say);
+              const d = want > 0 && !o ? detour(t, b) : null;
+              if (o) { vx = o.vx; vy = o.vy; w = Math.max(-1, Math.min(1, o.w)) * L.cartTurnScale * maxOmega; if (guardScale(g0.pts, 0, 0, w, { pad: g0.pad || 0 }).kw === 0) w = 0; }
+              else if (d !== null) { vx = 0.7 * want * Math.cos(d); vy = 0.7 * want * Math.sin(d); }
+              if (!o && Math.hypot(vx, vy) < 1e-6 && Math.abs(w) > 0) { const u = slideInstead(t, b, want, false); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
               const g = guarded(t, vx, vy, w);
               vx *= g.k; vy *= g.k; w *= g.kw;
               if (!stallCheck(t, vx, vy)) {

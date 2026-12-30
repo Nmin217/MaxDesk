@@ -4,6 +4,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-30
+- **First ramp by itself (Follow, 13:48): over it in ~8 s**, 33 A at most, 11.1 V lowest. Before that it stood ~30 s with its front-left corner 10 cm from the rail's end; the owner slid it over by hand. Bench frame only: says nothing about the full desk's weight.
+  Right after it the back-right LiDAR's USB dropped out (loose plug, off and on several times): it stopped as it should. Plugged in again.
+- **Follow lines up with an opening** (owner's idea, `robot/pi/opening.js`): two pieces of wall in one line, 0.72 to 1.7 m apart, the person beyond: slide to the middle, turn square, then straight through at 0.3 m/s at most. The wall stop still decides.
+  On today's recording it finds the gate in 84 % of the scans before it, 1.1 m wide and ~11 cm beside where the floor plan draws it. Simulator: 7 led trips and today's stuck spot, both sides, no contact. A ramp that is not on the plan still looks like a wall.
 - **Follow on the office map, to be led over a gate ramp:** the finder placed the robot on the 23 Dec map from one LiDAR turn (0.84, then 0.96 while running). It runs on a COPY, `~/.maxdesk/spaces/Office-1230` (`--space Office-1230 --follow-roll --follow-auto until-stop`).
   `office-plan.json` does NOT fit the raw map on the Pi: it is off by (-5.145, -2.125) m, no turn; shifted, all measured walls match and pi_bench takes the 2 ramps. Main still has the unshifted one. Hands-free now starts STOPPED until Resume. Ramp itself: not driven yet.
 - **SPARK MAX holder redesigned** (owner's idea): a saddle over the side rail, one SPARK on each side instead of both on top. Same two bolts, no new holes. 6 mm above the rail instead of 31,
