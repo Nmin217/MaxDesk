@@ -20,18 +20,39 @@
  *     points land best on known walls. Wheels slip and drift; walls don't.
  *   - A turn only goes into the map when it fitted well (or while the map is still young), so one bad match doesn't
  *     smear the map. No loop closing: fine for an office, not for a building.
+ *   - grow (2026-12-30): the biggest side in metres the map may grow to by itself (0 = never). It starts at `size`, the
+ *     start in the middle; near an edge it gets bigger on every side, so all coordinates stay the same.
+ *   - square (2026-12-30): walls in a building stand at right angles. The heading creeps a little every metre (12 deg
+ *     after 100 m: the owner's hall bent, and came out twice on the way back), so each turn's own wall direction is held
+ *     to the direction the walls had at the start. Turns without clear straight walls, or that fit badly that way, go on as before.
  *   - mapRange (2026-12-24): points further away than this still help to find the pose, but are not drawn. Past ~6 m the
  *     C1's rays are over 7 cm apart, so far things come out as loose dots and thin fans of floor.
  */
 
 const L_HIT = 0.9, L_MISS = -0.35, L_MIN = -2.5, L_MAX = 3.5, OCC = 0.6, FREE = -0.6;
 
-function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange, saved = null, searchM = 0.2, searchDeg = 8,
-  minScore = 0.45, youngTurns = 15, matchPoints = Infinity } = {}) {
-  const N = Math.round(size / cell), HALF = N / 2;
+/** Which way the straight walls in one turn run, mod 90 deg, robot frame -> { a (rad), share (0..1 of them that agree), len (m) } */
+function wallAngle(p) {
+  const S = [];
+  for (let i = 0; i < p.length; i++) for (const k of [3, 6]) {
+    const q = p[i + k]; if (!q) continue;
+    const dx = q.x - p[i].x, dy = q.y - p[i].y, l = Math.hypot(dx, dy); if (l < 0.12 || l > 1) continue;
+    let ok = true; for (let m = 1; ok && m < k; m++) ok = Math.abs((p[i + m].x - p[i].x) * dy - (p[i + m].y - p[i].y) * dx) / l <= 0.025;
+    if (ok) S.push([4 * Math.atan2(dy, dx), l]);
+  }
+  let all = 0, c = 0, s = 0; for (const [a, l] of S) { all += l; c += l * Math.cos(a); s += l * Math.sin(a); }
+  for (let r = 0, m = Math.atan2(s, c); r < 3; r++, m = Math.atan2(s, c)) { c = s = 0; for (const [a, l] of S) if (Math.cos(a - m) > 0.878) { c += l * Math.cos(a); s += l * Math.sin(a); } }
+  const len = Math.hypot(c, s); return { a: Math.atan2(s, c) / 4, share: all ? len / all : 0, len };
+}
+const quarter = a => Math.atan2(Math.sin(4 * a), Math.cos(4 * a)) / 4;   // to +-45 deg
+
+function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange, saved = null, searchM = 0.2, searchDeg: turnDeg = 8,
+  minScore = 0.45, youngTurns = 15, matchPoints = Infinity, grow = 0, square = false } = {}) {
+  let N = saved ? saved.n : Math.round(size / cell), HALF = N / 2;
   let lo = new Float32Array(N * N);    // log-odds
   let lik = new Float32Array(N * N);   // how wall-like each cell is, blurred: the matcher's score field
   let pose = { x: 0, y: 0, h: 0 }, lastOdom = null, turns = 0;
+  let axis = saved ? (Number.isFinite(saved.axis) ? saved.axis : null) : null, ac = 0, as = 0;   // the walls' direction on the map; an older map has none: not squared
   let bx0 = N, by0 = N, bx1 = -1, by1 = -1;   // touched area, for image()
   const id = saved && saved.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7);   // which map this is
   const changed = new Set();                  // cells that became wall / floor / unknown since the last takeChanges()
@@ -60,11 +81,21 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
   function touch(i, j) { if (i < bx0) bx0 = i; if (j < by0) by0 = j; if (i > bx1) bx1 = i; if (j > by1) by1 = j; }
 
   if (saved) {
-    if (saved.cell !== cell || saved.n !== N) throw new Error('saved map: different cell size');
+    if (saved.cell !== cell || !(saved.n > 0) || saved.n % 2) throw new Error('saved map: different cell size');
     const buf = Buffer.from(saved.lo8, 'base64');   // log-odds x 30, as signed bytes (1.4 MB for 60 x 60 m)
     for (let k = 0; k < N * N; k++) lo[k] = (buf[k] << 24 >> 24) / 30;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (lo[j * N + i] !== 0) { touch(i, j); if (lo[j * N + i] > OCC) stamp(i, j); }
     pose = { ...saved.pose }; turns = saved.turns || youngTurns;
+  }
+
+  // Room for a whole LiDAR turn around p, and 20 m more. Same amount on every side: the start stays the middle.
+  function growFor(p) {
+    const need = Math.max(Math.abs(p.x), Math.abs(p.y)) + maxRange + 1; if (need <= HALF * cell) return;
+    const n = Math.min(2 * Math.ceil(grow / cell / 2), 2 * Math.ceil((need + 20) / cell)); if (n <= N) return;
+    const d = (n - N) / 2, up = old => { const a = new Float32Array(n * n); for (let j = by0 - 3; j <= by1 + 3; j++) if (j >= 0 && j < N) a.set(old.subarray(j * N, j * N + N), (j + d) * n + d); return a; };
+    if (bx1 >= 0) { lo = up(lo); lik = up(lik); bx0 += d; by0 += d; bx1 += d; by1 += d; } else { lo = new Float32Array(n * n); lik = new Float32Array(n * n); bx0 = by0 = n; }
+    const old = [...changed]; changed.clear(); for (const k of old) changed.add((Math.floor(k / N) + d) * n + k % N + d);
+    N = n; HALF = N / 2;
   }
 
   function score(pts, p) {
@@ -77,7 +108,7 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
     return sum / pts.length;
   }
 
-  function match(pts, guess) {
+  function match(pts, guess, searchDeg = turnDeg) {
     let best = guess, bestS = score(pts, guess);
     // coarse grid, then two finer rounds around the best
     for (const [dm, dd, steps] of [[searchM / 4, searchDeg / 4, 4], [searchM / 16, searchDeg / 16, 3], [searchM / 48, searchDeg / 48, 2]]) {
@@ -141,11 +172,19 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
       guess = { x: pose.x + fx * c - fy * s, y: pose.y + fx * s + fy * c, h: pose.h + dh };
     }
     if (odom) lastOdom = { ...odom };
+    if (grow) growFor(guess);
     if (pts.length < 20) { pose = guess; return { pose: { ...pose }, score: 0, matched: false }; }
     let r = { pose: guess, score: 0 };
-    if (turns >= 3) r = match(pts.length > matchPoints ? pts.filter((_, k) => k * matchPoints % pts.length < matchPoints) : pts, guess);   // evenly thinned
+    const few = pts.length > matchPoints ? pts.filter((_, k) => k * matchPoints % pts.length < matchPoints) : pts;   // evenly thinned
+    const wall = square && (axis !== null || !saved) ? wallAngle(pts) : null, clear = wall && wall.share > 0.6 && wall.len > 4;
+    if (turns >= 3) {
+      const e = clear && axis !== null ? quarter(axis - guess.h - wall.a) : 1;
+      if (Math.abs(e) < 6 * Math.PI / 180) r = match(few, { ...guess, h: guess.h + e }, 0.6);
+      if (r.score < Math.max(minScore, 0.6)) { const q = match(few, guess); if (q.score > r.score + 0.1 || !(r.score >= minScore)) r = q; }
+    }
     const ok = turns < youngTurns || r.score >= minScore;
     pose = ok ? r.pose : guess;
+    if (clear && !saved && ok && turns < 60) { const g = 4 * (pose.h + wall.a); ac += wall.len * Math.cos(g); as += wall.len * Math.sin(g); if (turns >= youngTurns) axis = Math.atan2(as, ac) / 4; }
     if (ok) integrate(pts, pose, origin);
     turns++;
     return { pose: { ...pose }, score: r.score, matched: ok };
@@ -155,12 +194,9 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
     if (bx1 < 0) return { cell, x0: 0, y0: 0, w: 0, h: 0, cells: '' };
     const a0 = Math.max(0, bx0 - pad), b0 = Math.max(0, by0 - pad), a1 = Math.min(N - 1, bx1 + pad), b1 = Math.min(N - 1, by1 + pad);
     const w = a1 - a0 + 1, h = b1 - b0 + 1;
-    let out = '';
-    for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) {
-      const v = lo[j * N + i];
-      out += v > OCC ? '2' : v < FREE ? '1' : '0';
-    }
-    return { cell, x0: (a0 - HALF) * cell, y0: (b0 - HALF) * cell, w, h, cells: out };
+    const out = Buffer.alloc(w * h); let o = 0;
+    for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) out[o++] = 48 + kind(lo[j * N + i]);
+    return { cell, x0: (a0 - HALF) * cell, y0: (b0 - HALF) * cell, w, h, cells: out.toString('latin1') };
   }
 
   // Is the map cell at (x, y) a wall (for planning)? unknown counts as not-a-wall.
@@ -179,10 +215,10 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
     takeChanges() { const a = [...changed]; changed.clear(); return a; },
     toJSON() {
       const b = Buffer.alloc(N * N);
-      for (let k = 0; k < N * N; k++) b[k] = Math.max(-127, Math.min(127, Math.round(lo[k] * 30))) & 255;
-      return { cell, n: N, id, pose, turns, lo8: b.toString('base64') };
+      for (let j = by0; j <= by1; j++) for (let k = j * N + bx0, e = j * N + bx1; k <= e; k++) b[k] = Math.max(-127, Math.min(127, Math.round(lo[k] * 30))) & 255;
+      return { cell, n: N, id, pose, turns, ...(axis === null ? {} : { axis }), lo8: b.toString('base64') };
     }
   };
 }
 
-module.exports = { createSlam };
+module.exports = { createSlam, wallAngle };

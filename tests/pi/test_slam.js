@@ -110,5 +110,31 @@ test('a clear panel from the floor plan: the route goes through its gate, straig
   const o = planRoute(slam, { x: 1.2, y: wall + 0.1 }, b, { barriers: [...barriers, ...walk], ramps: on }); assert.ok(o.ok, 'from on the ramp: ' + o.note);
 });
 
+// 30 Dec, "the map doesn't show us anymore": a 60 m map ends 30 m from the start, and the owner's building is longer.
+test('a long building: the map grows by itself, keeps its place and what it drew, saves and loads', () => {
+  // a hall 3 m wide and 80 m long with a niche every 4 m (alternating sides), driven from x = 0 to 60, with wheels that read 1 % long
+  const segs = []; for (let x = -2; x < 78; x += 4) { const up = Math.round(x / 4) % 2 === 0, y = up ? 1.5 : -1.5, o = up ? 0.6 : -0.6, w = 1 + (Math.abs(x * 7) % 5) * 0.3;
+    segs.push([x, 1.5, up ? x + 1 : x + 4, 1.5], [x, -1.5, up ? x + 4 : x + 1, -1.5], [x + 1, y, x + 1, y + o], [x + 1, y + o, x + 1 + w, y + o], [x + 1 + w, y + o, x + 1 + w, y], [x + 1 + w, y, x + 4, y]); }
+  segs.push([-2, -1.5, -2, 1.5], [78, -1.5, 78, 1.5]);
+  const look = (X, Y = 0, H = 0) => { const o = []; for (let a = 0; a < 360; a += 1.5) { const c = Math.cos(a * Math.PI / 180 + H), s = Math.sin(a * Math.PI / 180 + H); let b = 12;
+    for (const [x0, y0, x1, y1] of segs) { const ex = x1 - x0, ey = y1 - y0, D = c * ey - s * ex; if (Math.abs(D) < 1e-9) continue; const t = ((x0 - X) * ey - (y0 - Y) * ex) / D, u = ((x0 - X) * s - (y0 - Y) * c) / D; if (t > 0.05 && t < b && u >= 0 && u <= 1) b = t; }
+    if (b < 12) o.push({ x: b * Math.cos(a * Math.PI / 180), y: b * Math.sin(a * Math.PI / 180) }); } return o; };
+  const run = grow => { const slam = createSlam({ mapRange: 6, matchPoints: 120, grow }); let lost = 0, worst = 0, big = 0;
+    for (let k = 0, x = 0; x <= 60; k++, x += 0.12) { const r = slam.update(look(x), { x: x * 1.01, y: 0, h: 0 }, k * 0.2); if (!r.matched) lost++; worst = Math.max(worst, Math.hypot(r.pose.x - x, r.pose.y)); if (slam.n > big) big = slam.n; }
+    return { slam, lost, worst, n: big }; };
+  const small = run(0); assert.ok(small.lost > 50 && small.slam.n === 1200, 'without growing it runs off the map (' + small.lost + ' turns lost)');
+  const r = run(160); assert.equal(r.lost, 0); assert.ok(r.worst < 0.5, 'worst ' + r.worst.toFixed(2) + ' m'); assert.ok(r.n > 1200 && r.n <= 3200, 'side ' + r.n);
+  const again = createSlam({ saved: JSON.parse(JSON.stringify(r.slam.toJSON())), mapRange: 6, grow: 160 });
+  for (const m of [r.slam, again]) { assert.ok([-2, -1.95, -2.05].some(x => m.occupied(x, 0.3)), 'the wall behind the start is still where it was'); assert.ok(!m.occupied(30, 0) && m.known(30, 0) && m.known(58, 0), 'the hall is open floor'); }
+  assert.ok(planRoute(again, { x: 58, y: 0 }, { x: 0, y: 0 }).ok, 'and it finds the way back');
+  assert.equal(createSlam({ grow: 160 }).n, 1200, 'starts small');
+  // "why does it look like it slides down on the right": each turn read a touch crooked (a real C1 turns while the robot moves) bends the hall
+  const bend = square => { const slam = createSlam({ mapRange: 6, matchPoints: 120, grow: 160, square });
+    for (let k = 0, x = 0; x <= 40; k++, x += 0.12) slam.update(look(x, 0, 0.2).map(p => { const a = (k % 2 ? 0.0 : 0.6) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return { x: p.x * c - p.y * s, y: p.x * s + p.y * c }; }), { x: x * Math.cos(0.2 + x * 0.01), y: -x * Math.sin(0.2 + x * 0.01), h: -x * 0.01 }, k * 0.2);
+    return slam; };
+  const sq = bend(true), off = Math.abs(sq.pose.h) * 180 / Math.PI; assert.ok(off < 1.5, 'held to the walls: ' + off.toFixed(1) + ' deg off after 40 m');
+  assert.ok(Number.isFinite(createSlam({ saved: JSON.parse(JSON.stringify(sq.toJSON())), square: true }).toJSON().axis), 'the direction is kept with the map');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

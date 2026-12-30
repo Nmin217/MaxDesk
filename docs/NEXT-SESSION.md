@@ -9,6 +9,10 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-30: floor driving, UWB
 
+- **"The map doesn't show us anymore" + "it looks like it slides down on the right" (30 Dec 16:45, first MIE drive).** The map was a fixed 60 x 60 m; the MIE building is longer (~70 m), so the robot ran off it. Now it grows by itself to 160 m (`slam.js` `grow`), Go to plans on it, and it is saved in the
+  background. The heading also crept ~12 deg over the drive, so the hall bent and came out twice: now each turn's wall direction is held to the walls' direction at the start (`square`; only maps started from now on, saved ones without `axis` go on as before). Assumes square corners. Replayed drive: one straight hall, end fit 97 %.
+  INSTALLED 16:55 with the rebuilt, level map; old one in `~/maxdesk-backup-mie-1649` on the Pi. The test for the bend does not reproduce the real bend, the replay is the proof.
+- **Back-right LiDAR dead at MIE (30 Dec 16:19-16:37):** its USB cable; a spare LiDAR's cable fixed it. Throw the old one out.
 - **The robot's own WiFi (30 Dec 16:30).** On the Pi: `~/own-wifi` (the owner types a password in a terminal), `own-wifi.service` turns "MaxDesk" on when no known WiFi is found for 45 s; page then http://10.42.0.1:8792. Source `robot/pi/wifi/`. No password set yet = it does nothing. Never tried switching over.
   It does not go back to a known WiFi by itself: `~/own-wifi off` or a restart. The Pi's address on the laptop's hotspot: 192.168.137.96. The Summon and Follow fixes ARE installed (30 Dec, on the hotspot).
 - **Follow lost the owner walking down the building (30 Dec 16:01).** It only used LiDAR dots within 4 m, and at 3.5-4 m just 2-3 dots land on someone; they walk about twice as fast as it drives (0.6 m/s at most). Now: looks out to 6 m, one dot is enough to KEEP the

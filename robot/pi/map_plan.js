@@ -20,7 +20,7 @@ function planRoute(slam, from, to, o = {}) {
   return best;
 }
 
-function routeOnce(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3, maxCells = 250000, extra = null, barriers = [], ramps = [], past = [], off = [] } = {}) {
+function routeOnce(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3, maxCells = 1500000, extra = null, barriers = [], ramps = [], past = [], off = [] } = {}) {
   // barriers: [[x0, y0, x1, y1]] short walls drawn in the floor plan (office_plan.js): the laser goes through a clear panel, so the map
   // has a hole there. ramps: [{ x0, y0, x1, y1, axis }] drawn openings: not walls, and driven along their middle only.
   // extra: [{x, y}] more walls (things the LiDAR can't see that the robot bumped into)

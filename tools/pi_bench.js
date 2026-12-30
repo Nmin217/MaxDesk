@@ -1007,12 +1007,12 @@ function main() {
       // --space NAME: that space's own map, places and all (robot/pi/spaces.js); without it the first map, "Main".
       const deskDir = path.join(require('os').homedir(), '.maxdesk'), { spaceDir } = require(path.join(__dirname, '..', 'robot', 'pi', 'spaces.js'));
       // --space-guess: starts on an empty map that is never saved, works out which saved place it is in while it drives, then carries on there (find_self.js)
-      guessing = argv.includes('--space-guess'); const slamOpts = { mapRange: 6, matchPoints };
+      guessing = argv.includes('--space-guess'); const slamOpts = { mapRange: 6, matchPoints, grow: 160, square: true };
       mapFile = guessing ? null : opt('--map-file', '') || path.join(spaceDir(deskDir, opt('--space', '') || 'Main'), 'office-map.json'); where = guessing ? null : opt('--space', '') || 'Main';
       if (mapFile) fs.mkdirSync(path.dirname(mapFile), { recursive: true });
       let saved = null;
       if (mapFile && !argv.includes('--map-new')) try { saved = JSON.parse(fs.readFileSync(mapFile, 'utf8')); } catch (_) { saved = null; }
-      try { slam = createSlam({ saved, mapRange: 6, matchPoints }); } catch (e) { console.log('Office map: the saved map could not be used (' + e.message + '): starting a new one.'); slam = createSlam({ mapRange: 6, matchPoints }); saved = null; }
+      try { slam = createSlam({ ...slamOpts, saved }); } catch (e) { console.log('Office map: the saved map could not be used (' + e.message + '): starting a new one.'); slam = createSlam(slamOpts); saved = null; }
       slam = find.swapSlam(slam);
       console.log(guessing ? 'Office map: working out where it is. Drive or lead it a few metres; until then ramps count as walls.' : saved ? `Office map: carrying on with the saved map (${mapFile}). It assumes the robot was not moved while off.`
         : 'Office map: starting a NEW map here. Drive slowly round the office; it is saved every 30 s.');
@@ -1063,14 +1063,24 @@ function main() {
         if (finder) finder.stop(); finder = null; guessing = false; where = name; mapFile = path.join(root, name, 'office-map.json'); savedTurns = -1; saveMap(); say0(`New place: ${name}. Drive or lead me round all of it, the map saves itself.`); return { ok: true };
       });
       plannerFn = (from, to, extra) => planRoute(slam, from, to, { extra, barriers: wallList, ramps: rampList });
+      let saveNo = 0;
       saveMap = () => {
         if (!slam || !mapFile || slam.turns === savedTurns) return;
-        savedTurns = slam.turns;
+        savedTurns = slam.turns; saveNo++;
         fs.mkdirSync(path.dirname(mapFile), { recursive: true });
         const fd = fs.openSync(mapFile + '.tmp', 'w'); try { fs.writeSync(fd, JSON.stringify(slam.toJSON())); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }   // the breaker can go at any moment
         fs.renameSync(mapFile + '.tmp', mapFile);
       };
-      setInterval(() => { try { saveMap(); } catch (e) { console.log('Office map: save failed: ' + e.message); } }, 30000);
+      // While it drives: written in the background, a big map on a slow card must not hold up the wall stop.
+      const saveSoon = async () => {
+        if (!slam || !mapFile || slam.turns === savedTurns) return;
+        const file = mapFile, no = ++saveNo, was = savedTurns; savedTurns = slam.turns; const text = JSON.stringify(slam.toJSON());
+        try {
+          const fd = await fs.promises.open(file + '.tmp2', 'w'); try { await fd.writeFile(text); await fd.sync(); } finally { await fd.close(); }
+          if (no === saveNo) await fs.promises.rename(file + '.tmp2', file);   // a newer save is in already: leave that one
+        } catch (e) { if (no === saveNo) savedTurns = was; throw e; }
+      };
+      setInterval(() => { saveSoon().catch(e => console.log('Office map: save failed: ' + e.message)); }, 30000);
     }
     // --record: every scan + pose + what Follow decided, one JSON line each, to replay a bad run on the laptop.
     const recPath = argv.includes('--record') ? opt('--record', '') || path.join(require('os').homedir(), 'maxdesk-follow', `follow-${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`) : null;
