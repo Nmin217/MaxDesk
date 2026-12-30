@@ -206,6 +206,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
  <span style="margin-left:12px;white-space:nowrap"><button id="slower" style="font-size:18px;padding:10px 16px;border-radius:10px">Slower</button>
 <span id="spd" style="font-size:18px;margin:0 6px">speed ?</span><button id="faster" style="font-size:18px;padding:10px 16px;border-radius:10px">Faster</button></span>
 <button id="resume" style="font-size:18px;padding:10px 20px;margin-left:12px;border-radius:10px;cursor:pointer">Resume</button>
+<div id="bat" style="font-size:20px;margin-top:12px"></div>
 <div id="mode" style="font-size:34px;font-weight:700;margin-top:14px">Mode: ?</div><div id="en" style="font-size:22px;margin:6px 0"></div>
 <div id="help" style="font-size:20px;color:#9ecbff;margin:8px 0"></div><div id="rb" class="rb">RB (hold to drive)</div>
  <div style="margin-top:12px"><button id="summon" style="font-size:26px;font-weight:700;padding:12px 34px;background:#ff8a2a;color:#000;border:0;border-radius:12px;cursor:pointer">SUMMON</button>
@@ -245,10 +246,13 @@ const B=['a','b','x','y','lb','rb','lt','rt','back','start','ls','rs'],A=['lx','
 const s=document.getElementById('s'),rb=document.getElementById('rb'),d=document.getElementById('d');let fails=0;
 const $=id=>document.getElementById(id);
 let goal=null,tagAt=null;
+function showBat(b){const e=$('bat');if(!b){e.textContent='';return}const [x,y]=b.hours;
+ e.textContent='Battery about '+b.pct+'% ('+b.volts.toFixed(2)+' V). '+(b.level==='empty'?'CHARGE IT NOW.':(b.level==='low'?'Charge it soon: ':'')+(x===y?'about '+x:x+' to '+y)+' h left switched on'+(b.rough?' (rough, needs 45 min of data)':'')+'. Driving has used '+b.driveWh.toFixed(1)+' Wh.');
+ e.style.color=b.level==='ok'?'#3ddc84':b.level==='low'?'#ffd27a':'#ff6b6b'}
 function showUwb(u){$('uwb').style.display=u?'':'none';tagAt=u&&u.at;if(!u)return;$('come').disabled=!u.at;$('come').style.opacity=u.at?1:0.4;
  document.querySelectorAll('#uwb button[data-w]').forEach(b=>{b.style.outline=b.dataset.w===u.who?'4px solid #3ddc84':''});const h=u.heard[u.who]||[];
  $('uwbs').textContent=u.who==='off'?'Follows whoever walks past.':u.at?'Heard '+Math.hypot(u.at.x,u.at.y).toFixed(1)+' m away (green ring).':'Not found: '+h.length+' of '+u.boards.length+' boards hear it.'}
-function show(st){if(!st||!st.mode)return;goal=st.summon||null;showUwb(st.uwb);if(st.followSpeed)$('spd').textContent='Follow '+st.followSpeed.toFixed(2)+' m/s';if(st.driveSpeed){$('dspd').textContent=st.driveSpeed.toFixed(2)+' m/s'+(st.driveSpeed>=4.4?' FULL':'');$('dspd').style.color=st.driveSpeed>1.6?'#ff6b6b':''};if(st.lanCode)$('lan').textContent='Phone page: open '+(st.lanUrls||[]).join(' or ')+' on your phone (same WiFi), code '+st.lanCode;people=st.people||[];tid=st.targetId;drawMap();$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
+function show(st){if(!st||!st.mode)return;goal=st.summon||null;showUwb(st.uwb);showBat(st.battery);if(st.followSpeed)$('spd').textContent='Follow '+st.followSpeed.toFixed(2)+' m/s';if(st.driveSpeed){$('dspd').textContent=st.driveSpeed.toFixed(2)+' m/s'+(st.driveSpeed>=4.4?' FULL':'');$('dspd').style.color=st.driveSpeed>1.6?'#ff6b6b':''};if(st.lanCode)$('lan').textContent='Phone page: open '+(st.lanUrls||[]).join(' or ')+' on your phone (same WiFi), code '+st.lanCode;people=st.people||[];tid=st.targetId;drawMap();$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
  $('en').textContent=st.stopped?'STOPPED from this page: press Resume to allow moving again':st.enabled?'ENABLED: wheels can move':'Disabled (hold RB to run; Start / Back = change mode with RB released)';$('en').style.color=st.enabled?'#ff8a2a':'#aaa';
  $('help').textContent=st.help+(st.wallStop?(st.override?'':'  Wall stop is ON.'):'');if(st.override){$('en').textContent='OVERRIDE: wall stop OFF, half speed (let go of LB to end)';$('en').style.color='#ff3b3b'}$('msgs').textContent=(st.messages||[]).slice(-3).join('\\n');
  $('wh').textContent='Wheels: '+(st.wheels||[]).map(w=>w.name+' '+(w.deg===null?'--':w.deg+'°')).join('   ')}

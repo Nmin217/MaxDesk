@@ -946,14 +946,17 @@ function main() {
   }
   // Battery volts and amps, one line a second, for every real drive (robot/pi/power_log.js). --no-power-log turns it off.
   const offsetV = user.battery && Number.isFinite(user.battery.offsetV) ? user.battery.offsetV : -1;
+  const { createBatteryLife, loadHistory } = require(path.join(__dirname, '..', 'robot', 'pi', 'battery_life.js')), powerFile = require(path.join(__dirname, '..', 'robot', 'pi', 'power_log.js')).defaultFile();
+  const life = createBatteryLife({ onW: user.battery && user.battery.onW > 0 ? user.battery.onW : undefined, capWh: user.battery && user.battery.capWh > 0 ? user.battery.capWh : undefined,
+    history: sim ? [] : loadHistory(path.dirname(powerFile)) });
   const power = sim || argv.includes('--no-power-log') ? null : require(path.join(__dirname, '..', 'robot', 'pi', 'power_log.js'))
-    .createPowerLog({ bus, ids: mods.flatMap(m => [m.driveId, m.turnId]), now, offsetV, log: m => console.log(m),
+    .createPowerLog({ file: powerFile, onRow: r => life.add({ tMs: Date.now(), ...r }), bus, ids: mods.flatMap(m => [m.driveId, m.turnId]), now, offsetV, log: m => console.log(m),
       label: () => { const s = bench.status(); return s.mode + (bench.enabled ? '' : ' (off)'); } });
   let lastAlive = true;
   const timer = setInterval(() => {
     bench.step();
     if (power) power.step();
-    if (pad.setStatus) pad.setStatus(bench.status());
+    if (pad.setStatus) pad.setStatus({ ...bench.status(), battery: life.json() });
     if (lastAlive && !bus.alive) { lastAlive = false; console.error('The SPARK helper stopped: motors disabled. ' + (bus.error || '')); }
   }, 20);
   const quit = () => { try { saveMap(); } catch (_) { /* best effort */ } clearInterval(timer); if (power) power.close(); bus.close(); pad.close(); if (uwbBoards) uwbBoards.close(); if (lidar) lidar.close(); setTimeout(() => process.exit(0), 200); };

@@ -4,6 +4,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-30
+- **Battery percent and hours left on the drive page** (`robot/pi/battery_life.js`, from the power recorder's files): 73 %, 4.5 to 10.5 h switched on at 13:3x. By use (200 Wh, 18 W for being on: an ESTIMATE, nothing measures it) and
+  by how fast the resting volts fall. Driving hardly counts: ~98 wheel-metres today took 1.1 Wh; resting 12.41 -> 12.37 V in about an hour on. To make it exact: a meter on the battery (`battery.offsetV`) and amps while idle (`battery.onW`, `battery.capWh` in desk.json).
 - **Still ~1 s after letting go (owner):** the SPARK helper holds the drive motors to 18 % power = 0.84 m/s, whatever the page's Drive speed said, while the command ran up to 2.2; braking started from the 2.2. Now it
   brakes from the speed the wheels really have, and the page shows 0.80 as the most. `--full-power` lifts the cap: NOT used, owner to decide. The pretend motors now have the cap too. On the robot (run24), not yet judged.
 - **Letting go of the keys was slow to stop at high speed:** the page went silent on key-up, so the robot kept the old speed 0.3 s until its dead-man noticed. Now the page says "let go" at once and for 1.3 s more, and the robot brakes at 3 m/s2 with

@@ -100,6 +100,7 @@ node tests/pi/test_pi_bench.js > /tmp/pbn.log 2>&1 && ok "pi bench (no roboRIO/D
 node tests/pi/test_glide.js > /tmp/glide.log 2>&1 && ok "drives like a swerve: straight slides, turns on the way, no stops" || { no "gliding routes"; grep FAIL /tmp/glide.log | head -5; }
 node tests/pi/test_low_sight.js > /tmp/lowsight.log 2>&1 && ok "depth camera: low things found, walls left to the LiDARs, forgotten when gone" || { no "depth camera low things"; grep FAIL /tmp/lowsight.log | head -5; }
 node tests/pi/test_unseen.js > /tmp/unseen.log 2>&1 && ok "low things the LiDAR can't see: notices, backs off, goes round, gives up politely, no false alarms" || { no "unseen obstacles"; grep FAIL /tmp/unseen.log | head -5; }
+node tests/pi/test_battery_life.js > /tmp/blf.log 2>&1 && ok "battery: percent and hours left, from use and from how fast the volts fall" || { no "battery life"; grep FAIL /tmp/blf.log | head -5; }
 node tests/pi/test_uwb.js > /tmp/uwb.log 2>&1 && ok "UWB: follows only whoever carries the tracker or phone; not heard = follows nobody" || { no "UWB"; grep FAIL /tmp/uwb.log | head -5; }
 node tests/pi/test_two_lidars.js > /tmp/two.log 2>&1 && ok "bench program with two LiDARs: merged while turning, blind wedge covered, either one silent = stop" || { no "two LiDARs"; grep FAIL /tmp/two.log | head -5; }
 node tests/pi/test_spark_bus.js > /tmp/sbus.log 2>&1 && ok "SPARK CAN helper end to end (pretend SPARKs): units, heartbeat stops motors, dead helper = stale" || { no "SPARK CAN helper end to end"; grep -A3 FAIL /tmp/sbus.log | head -10; }

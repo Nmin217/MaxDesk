@@ -35,7 +35,7 @@ function defaultFile(date = new Date()) {
 }
 
 function createPowerLog({ bus, ids, file = defaultFile(), offsetV = -1, now = () => performance.now() / 1000, label = () => '',
-  everyS = 1, log = () => {}, write = null } = {}) {
+  everyS = 1, log = () => {}, write = null, onRow = () => {} } = {}) {   // onRow({ volts, amps, speed }): the same second, for battery_life.js
   let out = null, dead = false;
   if (!write) {
     try {
@@ -58,6 +58,7 @@ function createPowerLog({ bus, ids, file = defaultFile(), offsetV = -1, now = ()
     let mode = ''; try { mode = String(label() || '').replace(/[,\r\n"]/g, ' '); } catch (_) { /* never disturb the driving */ }
     write([new Date().toLocaleTimeString('en-GB'), f(t, 1), f(volts, 2), f(low, 2), f(amps, 2), f(high, 1), f(avg(m), 1), f(wh, 3),
       f(speed, 2), heard.size, f(temp, 0), mode].join(',') + '\n');
+    try { onRow({ volts, amps, speed }); } catch (_) { /* never disturb the driving */ }
     start = t; v = []; a = []; m = []; speed = 0; heard = new Set(); temp = -Infinity;
   }
 
