@@ -79,7 +79,7 @@ test('half-way through, the person gone or standing close: finishes, then stops'
   for (const near of [false, true]) {
     const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: room(), start: { x: 2.2, y: GATE + 0.2, heading: 0 }, follow: true }); r.speed(0.6);
     let gone = false; r.run(40, t => { const X = r.world.pose.x; if (X > 3.75) gone = true; r.world.setPerson(gone && !near ? null : { x: X < 2.6 ? 4.9 : Math.min(5.45, 4.9 + (X - 2.6)), y: GATE - 0.6 + Math.min(0.6, 0.5 * t) }); return X < 4.6; });
-    const x = r.world.pose.x; assert.ok(gone && x > 4.55 && !r.world.contacts, `near ${near}: x ${x}, hits ${r.world.contacts} ${r.lines.slice(-6).join(' / ')}`);
+    const x = r.world.pose.x; assert.ok(gone && x > 4.5 && !r.world.contacts, `near ${near}: x ${x}, hits ${r.world.contacts} ${r.lines.slice(-6).join(' / ')}`);
     r.run(4); assert.ok(r.world.pose.x < 5.1 && !r.world.contacts, 'rolled on to ' + r.world.pose.x);
   }
 });

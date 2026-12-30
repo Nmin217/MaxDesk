@@ -115,9 +115,26 @@ test('Follow: you stand at its distance, give or take a few cm: the wheels stay 
   assert.ok(Math.hypot(p.x - 5, p.y + 5) > 0.3, 'came closer first'); assert.ok(most < 0.1, `wheels swung ${(most * 57.3).toFixed(0)} deg`);
 });
 // Owner, 30 Dec: a desk can't turn in a tight space. Follow slides at you, whichever way you go, and keeps facing the way it faced.
-for (const [what, roll] of [['good wheels', null], ['one side rolls 4 % further', { 1: 1.04, 5: 1.04 }]]) test(`Follow, two LiDARs: led round a square, front, left, back, right: never turns (${what})`, () => {
-  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 14, h: 12, rects: [], circs: [] }, start: { x: 5, y: -7, heading: 0 }, follow: true, roll }); r.speed(0.6);
-  const way = [[7, -7], [9.5, -7], [9.5, -3], [4, -3], [4, -7]]; let k = 1, who = { x: 7, y: -7.6 }, turned = 0;
+const LOOP = [[5.4, 8.1, -5.6, -4.4], [2.9, 3.15, -8.1, -1.9], [10.35, 10.6, -8.1, -1.9], [2.9, 10.6, -8.1, -7.85], [2.9, 10.6, -2.15, -1.9]].map(([x0, x1, y0, y1]) => ({ x0, x1, y0, y1 }));
+for (const [deg0, open] of [[32, true], [-40, true], [10, true], [32, false]]) test(`Follow, set off ${deg0} deg askew, ${open ? 'open space: a flat side ends up leading, no more than an eighth of a turn' : 'narrow passage: does not turn'}`, () => {
+  const h0 = deg0 / 57.3, rects = open ? [] : [{ x0: 1, x1: 13, y0: -4.15, y1: -3.9 }, { x0: 1, x1: 13, y0: -6.1, y1: -5.85 }];
+  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 14, h: 10, rects, circs: [] }, start: { x: 2.5, y: -5, heading: h0 }, follow: true }); r.speed(0.4); let far = 0, off = 0;
+  r.run(26, t => { const p = r.world.pose; r.world.setPerson(open ? { x: Math.min(12, Math.max(4.6, p.x + 2.2)), y: -5 - Math.max(0, 0.6 - 0.4 * t) } : { x: t < 2 ? 3.5 + 0.6 * t : Math.min(12, Math.max(4.7, p.x + 2.2)), y: -5 }); far = Math.max(far, Math.abs(p.heading - h0) * 57.3); off = Math.max(off, Math.abs(p.y + 5)); return p.x < 9.5; });
+  const p = r.world.pose, left = Math.abs(p.heading * 57.3 - Math.round(p.heading * 57.3 / 90) * 90); assert.ok(p.x > 8 && !r.world.contacts, 'got to ' + p.x.toFixed(1));
+  if (open && Math.abs(deg0) > 20) assert.ok(left < 8 && far < 50, `side off by ${left.toFixed(0)}, turned ${far.toFixed(0)}`); else assert.ok(far < 8, `turned ${far.toFixed(0)}`);
+  assert.ok(off < 0.35, `left the line by ${off.toFixed(2)} m`); console.log(`     side off by ${left.toFixed(0)} deg at the end, turned ${far.toFixed(0)}, off the line ${(off * 100).toFixed(0)} cm`);
+});
+test('a small turn by hand (Q / E) is kept by Follow', () => {
+  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 14, h: 10, rects: [{ x0: 1, x1: 13, y0: -4.15, y1: -3.9 }], circs: [] }, start: { x: 2.5, y: -5, heading: 0 }, follow: true }); r.speed(0.4);
+  const lead = () => r.world.setPerson({ x: r.world.pose.x + 2.2, y: -5.0 }); r.run(2, t => r.world.setPerson({ x: 4.6, y: -5.6 + 0.3 * t })); r.run(3, lead);
+  Object.defineProperty(r.pad, 'keyboard', { value: true, configurable: true }); r.pad.buttons.rb = true; r.pad.axes = { rx: -0.6 }; r.run(6, () => { lead(); return r.world.pose.heading < 0.2; });
+  r.pad.axes = {}; r.run(1, lead); r.pad.buttons.rb = false; Object.defineProperty(r.pad, 'keyboard', { value: false, configurable: true }); const h = r.world.pose.heading;
+  const x0 = r.world.pose.x; r.run(14, t => r.world.setPerson({ x: Math.min(11, x0 + 1.9 + 0.35 * t), y: -5 })); assert.ok(r.world.pose.x - x0 > 1.5, 'followed on: ' + (r.world.pose.x - x0).toFixed(1));
+  assert.ok(h > 0.12 && h < 0.34, 'turned by hand ' + (h * 57.3).toFixed(0)); assert.ok(Math.abs(r.world.pose.heading - h) < 0.07, `${(h * 57.3).toFixed(0)} -> ${(r.world.pose.heading * 57.3).toFixed(0)} deg`);
+});
+for (const [what, roll] of [['good wheels', null], ['one side rolls 4 % further', { 1: 1.04, 5: 1.04 }]]) test(`Follow, two LiDARs: led round a 1.7 m wide passage, front, left, back, right: never turns (${what})`, () => {
+  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 14, h: 12, rects: LOOP, circs: [] }, start: { x: 5, y: -7, heading: 0 }, follow: true, roll }); r.speed(0.6);
+  const way = [[7, -7], [9.5, -7], [9.5, -3], [4, -3], [4, -7]]; let k = 1, who = { x: 6.4, y: -7 }, turned = 0;
   r.run(75, t => { const [gx, gy] = way[k] || way[way.length - 1], d = Math.hypot(gx - who.x, gy - who.y), p = r.world.pose, gap = Math.hypot(who.x - p.x, who.y - p.y);
     if (t > 1 && gap < 2.4 && d > 0.02) { who = { x: who.x + (gx - who.x) / d * 0.012, y: who.y + (gy - who.y) / d * 0.012 }; } else if (d <= 0.02 && k < way.length) k++;
     r.world.setPerson(who); turned = Math.max(turned, Math.abs(p.heading)); return k < way.length; });

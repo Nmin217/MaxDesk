@@ -288,7 +288,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     const P = curPose(), c = Math.cos(P.h), s = Math.sin(P.h), room = q => ({ x: P.x + q.x * c - q.y * s, y: P.y + q.x * s + q.y * c });
     if (!planner) return null;
     if (!round) round = { goal: null, seenAt: t, planAt: -1e9, path: null, best: { x: P.x, y: P.y }, bestAt: t };
-    if (f && f.target) { round.goal = room(f.target); round.seenAt = t; }
+    if (f && f.target) { round.goal = room(f.target); round.seenAt = t; round.emptyAt = null; round.seenD = Math.hypot(f.target.x, f.target.y); }
     if (!round.goal || t - round.seenAt > ROUND.blindS || (!(f && f.target) && Math.hypot(P.x - round.goal.x, P.y - round.goal.y) < 1)) { round = null; return null; }
     if (Math.hypot(P.x - round.best.x, P.y - round.best.y) > 0.25 || want <= 0) { round.best = { x: P.x, y: P.y }; round.bestAt = t; }
     const giveUp = why => { round = null; noWayUntil = t + ROUND.waitS; say(`Follow: boxed in, ${why}. Walk to an open side, or drive it out by hand.`); return null; };
@@ -366,8 +366,42 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     const top = Math.min(0.3, 0.4 * speed); return Math.abs(e) < 0.02 ? 0 : Math.max(-top, Math.min(top, 2 * e));
   }
 
+  // In OPEN space only (owner's choice, 2026-12-30: it came at them corner first): turn the nearest flat side the way it goes, an eighth of a
+  // turn at most at a time, while it drives on. Open = nothing within openM of its middle, nor of the spot 1 m ahead (but the person); and going the same way for a second.
+  let square = null, dirs = [];
+  const SQUARE = { openM: 1.0, keepM: 0.85, startRad: 0.3, doneRad: 0.05, steadyRad: 0.2, maxRadS: 0.4 };
+  const toSide = a => a - Math.round(a / (Math.PI / 2)) * Math.PI / 2;   // how far a direction is off the nearest side
+  function squareUp(t, vx, vy, g, who) {   // -> turning speed, or null = just keep facing
+    const h = curPose().h, a = Math.atan2(vy, vx), room = S.wrapAngle(h + a);
+    dirs = dirs.filter(q => q.t > t - 1); dirs.push({ t, a: room });
+    let near = Infinity; if (g) for (const q of g.pts) if (!who || Math.hypot(q.x - who.x, q.y - who.y) > 0.5) near = Math.min(near, Math.hypot(q.x, q.y), Math.hypot(q.x - Math.cos(a), q.y - Math.sin(a)));   // here, and 1 m further on
+    if (!g || Math.hypot(vx, vy) < 0.05 || near < (square === null ? SQUARE.openM : SQUARE.keepM)) { if (square !== null) { square = null; faceH = h; } return null; }
+    if (square === null) {
+      const steady = t - dirs[0].t > 0.9 && dirs.every(q => Math.abs(S.wrapAngle(q.a - room)) < SQUARE.steadyRad);
+      if (!steady || Math.abs(toSide(a)) < SQUARE.startRad) return null;
+      square = S.wrapAngle(h + toSide(a));
+    } else { const off = toSide(S.wrapAngle(room - square)); if (Math.abs(off) > 0.17) square = S.wrapAngle(square + off); }
+    const e = S.wrapAngle(square - h); faceH = h;
+    if (Math.abs(e) < SQUARE.doneRad) { faceH = square; square = null; return null; }
+    return Math.max(-SQUARE.maxRadS, Math.min(SQUARE.maxRadS, 1.5 * e));
+  }
+
+  // Too slow to roll (the wall stop left next to nothing): keep the wheels where they are instead of swinging them about (2026-12-30).
+  const creeps = (vx, vy, w) => Math.hypot(vx, vy) < 0.03 && Math.abs(w) < 0.05;
+  // Out of sight, but the spot where they were last seen is in plain view: they are not there. Driving on went past them (2026-12-30).
+  function inPlainView(pts, q) {
+    const d = Math.hypot(q.x, q.y); if (d > 3) return false;
+    return !pts.some(p => { const along = (p.x * q.x + p.y * q.y) / d, off = Math.abs(p.x * q.y - p.y * q.x) / d; return along > 0.1 && along < d + 0.3 && off < 0.25; });
+  }
   function blindRound(t, f) {   // the person is out of sight while it goes round: carry on, turning the way it drives
     const g0 = guard ? guard() : null; if (!g0 || !(g0.ageS <= GUARD.staleS)) return false;
+    if (round.goal) {
+      const P = curPose(), c = Math.cos(P.h), s = Math.sin(P.h), dx = round.goal.x - P.x, dy = round.goal.y - P.y;
+      if (Math.hypot(dx, dy) > Math.max(2.5, round.seenD + 1)) { round = null; say('Follow: the way round leads away from you. Waiting here: walk past me.'); return false; }
+      if (!inPlainView(g0.pts, { x: dx * c + dy * s, y: -dx * s + dy * c })) round.emptyAt = null;
+      else if (!round.emptyAt) round.emptyAt = t;
+      else if (t - round.emptyAt > 1) { round = null; say('Follow: you are not where I last saw you. Waiting here: walk past me.'); return false; }
+    }
     const y = wayRound(t, f, 0.2, g0); if (!y) return false;
     driveThrough(t, { vx: y.vx, vy: y.vy, w: slides() ? null : Math.abs(y.b) < 0.1 ? 0 : 1.5 * y.b, phase: 'going round, you are out of sight' }, g0); return true;
   }
@@ -382,6 +416,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     const g = guarded(t, o.vx, o.vy, w), vx = o.vx * g.k, vy = o.vy * g.k; w *= g.kw;
     if (t - lastFollowSay > 1) { lastFollowSay = t; say(`Follow: ${o.phase}.`); }
     if (stallCheck(t, vx, vy)) return;
+    if (creeps(vx, vy, w)) { for (const m of mods) bus.setVelocity(m.driveId, 0); return; }
     const cur = mods.map(angle), states = kin.toModuleStates(vx, vy, w, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
     mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
   }
@@ -441,7 +476,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     const d = detour(t, b), a = d === null ? b : d, v = !sees(a) ? 0 : d === null ? want : 0.7 * want;
     let vx = v * Math.cos(a), vy = v * Math.sin(a);
     if (v < 1e-6) { const u = slideInstead(t, b, want, true); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
-    if (slides()) w = keepFacing(Math.hypot(vx, vy));
+    if (slides()) { const q = d !== null || dist < 1 ? null : squareUp(t, vx, vy, G, null); w = q === null ? keepFacing(Math.hypot(vx, vy)) : q; }
     const g = guarded(t, vx, vy, w);
     ({ x: vx, y: vy, w } = ease(t, { x: vx * g.k, y: vy * g.k, w: w * g.kw }, g.k === 0, g.kw === 0));
     const moving = Math.hypot(vx, vy) > 0.02 || Math.abs(w) > 0.05;
@@ -694,7 +729,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         say(`=== Enabled: ${MODES[mode]} ===`);
         holdAngle = 0;
         if (MODES[mode] === 'Self test') startTests(t);
-        if (MODES[mode] === 'Follow' && followReset) { followReset(); through.reset(); round = null; faceH = null; going = false; noWayUntil = -1e9; swaps = []; followAngles = null; say('Follow: looking for someone (walk past within 3 m).'); }
+        if (MODES[mode] === 'Follow' && followReset) { followReset(); through.reset(); round = null; faceH = square = null; going = false; noWayUntil = -1e9; swaps = []; followAngles = null; say('Follow: looking for someone (walk past within 3 m).'); }
       } else if (!want && enabled) {
         enabled = false;
         for (const m of mods) { bus.setVelocity(m.driveId, 0); }
@@ -777,10 +812,11 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
               else if (d !== null && boxed) vx = vy = 0;   // no way round: stand still, don't rock
               else if (d !== null) { vx = 0.7 * want * Math.cos(d); vy = 0.7 * want * Math.sin(d); }
               if (Math.hypot(vx, vy) < 1e-6 && Math.abs(w) > 0) { const u = slideInstead(t, b, want, false); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
-              if (slide) w = keepFacing(Math.hypot(vx, vy));
+              if (slide) { const q = way || d !== null ? null : squareUp(t, vx, vy, gR, f.target); w = q === null ? keepFacing(Math.hypot(vx, vy)) : q; }
               const g = guarded(t, vx, vy, w);
               vx *= g.k; vy *= g.k; w *= g.kw;
-              if (!stallCheck(t, vx, vy)) {
+              if (creeps(vx, vy, w)) { stallCheck(t, 0, 0) || mods.forEach(m => bus.setVelocity(m.driveId, 0)); }
+              else if (!stallCheck(t, vx, vy)) {
                 const cur = mods.map(angle);
                 const states = kin.toModuleStates(vx, vy, w, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
                 mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
@@ -808,6 +844,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         // The robot's own turning only counts while it is told to turn (and 0.5 s after): the wheels' heading creeps when one side
         // rolls a little faster, and driving plain forward the wheels crept 22 deg to the right on the floor (2026-12-30).
         if (Math.abs(w) > 0) handTurnAt = t;
+        faceH = square = round = null;   // driven by hand: Follow keeps that heading, however small the turn, and starts afresh
         if (!mag || !k) handOff = null; else if (handOff === null || pad.car) handOff = 0; else if (t - handTurnAt < 0.5) handOff -= pose.h - handH;
         handH = pose.h;
         // Not told to turn: keep facing the way it faces, by the LiDAR map (--map). The wheels can't feel a slow turn: sliding 2 m
