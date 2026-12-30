@@ -61,6 +61,21 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
   const FAR = { fromM: 2.5, waitS: 20, onM: 5, stopM: 1.2, walkMS: 1.5 }; let farOff = false, walkV = { x: 0, y: 0 };
   const ahead = (p, gone) => { const dx = p.x - lastPos.x, dy = p.y - lastPos.y, d = Math.hypot(dx, dy), v = Math.hypot(walkV.x, walkV.y);
     return d < Math.min(6, 1 + FAR.walkMS * gone) && v > 0.2 && (dx * walkV.x + dy * walkV.y) / (d * v || 1) > 0.7; };   // within 45 deg of the way they walked
+  // Walking past a post, a table leg or the frame between two windows, the target can swap onto it: it 'stops' dead there, and they walk on as somebody
+  // new (30 Dec, a glass hallway: it drove to the window posts, twice). Someone who came into being right there just then and goes on the same way = them.
+  // A passer-by was there before, or comes from elsewhere.
+  const SWAP = { stillS: 0.5, forS: 5, bornM: 1.3, bornS: 0.7, onM: 0.6, walkMS: 0.4, topMS: 2.5 };
+  function walkedOn(tgt, people, t) {
+    if (!anchor || !anchor.v || t - anchor.t < SWAP.stillS || t - anchor.t > SWAP.forS) return null;
+    const v = Math.hypot(anchor.v.x, anchor.v.y); if (v < SWAP.walkMS) return null;
+    let best = null;
+    for (const p of people) {
+      if (p.id === tgt.id || p.seenAgo > 0.3 || p.bornAt < anchor.t - SWAP.bornS || Math.hypot(p.x0 - anchor.x, p.y0 - anchor.y) > SWAP.bornM) continue;
+      const dx = p.x - p.x0, dy = p.y - p.y0, d = Math.hypot(dx, dy), on = (dx * anchor.v.x + dy * anchor.v.y) / v, age = Math.max(0.1, t - p.bornAt);
+      if (on > SWAP.onM && on > 0.7 * d && d / age > SWAP.walkMS && d / age < SWAP.topMS + 0.3 / age && (!best || on > best.on)) best = { p, on };
+    }
+    return best && best.p;
+  }
   let hist = new Map();   // track id -> [{t, x, y}] for the last walkS + a bit
 
   function walking(id, t) {
@@ -106,13 +121,15 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
     }
     let tgt = people.find(p => p.id === targetId) || null;
     if (!tgt && targetId === null) manual = false;
+    const onward = tgt ? walkedOn(tgt, people, t) : null;
+    if (onward) { tgt = onward; targetId = tgt.id; anchor = null; }
     if (tgt) {
       if (tgt.seenAgo < 0.05 || !lastPos) farOff = Math.hypot(tgt.x - P.x, tgt.y - P.y) > FAR.fromM;
       lastSeen = t; lastPos = { x: tgt.x, y: tgt.y };
       if (tgt.seenAgo < 0.05) { const w = 0.05; walkV = { x: walkV.x + w * ((tgt.vx || 0) - walkV.x), y: walkV.y + w * ((tgt.vy || 0) - walkV.y) }; }   // over ~2 s: steps swing to and fro
       const sp = Math.hypot(tgt.vx || 0, tgt.vy || 0), k = sp > 1.5 ? 1.5 / sp : 1;
       lastVel = { x: (tgt.vx || 0) * k, y: (tgt.vy || 0) * k };
-      if (!anchor || Math.hypot(tgt.x - anchor.x, tgt.y - anchor.y) > stillM) anchor = { id: tgt.id, x: tgt.x, y: tgt.y, t };
+      if (!anchor || Math.hypot(tgt.x - anchor.x, tgt.y - anchor.y) > stillM) anchor = { id: tgt.id, x: tgt.x, y: tgt.y, t, v: { ...walkV } };
       else if (pickMoving && !manual && (t - anchor.t > stillS || (t - anchor.t > 1.5 && isThing(tgt, anchor.t - 0.3)))) {
         // 2026-12-23 floor test: it swapped onto chair/table legs and sat on them. Let go; a real person is re-picked
         // as soon as they walk.

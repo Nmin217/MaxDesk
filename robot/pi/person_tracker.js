@@ -101,7 +101,7 @@ function createPersonTracker({ maxRange = 6 } = {}) {
     },
     tracks(now = lastT) {
       return tracks.filter(tr => tr.hits >= CONFIRM).map(tr => ({ id: tr.id, x: tr.x, y: tr.y, vx: tr.vx, vy: tr.vy,
-        speed: Math.hypot(tr.vx, tr.vy), seenAgo: now === null ? 0 : now - tr.seenAt, moved: tr.moved }));
+        speed: Math.hypot(tr.vx, tr.vy), seenAgo: now === null ? 0 : now - tr.seenAt, moved: tr.moved, x0: tr.x0, y0: tr.y0, bornAt: tr.bornAt }));
     },
     reset() { tracks = []; statics.clear(); lastT = null; }
   };

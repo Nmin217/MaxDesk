@@ -121,6 +121,13 @@ test('Follow down a long hall, you walk 1 m/s and it does 0.6: still comes to yo
   r.run(40, t => { const x = Math.min(18, 3.4 + 0.5 * Math.min(3, Math.max(0, t - 1)) + Math.max(0, t - 4)), s = x < 18 ? 0.13 * Math.sin(5 * t) : 0; r.world.setStrangers([{ x: x + s, y: -4.9, r: 0.06 }, { x: x - s, y: -5.1, r: 0.06 }]); });   // two legs
   const p = r.world.pose, d = Math.hypot(p.x - 18, p.y + 5); assert.ok(d < 2.2, `ends ${d.toFixed(1)} m from you`); assert.equal(r.world.contacts || 0, 0);
 });
+// Owner, 30 Dec: "going down the long hallway with glass windows it gets close to the left side and stops": it had swapped onto the posts between the panes.
+for (const [off, v] of [[0.6, 0.9], [0.45, 0.7]]) test(`Follow past window posts ${off} m beside you, you walk ${v} m/s: comes to you, not to a post`, () => {
+  const rects = [{ x0: 0.5, x1: 27, y0: -6.6, y1: -6.4 }]; for (let x = 3; x < 26; x += 0.9) rects.push({ x0: x, x1: x + 0.12, y0: -5 + off - 0.05, y1: -5 + off + 0.05 });
+  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 28, h: 12, rects, circs: [] }, start: { x: 1.6, y: -5.5, heading: 0 }, follow: true, mapSize: 64 }); r.speed(0.6);
+  r.run(45, t => { const x = Math.min(17, 3 + 0.6 * Math.min(3, Math.max(0, t - 1)) + v * Math.max(0, t - 4)), s = x < 17 ? 0.13 * Math.sin(5 * t) : 0; r.world.setStrangers([{ x: x + s, y: -4.95, r: 0.06 }, { x: x - s, y: -5.12, r: 0.06 }]); });
+  const p = r.world.pose, d = Math.hypot(p.x - 17, p.y + 5); assert.ok(d < 2.4, `ends ${d.toFixed(1)} m from you, at ${p.x.toFixed(1)}, ${p.y.toFixed(1)}`); assert.equal(r.world.contacts || 0, 0);
+});
 // Owner, 30 Dec: a desk can't turn in a tight space. Follow slides at you, whichever way you go, and keeps facing the way it faced.
 const LOOP = [[5.4, 8.1, -5.6, -4.4], [2.9, 3.15, -8.1, -1.9], [10.35, 10.6, -8.1, -1.9], [2.9, 10.6, -8.1, -7.85], [2.9, 10.6, -2.15, -1.9]].map(([x0, x1, y0, y1]) => ({ x0, x1, y0, y1 }));
 for (const [deg0, open] of [[32, true], [-40, true], [10, true], [90, true], [-90, true], [180, true], [32, false], [180, false]]) test(`Follow, set off ${deg0} deg askew, ${open ? 'open space: its front ends up leading' : 'narrow passage: does not turn'}`, () => {

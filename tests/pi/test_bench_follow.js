@@ -187,5 +187,19 @@ test('bad setup is refused', () => {
   assert.throws(() => createBenchFollow({}), /wheel spots/);
 });
 
+// 30 Dec, glass hallway: walking past the frame between two windows, 4-5 m off, the target swaps onto the frame ("it gets close to the left side and stops").
+const blob = (x, y) => [[-0.05, 0], [0, 0.05], [0.05, 0], [0, -0.05]].map(([a, b]) => ({ x: x + a, y: y + b }));
+function pastPost(after) {   // walks 1.1 m/s to x = 4, is hidden there while a post 0.4 m beside comes into view, then `after(t, s)` = what else is seen
+  const bf = createBenchFollow({ modules: rectModules(0.5, 0.5) }); let o = null;
+  for (let k = 0; k < 90; k++) { const t = k * 0.1, x = 1 + 1.1 * t, pts = x < 4 ? blob(x, 0) : [...blob(4.15, 0.35), ...after(k, t - 3 / 1.1)]; o = bf.step(pts, t); }
+  return o.target;
+}
+test('Follow: swapped onto a post, you walk on (seen every third scan): it goes on with you', () => {
+  const g = pastPost((k, s) => (s > 0.4 && k % 3 === 0 && s < 5 ? blob(Math.min(5.9, 4 + 1.1 * s), -0.1) : s >= 1.7 ? blob(5.9, -0.1) : [])); assert.ok(g && g.x > 5.5, 'follows ' + JSON.stringify(g));
+});
+test('Follow: you really stop, somebody else walks by, from behind you or towards you: stays with you', () => {
+  for (const v of [1.1, -1.1]) { const g = pastPost((k, s) => { const x = (v > 0 ? 1 : 7.5) + v * s; return x > 0.5 && x < 6 ? blob(x, -0.6) : []; }); assert.ok(g && Math.hypot(g.x - 4.15, g.y - 0.35) < 0.3, v + ': follows ' + JSON.stringify(g)); }
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
