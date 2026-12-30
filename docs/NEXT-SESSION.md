@@ -9,6 +9,9 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-30: floor driving, UWB
 
+- **Spaces on the Pi (30 Dec, 15:00): `Refinery` (was Office-1230; backup `~/maxdesk-backup-refinery-1230`), `MIE` (starts empty the first time), `Moving` (throwaway map, for driving between places).** Switch with `~/space NAME` on the Pi, with the
+  robot stopped and standing IN that place. It assumes the robot stands where it was when that place was last used, so put it back on the same spot, facing the same way (Refinery: 13.09, -5.15). The `~/space` script is only on the Pi.
+
 - On the bench robot: LiDARs 1 (front-left) and 2 (back-right) straight into the Pi; the USB hub drops out, try another cable. Drives straight, slides straight, quick key changes OK (owner confirmed).
 - **UWB: owner wants a tracker AND the user's iPhone followed.** Robot side done, laptop-tested; needs boards and an iPhone app: `docs/UWB.md`. Ask: which iPhone model?
 - **Battery % and hours left** are on the drive page (`robot/pi/battery_life.js`); the 18 W for being on is a guess and the volts need one check with a meter.
