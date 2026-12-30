@@ -57,6 +57,10 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
       let o = false; for (let i = -1; i <= 1 && !o; i++) for (let j = -1; j <= 1 && !o; j++) { const e = cells.get(cellOf(q.x + i * CELL, q.y + j * CELL)); o = !!e && e.old < before; } if (o) was++; }
     return n >= 2 && was >= 0.8 * n;
   }
+  // Last seen further off than fromM: they walked on out of sight. Looks for them for waitS, also further along the way they went.
+  const FAR = { fromM: 2.5, waitS: 20, onM: 5, stopM: 1.2, walkMS: 1.5 }; let farOff = false, walkV = { x: 0, y: 0 };
+  const ahead = (p, gone) => { const dx = p.x - lastPos.x, dy = p.y - lastPos.y, d = Math.hypot(dx, dy), v = Math.hypot(walkV.x, walkV.y);
+    return d < Math.min(6, 1 + FAR.walkMS * gone) && v > 0.2 && (dx * walkV.x + dy * walkV.y) / (d * v || 1) > 0.7; };   // within 45 deg of the way they walked
   let hist = new Map();   // track id -> [{t, x, y}] for the last walkS + a bit
 
   function walking(id, t) {
@@ -82,7 +86,7 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
     relFn = toRobot;
     const roomPts = pose ? points.map(toRoom) : points;
     if (pickMoving) learnThings(roomPts, t);
-    tracker.update(roomPts, t, { x: P.x, y: P.y });
+    tracker.update(roomPts, t, { x: P.x, y: P.y }, null, null, targetId);
     const people = tracker.tracks(t).filter(p => p.seenAgo < 0.5);
     const live = new Set();
     for (const p of people) {
@@ -103,7 +107,9 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
     let tgt = people.find(p => p.id === targetId) || null;
     if (!tgt && targetId === null) manual = false;
     if (tgt) {
+      if (tgt.seenAgo < 0.05 || !lastPos) farOff = Math.hypot(tgt.x - P.x, tgt.y - P.y) > FAR.fromM;
       lastSeen = t; lastPos = { x: tgt.x, y: tgt.y };
+      if (tgt.seenAgo < 0.05) { const w = 0.05; walkV = { x: walkV.x + w * ((tgt.vx || 0) - walkV.x), y: walkV.y + w * ((tgt.vy || 0) - walkV.y) }; }   // over ~2 s: steps swing to and fro
       const sp = Math.hypot(tgt.vx || 0, tgt.vy || 0), k = sp > 1.5 ? 1.5 / sp : 1;
       lastVel = { x: (tgt.vx || 0) * k, y: (tgt.vy || 0) * k };
       if (!anchor || Math.hypot(tgt.x - anchor.x, tgt.y - anchor.y) > stillM) anchor = { id: tgt.id, x: tgt.x, y: tgt.y, t };
@@ -114,14 +120,17 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
         return out('looking', null, people);
       }
     }
-    else if (lastPos && t - lastSeen < lostS + reacquireS) {
+    else if (lastPos && t - lastSeen < (farOff ? FAR.waitS : lostS + reacquireS)) {
       // Lost (2026-12-23 replay: mostly the tracker splitting you into a 'new' person right where you were): take
       // back straight away anyone where you were or where you were heading, never whoever else is nearest. Meanwhile
       // say which way you went, so the robot turns that way (the LiDAR sees you again; behind it is hard to see).
-      const dt = Math.min(1, t - lastSeen), pred = { x: lastPos.x + lastVel.x * dt, y: lastPos.y + lastVel.y * dt };
+      const gone = t - lastSeen, dt = Math.min(1, gone), pred = { x: lastPos.x + lastVel.x * dt, y: lastPos.y + lastVel.y * dt };
       const back = people.map(p => ({ p, d: Math.min(Math.hypot(p.x - lastPos.x, p.y - lastPos.y), Math.hypot(p.x - pred.x, p.y - pred.y)) }))
-        .filter(c => c.d <= reacquireM && !(pickMoving && isThing(c.p, anchor && Math.hypot(c.p.x - anchor.x, c.p.y - anchor.y) < 0.5 ? anchor.t - 0.3 : t - 0.5))).sort((a, b) => a.d - b.d);
-      if (!back.length) { const o = out('lost', null, people); const q = relFn(pred); o.lostBearingDeg = Math.atan2(q.y, q.x) * 180 / Math.PI; return o; }
+        .filter(c => (c.d <= reacquireM || (farOff && gone > 0.5 && ahead(c.p, gone) && (c.p.moved || walking(c.p.id, t)))) && !(pickMoving && isThing(c.p, anchor && Math.hypot(c.p.x - anchor.x, c.p.y - anchor.y) < 0.5 ? anchor.t - 0.3 : t - 0.5))).sort((a, b) => a.d - b.d);
+      if (!back.length) { const o = out('lost', null, people); const q = relFn(pred); o.lostBearingDeg = Math.atan2(q.y, q.x) * 180 / Math.PI;
+        // Walked out of sight ahead (30 Dec: they walk twice as fast as it drives, it stood still and they had to come back): go on to where they were last seen, and up to onM further the way they went.
+        if (farOff) { const v = Math.hypot(walkV.x, walkV.y), on = v > 0.3 ? Math.min(FAR.onM, v * gone) / v : 0, g = relFn({ x: lastPos.x + walkV.x * on, y: lastPos.y + walkV.y * on }), d = Math.hypot(g.x, g.y); if (d > FAR.stopM) o.go = { x: g.x, y: g.y, speed: Math.min(maxSpeed, gain * (d - FAR.stopM) + 0.1) }; }
+        return o; }
       tgt = back[0].p; targetId = tgt.id; lastSeen = t; lastPos = { x: tgt.x, y: tgt.y };
     } else {
       lastPos = null;

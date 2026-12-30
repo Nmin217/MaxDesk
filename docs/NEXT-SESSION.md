@@ -9,6 +9,10 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-30: floor driving, UWB
 
+- **Follow lost the owner walking down the building (30 Dec 16:01).** It only used LiDAR dots within 4 m, and at 3.5-4 m just 2-3 dots land on someone; they walk about twice as fast as it drives (0.6 m/s at most). Now: looks out to 6 m, one dot is enough to KEEP the
+  followed person (never to pick one), and last seen more than 2.5 m off = it drives on to where they were and up to 5 m further the way they walked, 20 s at most, wall stop on. Simulator, 1 m/s for 20 m: ended 18 m behind, now ~5 m; 0.8 m/s: catches up. NOT tried on the floor.
+  Mind: it now drives without seeing the person for a while, and carts can still be invisible to it.
+- **WiFi:** at 16:10 the owner moved to a place without "Building 21", the only WiFi the Pi knows, so it can't be reached there. Trick: the laptop's hotspot under that name and password (`robot-hotspot.ps1` in the owner's MaxDesk-main folder; they type the password). Next: give the Pi its own WiFi as a fallback.
 - **"Go to / Summon not working" (30 Dec 16:00).** Two causes. (1) Taps in Joystick mode were ignored: it now changes to Follow by itself; stopped = it says to press Resume. (2) "no way through on the map": the clear run-up the planner keeps in front of a gate
   closed the 1.2 m walkway for trips that only drive PAST the gate. Each ramp is now planned both ways, over it or past it, shortest wins: on the live map the walkway to "start" is 28 m. A drive past the gate grazes the ramp's low foot (as the hand drives did). NOT tried on the floor.
 - **Pushed a cart (30 Dec 16:01:50, Follow at 0.6 m/s).** The beam went through the cart: open floor 2.8 m ahead in the scan at contact, only one bit of it seen, front-right. The cart rolled along, so the stall check (moves < 25 % of what was asked) never fired. Not fixed.

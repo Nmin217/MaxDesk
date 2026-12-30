@@ -196,7 +196,7 @@ function createFakeWorld({ bus, modules, room = ROOM, start = { x: 85 * PX, y: -
     // Other people (2026-12-11, follow-mode crowd tests): [{ x, y }] field metres, replaces the list.
     setStrangers(list) {
       room.circs = room.circs.filter(c => !c.stranger);
-      for (const p of list || []) if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) room.circs.push({ x: p.x, y: p.y, r: 0.2, z1: 1.8, person: true, stranger: true });
+      for (const p of list || []) if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) room.circs.push({ x: p.x, y: p.y, r: p.r || 0.2, z1: 1.8, person: true, stranger: true });
     },
     setPose(p) { Object.assign(pose, p); },   // picked up and put down somewhere else
     get pose() { return { ...pose }; },

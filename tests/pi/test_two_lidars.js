@@ -114,6 +114,13 @@ test('Follow: you stand at its distance, give or take a few cm: the wheels stay 
   r.run(20, t => { r.world.setPerson({ x: 7.2 + 0.03 * Math.sin(3 * t), y: -5 }); r.bench.angles().forEach((q, i) => { most = Math.max(most, Math.abs(Math.atan2(Math.sin(q - a[i]), Math.cos(q - a[i])))); }); });
   assert.ok(Math.hypot(p.x - 5, p.y + 5) > 0.3, 'came closer first'); assert.ok(most < 0.1, `wheels swung ${(most * 57.3).toFixed(0)} deg`);
 });
+// Owner, 30 Dec: "when I use follow and walk down the building I had to stop and go back because the bot lost me": they walk faster than it drives.
+test('Follow down a long hall, you walk 1 m/s and it does 0.6: still comes to you 16 m on, by itself; touches nothing', () => {
+  const rects = []; for (let x = 4; x < 26; x += 3) rects.push({ x0: x, x1: x + 0.8, y0: -2.6, y1: -2 }, { x0: x + 1, x1: x + 1.5, y0: -8, y1: -7.4 });
+  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 28, h: 10, rects, circs: [] }, start: { x: 2, y: -5, heading: 0 }, follow: true, mapSize: 64 }); r.speed(0.6);
+  r.run(40, t => { const x = Math.min(18, 3.4 + 0.5 * Math.min(3, Math.max(0, t - 1)) + Math.max(0, t - 4)), s = x < 18 ? 0.13 * Math.sin(5 * t) : 0; r.world.setStrangers([{ x: x + s, y: -4.9, r: 0.06 }, { x: x - s, y: -5.1, r: 0.06 }]); });   // two legs
+  const p = r.world.pose, d = Math.hypot(p.x - 18, p.y + 5); assert.ok(d < 2.2, `ends ${d.toFixed(1)} m from you`); assert.equal(r.world.contacts || 0, 0);
+});
 // Owner, 30 Dec: a desk can't turn in a tight space. Follow slides at you, whichever way you go, and keeps facing the way it faced.
 const LOOP = [[5.4, 8.1, -5.6, -4.4], [2.9, 3.15, -8.1, -1.9], [10.35, 10.6, -8.1, -1.9], [2.9, 10.6, -8.1, -7.85], [2.9, 10.6, -2.15, -1.9]].map(([x0, x1, y0, y1]) => ({ x0, x1, y0, y1 }));
 for (const [deg0, open] of [[32, true], [-40, true], [10, true], [32, false]]) test(`Follow, set off ${deg0} deg askew, ${open ? 'open space: a flat side ends up leading, no more than an eighth of a turn' : 'narrow passage: does not turn'}`, () => {

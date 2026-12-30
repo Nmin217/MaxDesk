@@ -29,7 +29,7 @@ function createPersonTracker({ maxRange = 6 } = {}) {
 
   const key = (x, y) => Math.floor(x / CELL) * 100003 + Math.floor(y / CELL);
 
-  function cluster(pts) {
+  function cluster(pts, min = MIN_PTS) {
     // Single linkage with a grid: points within LINK of each other end up in one blob.
     const grid = new Map(), parent = pts.map((_, i) => i);
     const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
@@ -47,7 +47,7 @@ function createPersonTracker({ maxRange = 6 } = {}) {
     pts.forEach((p, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(p); });
     const blobs = [];
     for (const g of groups.values()) {
-      if (g.length < MIN_PTS) continue;
+      if (g.length < min) continue;
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, sx = 0, sy = 0;
       for (const p of g) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); sx += p.x; sy += p.y; }
       if (Math.hypot(x1 - x0, y1 - y0) > MAX_SIZE) continue;
@@ -57,7 +57,7 @@ function createPersonTracker({ maxRange = 6 } = {}) {
   }
 
   return {
-    update(points, t, desk = null, keep = null, isWall = null) {
+    update(points, t, desk = null, keep = null, isWall = null, hold = null) {   // hold = id of the person being followed: 4 m off only 2-3 dots land on them, one is enough to keep them (never to find someone)
       const dt = lastT === null ? 0.1 : Math.max(0.01, Math.min(1, t - lastT)); lastT = t;
       const pts = (points || []).filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y)
         && (!desk || Math.hypot(p.x - desk.x, p.y - desk.y) <= maxRange));
@@ -70,6 +70,11 @@ function createPersonTracker({ maxRange = 6 } = {}) {
       const usable = pts.filter(p => ((statics.get(key(p.x, p.y)) || 0) < STATIC_HITS && !(isWall && isWall(p.x, p.y)))
         || pred.some(q => Math.hypot(p.x - q.x, p.y - q.y) < KEEP_NEAR));
       const blobs = cluster(usable);
+      const held = hold === null ? null : pred.find(q => q.tr.id === hold);
+      if (held && !blobs.some(b => Math.hypot(b.x - held.x, b.y - held.y) < KEEP_NEAR)) {
+        const few = usable.filter(p => (statics.get(key(p.x, p.y)) || 0) < STATIC_HITS && Math.hypot(p.x - held.x, p.y - held.y) < KEEP_NEAR);
+        if (few.length) blobs.push({ x: few.reduce((a, p) => a + p.x, 0) / few.length, y: few.reduce((a, p) => a + p.y, 0) / few.length, n: few.length });
+      }
       // Nearest-first matching of blobs to tracks.
       const pairs = [];
       pred.forEach((q, ti) => blobs.forEach((b, bi) => {

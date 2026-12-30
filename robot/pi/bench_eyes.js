@@ -16,7 +16,7 @@
 const { dropRamp, offRamp } = require('./ramp_sight');
 
 function createBenchEyes({ units, rays, now, odom = () => null, bf, slam = null, pose = null, wallAt = null, wallPad = 0, half = 0.286,
-  followRange = 4, onScan = null, ramps = [], barriers = [] }) {   // ramps, barriers: drawn in the floor plan, in the map's metres (ramp_sight.js, office_plan.js shortWalls)
+  followRange = 6, onScan = null, ramps = [], barriers = [] }) {   // ramps, barriers: drawn in the floor plan, in the map's metres (ramp_sight.js, office_plan.js shortWalls)
   const eye = units.map(u => ({ u, seen: null, pts: [], O: null, at: -1e9 })), two = eye.length > 1;
   let last = null, wallPts = [], slamFix = null, slamOdom = null;
 

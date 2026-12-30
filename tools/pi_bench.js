@@ -358,7 +358,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
 
   // Two LiDARs see all round, so it never has to turn to see where it goes: Follow and Summon SLIDE any way and keep facing the way they faced
   // (owner, 2026-12-30: a desk can't turn in a tight space). One LiDAR = it still turns to face the way it drives.
-  let faceH = null, going = false;
+  let faceH = null, going = false, goSaid = -1e9;
   const slides = () => { const G = guard && guard(); return !!(G && G.allRound); };
   function keepFacing(speed) {   // a gentle turn back to that heading while moving (the wheels can't feel a slow turn)
     const h = curPose().h; let e = faceH === null ? 0 : S.wrapAngle(faceH - h);
@@ -808,6 +808,11 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
             const goOn = through.committed && (guard ? guard() : null);
             if (goOn && goOn.ageS <= GUARD.staleS && !(f && f.target)) driveThrough(t, through.step({ pts: goOn.pts, person: null, pose: curPose(), want: 0, quarter: slides() }), goOn);   // half-way through a gate: finish it
             else if (round && !(f && f.target) && blindRound(t, f)) { /* still going round, they are hidden for a moment */ }
+            else if (f && !f.target && f.go && slides()) {   // they walked on out of sight: go to where they were last seen, the wall stop as always
+              const d = Math.hypot(f.go.x, f.go.y), v = Math.min(f.go.speed, maxSpeed);
+              if (t - goSaid > 5) { goSaid = t; say('Follow: you got ahead of me, going to where I last saw you.'); }
+              driveThrough(t, { vx: v * f.go.x / d, vy: v * f.go.y / d, w: null, phase: 'going to where you were' }, guard());
+            }
             else if (!(f && f.target) && f && f.state === 'lost' && Number.isFinite(f.lostBearingDeg)) {
               // Lost you for a moment: turn on the spot toward where you went (no driving), to see you again.
               const b = f.lostBearingDeg * Math.PI / 180;
