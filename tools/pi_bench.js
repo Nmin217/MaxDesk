@@ -358,7 +358,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
 
   // Two LiDARs see all round, so it never has to turn to see where it goes: Follow and Summon SLIDE any way and keep facing the way they faced
   // (owner, 2026-12-30: a desk can't turn in a tight space). One LiDAR = it still turns to face the way it drives.
-  let faceH = null;
+  let faceH = null, going = false;
   const slides = () => { const G = guard && guard(); return !!(G && G.allRound); };
   function keepFacing(speed) {   // a gentle turn back to that heading while moving (the wheels can't feel a slow turn)
     const h = curPose().h; let e = faceH === null ? 0 : S.wrapAngle(faceH - h);
@@ -694,7 +694,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         say(`=== Enabled: ${MODES[mode]} ===`);
         holdAngle = 0;
         if (MODES[mode] === 'Self test') startTests(t);
-        if (MODES[mode] === 'Follow' && followReset) { followReset(); through.reset(); round = null; faceH = null; noWayUntil = -1e9; swaps = []; followAngles = null; say('Follow: looking for someone (walk past within 3 m).'); }
+        if (MODES[mode] === 'Follow' && followReset) { followReset(); through.reset(); round = null; faceH = null; going = false; noWayUntil = -1e9; swaps = []; followAngles = null; say('Follow: looking for someone (walk past within 3 m).'); }
       } else if (!want && enabled) {
         enabled = false;
         for (const m of mods) { bus.setVelocity(m.driveId, 0); }
@@ -759,7 +759,11 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
               let w = Math.max(-1, Math.min(1, 1.5 * b)) * L.cartTurnScale * maxOmega;
               const slide = slides();
               if (Math.abs(b) < 0.05 || slide) w = 0;              // close enough: don't wobble
-              const want = Number.isFinite(f.speed) ? Math.min(f.speed, maxSpeed) : 0;
+              // Set off only when you are 15 cm past its distance and then at a speed that really rolls: at 1.52 m it 'drove' at 1 cm/s,
+              // which only wiggled the wheels (2026-12-30).
+              const asked = Number.isFinite(f.speed) ? Math.min(f.speed, maxSpeed) : 0;
+              going = asked > (going ? 0.02 : 0.07);
+              const want = going ? Math.max(0.08, asked) : 0;
               let vx = slide || Math.abs(b) < 0.6 ? want * Math.cos(b) : 0, vy = slide ? want * Math.sin(b) : 0;
               // Going AROUND things (2026-12-23 floor test: it sat stuck with room to drive round). If the way to the
               // person is blocked but another way is clear, slide that way (swerve: no need to turn) while still

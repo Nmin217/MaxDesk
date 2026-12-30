@@ -7,8 +7,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **First ramp by itself (Follow, 13:48): over it in ~8 s**, 33 A at most, 11.1 V lowest. Before that it stood ~30 s with its front-left corner 10 cm from the rail's end; the owner slid it over by hand. Bench frame only: says nothing about the full desk's weight.
   Right after it the back-right LiDAR's USB dropped out (loose plug, off and on several times): it stopped as it should. Plugged in again.
 - **13:57: through the other gate, lined up by itself; but it stopped on the ridge for ~20 s** because it lost the owner there. Now: lined up and within 60 cm = it finishes the crossing at 0.25 m/s, seen or not, wall stop on. Not tried on the floor yet.
+- **14:20-14:21: "stuck and wiggling": it followed a thing, not the owner.** Swapped onto something fixed as they walked past, 'arrived' at 1.52 m and drove at 1 cm/s, which only swung the wheels. The 30 s limit on still targets restarted with
+  every new track number. Now: points that were there before the person came = a thing, not taken; the limit goes by place; it sets off only 15 cm past its distance, at 8 cm/s or more. Replay of the four runs of 30 Dec, seconds on furniture:
+  191 -> 72, 92 -> 19, 117 -> 20, 102 -> 54 (most of the rest is the owner standing still).
 - **It no longer turns to follow (owner: a desk can't turn in tight spaces).** With two LiDARs Follow and tap-to-go slide any way and keep the heading; left/right arrow keys slide too, only Q/E turn. At a gate it may square up
-  by an eighth of a turn at most. One LiDAR = as before. Pretend room, led round a square: turned 7 deg at most. Not tried on the floor yet.
+  by an eighth of a turn at most. One LiDAR = as before. Pretend room, led round a square: turned 7 deg at most. On the floor (14:24): followed 5.7 m, heading within 5 deg.
 - **14:10-14:18: front-left wheel: the encoder adapter had come off SPARK 2.** Motor spun, angle frozen, all wheels only crept. Back on = fine, no new zero needed. New check in `spark_can.py`: motor turned 4 turns and the angle < 5 deg = stop, names
   the SPARK. On today's CAN logs it flags only that wheel, within a second. TODO: secure the four adapters; check the new SPARK holder leaves room for them.
 - **14:04-14:06: rocked left and right on the spot for 25 s**: a bump mark (too low to see) ahead, things ~1 m to each side, so each side ran out in turn. Now two swaps in 8 s = boxed in: it plans a route on the map round walls,

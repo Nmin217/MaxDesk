@@ -108,6 +108,12 @@ test('a steering motor that is switched off: it stops and says which wheel', () 
   assert.ok(r.lines.some(l => /BL wheel: steering cannot/.test(l)), r.lines.slice(-3).join(' | '));
 });
 test("by hand with 'steer like a car' ticked: curves", () => { assert.ok(byHand(true).off > 1.5); });
+test('Follow: you stand at its distance, give or take a few cm: the wheels stay still (30 Dec: wiggled for 50 s)', () => {
+  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 12, h: 10, rects: [], circs: [{ x: 6.1, y: -4.4, r: 0.1 }] }, start: { x: 5, y: -5, heading: 0 }, follow: true }); r.speed(0.45);
+  r.run(20, t => r.world.setPerson({ x: 7.2, y: -5 - Math.max(0, 1.2 - 0.5 * t) })); const a = r.bench.angles(), p = r.world.pose; let most = 0;
+  r.run(20, t => { r.world.setPerson({ x: 7.2 + 0.03 * Math.sin(3 * t), y: -5 }); r.bench.angles().forEach((q, i) => { most = Math.max(most, Math.abs(Math.atan2(Math.sin(q - a[i]), Math.cos(q - a[i])))); }); });
+  assert.ok(Math.hypot(p.x - 5, p.y + 5) > 0.3, 'came closer first'); assert.ok(most < 0.1, `wheels swung ${(most * 57.3).toFixed(0)} deg`);
+});
 // Owner, 30 Dec: a desk can't turn in a tight space. Follow slides at you, whichever way you go, and keeps facing the way it faced.
 for (const [what, roll] of [['good wheels', null], ['one side rolls 4 % further', { 1: 1.04, 5: 1.04 }]]) test(`Follow, two LiDARs: led round a square, front, left, back, right: never turns (${what})`, () => {
   const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 14, h: 12, rects: [], circs: [] }, start: { x: 5, y: -7, heading: 0 }, follow: true, roll }); r.speed(0.6);

@@ -116,6 +116,23 @@ test('floor test 2026-12-23: stuck on something still for 30 s = let go and look
   assert.equal(r.state, 'looking', 'let go after 30 s still');
 });
 
+test('floor test 2026-12-30: walks past something that was there already and out of sight: it does not take that for them', () => {
+  for (const dy of [0, 0.2, 0.45]) {
+    const bf = createBenchFollow({ modules: MODS }), bag = [2.4, -0.4]; let on = 0, had = false;
+    for (let t = 0; t < 30; t += 0.1) {   // from the left, past the bag, gone behind it
+      const y = 1.6 - 0.8 * (t - 10), who = t > 10 && y > -0.4 + dy ? [[2.4 + (dy ? 0.1 : 0), y]] : [];
+      const r = bf.step([bag, ...who].flatMap(([x, y2]) => legs(x, y2)), t);
+      if (r.target && who.length) had = true;
+      if (r.target && !who.length && Math.hypot(r.target.x - bag[0], r.target.y - bag[1]) < 0.3) on += 0.1;
+    }
+    assert.ok(had, 'followed them first'); assert.ok(on < 2.5, `sat on the bag for ${on.toFixed(1)} s (${dy})`);
+  }
+});
+test('stands still for 20 s, walks off, comes back to the same spot: still followed', () => {
+  const bf = createBenchFollow({ modules: MODS }), at = t => (t < 3 ? [2, 1.5 - 0.5 * t] : t < 23 ? [2, 0] : t < 25 ? [2, 0.6 * (t - 23)] : t < 27 ? [2, 1.2 - 0.6 * (t - 25)] : [2, 0]); let lost = 0;
+  for (let t = 0; t < 40; t += 0.1) { const r = bf.step(legs(...at(t)), t); if (t > 2 && !r.target) lost += 0.1; }
+  assert.ok(lost < 1, 'lost for ' + lost.toFixed(1));
+});
 test('replay 2026-12-23: the tracker splits you into a new person where you are: taken back at once, no 1 s stop', () => {
   const bf = createBenchFollow({ modules: MODS, pickMoving: false });
   let r = run(bf, 1.5, t => [[2.0 + 0.2 * t, 0]]);

@@ -38,6 +38,25 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
   let pickReq = null, manual = false;   // the laptop page: 'that dot is me'
   let relFn = q => q;                   // room -> robot frame, for the people list    // where the target was when it last moved; still for stillS = probably not a person: let go
   let tagFn = null, fits = new Map();   // track id -> { c, n }: how badly this person fits the tag (smoothed), scans seen
+  // Things: a spot (10 cm cells, room frame) with points in it for 6 s was there already. The target swapped onto one while the owner walked
+  // past it and the robot stood in front of it for 50 s (2026-12-30). A 'person' made of points that were there before they came is a thing.
+  const cells = new Map(), CELL = 0.1, OLD_S = 6, FORGET_S = 5;   // key -> { n: seconds seen, sec, last, old: when it became old }
+  let nowPts = [], sweptAt = 0;
+  const cellOf = (x, y) => Math.round(x / CELL) * 100003 + Math.round(y / CELL);
+  // mine: it became old where the followed person stood. Empty once they left = it was them, forget it fast; still there = a thing.
+  function learnThings(pts, t) {
+    nowPts = pts; const sec = Math.floor(t);
+    for (const q of pts) { const k = cellOf(q.x, q.y); let e = cells.get(k); if (!e || t - e.last > (e.mine ? 1 : FORGET_S)) cells.set(k, e = { n: 0, sec: -1, last: t, old: Infinity });
+      e.last = t;
+      if (e.sec !== sec) { e.sec = sec; if (++e.n === OLD_S) { e.old = t; e.mine = targetId !== null && !!lastPos && Math.hypot(q.x - lastPos.x, q.y - lastPos.y) < 0.4; } } }
+    if (t - sweptAt > 5) { sweptAt = t; for (const [k, e] of cells) if (t - e.last > FORGET_S) cells.delete(k); }
+  }
+  function isThing(p, before) {   // nearly all its points were there already before that moment
+    let n = 0, was = 0;
+    for (const q of nowPts) { if (Math.hypot(q.x - p.x, q.y - p.y) > 0.3) continue; n++;
+      let o = false; for (let i = -1; i <= 1 && !o; i++) for (let j = -1; j <= 1 && !o; j++) { const e = cells.get(cellOf(q.x + i * CELL, q.y + j * CELL)); o = !!e && e.old < before; } if (o) was++; }
+    return n >= 2 && was >= 0.8 * n;
+  }
   let hist = new Map();   // track id -> [{t, x, y}] for the last walkS + a bit
 
   function walking(id, t) {
@@ -61,7 +80,9 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
     const toRoom = q => ({ x: P.x + q.x * c - q.y * sn, y: P.y + q.x * sn + q.y * c });
     const toRobot = q => { const dx = q.x - P.x, dy = q.y - P.y; return { x: dx * c + dy * sn, y: -dx * sn + dy * c }; };
     relFn = toRobot;
-    tracker.update(pose ? points.map(toRoom) : points, t, { x: P.x, y: P.y });
+    const roomPts = pose ? points.map(toRoom) : points;
+    if (pickMoving) learnThings(roomPts, t);
+    tracker.update(roomPts, t, { x: P.x, y: P.y });
     const people = tracker.tracks(t).filter(p => p.seenAgo < 0.5);
     const live = new Set();
     for (const p of people) {
@@ -85,8 +106,8 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
       lastSeen = t; lastPos = { x: tgt.x, y: tgt.y };
       const sp = Math.hypot(tgt.vx || 0, tgt.vy || 0), k = sp > 1.5 ? 1.5 / sp : 1;
       lastVel = { x: (tgt.vx || 0) * k, y: (tgt.vy || 0) * k };
-      if (!anchor || anchor.id !== tgt.id || Math.hypot(tgt.x - anchor.x, tgt.y - anchor.y) > stillM) anchor = { id: tgt.id, x: tgt.x, y: tgt.y, t };
-      else if (pickMoving && !manual && t - anchor.t > stillS) {
+      if (!anchor || Math.hypot(tgt.x - anchor.x, tgt.y - anchor.y) > stillM) anchor = { id: tgt.id, x: tgt.x, y: tgt.y, t };
+      else if (pickMoving && !manual && (t - anchor.t > stillS || (t - anchor.t > 1.5 && isThing(tgt, anchor.t - 0.3)))) {
         // 2026-12-23 floor test: it swapped onto chair/table legs and sat on them. Let go; a real person is re-picked
         // as soon as they walk.
         targetId = null; lastPos = null; anchor = null;
@@ -99,14 +120,14 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
       // say which way you went, so the robot turns that way (the LiDAR sees you again; behind it is hard to see).
       const dt = Math.min(1, t - lastSeen), pred = { x: lastPos.x + lastVel.x * dt, y: lastPos.y + lastVel.y * dt };
       const back = people.map(p => ({ p, d: Math.min(Math.hypot(p.x - lastPos.x, p.y - lastPos.y), Math.hypot(p.x - pred.x, p.y - pred.y)) }))
-        .filter(c => c.d <= reacquireM).sort((a, b) => a.d - b.d);
+        .filter(c => c.d <= reacquireM && !(pickMoving && isThing(c.p, anchor && Math.hypot(c.p.x - anchor.x, c.p.y - anchor.y) < 0.5 ? anchor.t - 0.3 : t - 0.5))).sort((a, b) => a.d - b.d);
       if (!back.length) { const o = out('lost', null, people); const q = relFn(pred); o.lostBearingDeg = Math.atan2(q.y, q.x) * 180 / Math.PI; return o; }
-      tgt = back[0].p; targetId = tgt.id; lastSeen = t; lastPos = { x: tgt.x, y: tgt.y }; anchor = null;
+      tgt = back[0].p; targetId = tgt.id; lastSeen = t; lastPos = { x: tgt.x, y: tgt.y };
     } else {
       lastPos = null;
       targetId = null;
       const cands = people.map(p => ({ p, d: Math.hypot(p.x - P.x, p.y - P.y) })).filter(c => c.d <= pickRange && (!pickMoving || walking(c.p.id, t))).sort((a, b) => a.d - b.d);
-      if (cands.length) { tgt = cands[0].p; targetId = tgt.id; lastSeen = t; }
+      if (cands.length) { tgt = cands[0].p; targetId = tgt.id; lastSeen = t; anchor = null; }
     }
     if (!tgt) return out('looking', null, people);
     return toward(tgt, people, toRobot);
