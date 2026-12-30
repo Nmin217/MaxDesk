@@ -23,7 +23,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
   // nothing; anything else needs the 6-digit code shown on the laptop page, once (a cookie). STOP never needs it.
   const lanCode = lan ? (code || String(require('crypto').randomInt(0, 1e6)).padStart(6, '0')) : null;
   let badTries = 0, lockedUntil = 0;
-  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null, speedStep = 0, driveStep = 0, gotoReq = null, mapProvider = null, places = null, uwbReq = null, uwbSink = null;
+  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null, speedStep = 0, driveStep = 0, gotoReq = null, mapProvider = null, whereFn = null, places = null, uwbReq = null, uwbSink = null;
   const edges = new Set();
   let wasConnected = false;
 
@@ -62,6 +62,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     driveKey(d) { driveStep += d; },
     speedKey(d) { speedStep += d; },
     setMapProvider(fn) { mapProvider = fn; },
+    setWhere(fn) { whereFn = fn; },   // (act, name) -> { ok, why }: 'guess' = work out where it is, 'new' = call this place <name>, 'free' = just driving, keep nothing
     setPlaces(p) { places = p; },   // { list() -> [{name,x,y}], save(name), remove(name) }: named spots on the office map
     takeGoto() { const v = gotoReq; gotoReq = null; return v; },   // a tap on an empty spot of the map (once)
     goto(x, y) { gotoReq = { x, y }; },
@@ -129,6 +130,10 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
         const have = +new URL(req.url, 'http://x').searchParams.get('have') || 0;
         let m = null; try { m = mapProvider ? mapProvider({ have }) : null; } catch (_) { m = null; }
         res.end(JSON.stringify(m || {}));
+      } else if (req.method === 'POST' && req.url.startsWith('/where/')) {
+        const q = new URL(req.url, 'http://x'); let out = { ok: false, why: 'no office map' };
+        try { if (whereFn) out = whereFn(q.pathname.slice(7), (q.searchParams.get('name') || '').trim()); } catch (e) { out = { ok: false, why: e.message }; }
+        res.writeHead(out.ok ? 200 : 400, { 'content-type': 'application/json' }); res.end(JSON.stringify(out));
       } else if (req.method === 'POST' && req.url.startsWith('/place/')) {   // named spots: save / go / del
         const q = new URL(req.url, 'http://x'), act = q.pathname.slice(7), name = (q.searchParams.get('name') || '').trim().slice(0, 30);
         let out = { ok: false };
@@ -215,6 +220,10 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
  <span style="color:#9ecbff;margin-left:10px">Follow:</span> <button data-w="tracker" style="font-size:18px;padding:10px 14px;border-radius:10px">Tracker</button>
  <button data-w="phone" style="font-size:18px;padding:10px 14px;border-radius:10px">iPhone</button> <button data-w="off" style="font-size:18px;padding:10px 14px;border-radius:10px">Anyone</button>
  <div id="uwbs" style="color:#aaa;font-size:15px;margin-top:4px"></div></div>
+ <div id="where" style="margin-top:10px;font-size:18px;display:none"><span style="color:#9ecbff">Where it is:</span> <b id="wname"></b><br>
+ <button id="wguess" style="font-size:16px;padding:8px 12px;border-radius:10px;margin-top:6px">Work it out again</button>
+ <button id="wnew" style="font-size:16px;padding:8px 12px;border-radius:10px">This is a new place</button>
+ <button id="wfree" style="font-size:16px;padding:8px 12px;border-radius:10px">Just driving (save no map)</button> <span id="wmsg" style="color:#ff8a2a"></span></div>
  <div id="places" style="margin-top:10px;display:none"><span style="color:#9ecbff;font-size:18px">Places:</span> <span id="plist"></span>
  <button id="psave" style="font-size:16px;padding:8px 12px;border-radius:10px">+ Save where the robot is</button>
  <button id="pdel" style="font-size:16px;padding:8px 12px;border-radius:10px">Remove a place</button>
@@ -272,11 +281,13 @@ function drawPlaces(){const L=(M&&M.places)||[],k=JSON.stringify(L);$('places').
   b.onclick=()=>fetch('/place/go?name='+encodeURIComponent(p.name),{method:'POST'});el.appendChild(b)}}
 $('psave').onclick=()=>{const n=prompt('Name for the spot where the robot is now (e.g. My desk):');if(n&&n.trim())fetch('/place/save?name='+encodeURIComponent(n.trim()),{method:'POST'}).then(()=>{plKey='';pollMap()})};
 $('pdel').onclick=()=>{const n=prompt('Name of the place to remove:');if(n&&n.trim())fetch('/place/del?name='+encodeURIComponent(n.trim()),{method:'POST'}).then(()=>{plKey='';pollMap()})};
+const whereTo=async(a,n)=>{const r=await fetch('/where/'+a+(n?'?name='+encodeURIComponent(n):''),{method:'POST'}),o=await r.json().catch(()=>({}));$('wmsg').textContent=o.ok?'':(o.why||'Did not work');mapKey='';pollMap()};
+$('wguess').onclick=()=>whereTo('guess');$('wfree').onclick=()=>whereTo('free');$('wnew').onclick=()=>{const n=prompt('Name of this place (e.g. MIE):');if(n&&n.trim())whereTo('new',n.trim())};
 $('view').onclick=()=>{office=!office;$('view').textContent=office?'Near me':'Office map';drawMap()};
 let IM=null;
 async function pollMap(){try{const r=await fetch('/map?have='+(mapKey||0),{cache:'no-store'});if(!r.ok)return;const m=await r.json();
  if(m.image&&m.image.rle!==undefined){let cells='';for(const run of m.image.rle.split(',')){if(run)cells+=run[0].repeat(+run.slice(1))}m.image.cells=cells}
- if(m.image)IM=m.image;M=m;M.image=IM;$('view').style.display='';drawPlaces();
+ if(m.image)IM=m.image;M=m;M.image=IM;$('view').style.display='';$('where').style.display='';$('wname').textContent=m.where?m.where:m.looking!==null&&m.looking!==undefined?'working it out, drive or lead it around ('+m.looking+' m so far)':'just driving, no map saved';drawPlaces();
  if(M.image&&M.image.w){const k=m.imageKey;
   if(m.image&&k!==mapKey){mapKey=k;const c=document.createElement('canvas');c.width=M.image.w;c.height=M.image.h;const g=c.getContext('2d'),d=g.createImageData(M.image.w,M.image.h);
    for(let j=0;j<M.image.h;j++)for(let i=0;i<M.image.w;i++){const v=M.image.cells[j*M.image.w+i],o=((M.image.h-1-j)*M.image.w+i)*4;

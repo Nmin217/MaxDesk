@@ -209,6 +209,8 @@ function createFinder(saved, { minFit = 0.7, maxWrong = 0.2, margin = 0.2 } = {}
 
   return {
     rate: (pts, p) => rate(pts, p.x, p.y, p.h, 0.15),
+    /** The best fit within 15 cm and 4 deg of p: { x, y, h, fit, wrong }. */
+    near: (pts, p) => refine(thin(pts, 240), p),
     /** points: [{x, y}] hits, robot frame. hint: the last known pose, tried first (null = none). */
     start(points, hint = null) { job = { full: thin(points, 240), few: thin(points, 45), k: 0, top: [], done: [], hint }; },
     get busy() { return !!job; },

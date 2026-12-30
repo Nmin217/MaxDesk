@@ -1023,24 +1023,42 @@ function main() {
       gateList.splice(0, Infinity, ...rampList.map(r => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 })));
       };
       if (mapFile) loadPlan(path.dirname(mapFile), saved);
-      if (guessing) {
+      const startGuess = () => {
         const { createSpaces } = require(path.join(__dirname, '..', 'robot', 'pi', 'spaces.js')), S0 = createSpaces(deskDir), only = opt('--space-guess', '');
-        const names = only && !only.startsWith('--') ? only.split(',').filter(n => S0.list().includes(n)) : S0.list(), maps = [];
+        const skip = opt('--space-skip', '').split(','), names = only && !only.startsWith('--') ? only.split(',').filter(n => S0.list().includes(n)) : S0.list().filter(n => !skip.includes(n)), maps = [];
         for (const name of names) try { maps.push({ name, saved: JSON.parse(fs.readFileSync(path.join(S0.dir(name), 'office-map.json'), 'utf8')) }); } catch (e) { console.log(`Office map: ${name} can't be read (${e.message}).`); }
         console.log('Office map: places it knows: ' + (maps.map(m => m.name).join(', ') || 'none'));
         finder = find.startFinder({ maps, log: m => console.log(m), onFound: r => {
           const m = maps.find(q => q.name === r.name), dir = S0.dir(r.name); loadPlan(dir, m.saved);
           const p = find.arrive({ slam, eyes, bench: benchRef(), saved: m.saved, shift: r.shift, slamOpts, ramps: rampList, barriers: wallList.filter(w => w[4]) });
           mapFile = path.join(dir, 'office-map.json'); savedTurns = slam.turns; where = r.name; guessing = false; mapPic.at = -1e9;
-          say0(`Found myself: ${r.name}, at ${p.x.toFixed(1)}, ${p.y.toFixed(1)} m (fit ${Math.round(r.fit * 100)} %). Follow starts again: walk past me.`);
+          say0(`Found myself: ${r.name}, at ${p.x.toFixed(1)}, ${p.y.toFixed(1)} m (fit ${Math.round(r.fit * 100)} %${r.still ? ', where I was left' : ''}). Follow starts again: walk past me.`);
         } });
-      }
+      };
+      if (guessing) startGuess();
+      // The page's "Where it is" buttons. Only while stopped: everything it knows about the room changes.
+      const emptyMap = () => {
+        saveMap(); if (finder) finder.stop(); finder = null; mapFile = null; guessM = 0; guessFrom = null; toldLost = false; rampList = []; wallList = []; gateList.length = 0; mapPic.at = -1e9;
+        const core = createSlam(slamOpts), odom = benchRef().pose(); core.setPose({ x: 0, y: 0, h: 0 }, odom); slam.swap(core); eyes.moved({ pose: { x: 0, y: 0, h: 0 }, odom }); benchRef().mapMoved();
+      };
+      if (pad.setWhere) pad.setWhere((act, name) => {
+        if (!pad.stopped) return { ok: false, why: 'Press STOP first.' };
+        if (act === 'guess') { emptyMap(); where = null; guessing = true; startGuess(); say0('Working out where I am: drive or lead me around.'); return { ok: true }; }
+        if (act === 'free') { emptyMap(); where = null; guessing = false; say0('Just driving: this map is not saved.'); return { ok: true }; }
+        if (act !== 'new') return { ok: false, why: 'unknown' };
+        const { goodName } = require(path.join(__dirname, '..', 'robot', 'pi', 'spaces.js')); if (!goodName(name)) return { ok: false, why: 'Use 1 to 24 letters, digits, spaces, - or _.' };
+        const root = path.join(deskDir, 'spaces'); let there = []; try { there = fs.readdirSync(root); } catch (_) { /* none yet */ }
+        if (there.some(n => n.toLowerCase() === name.toLowerCase())) return { ok: false, why: `${name} is saved already. Press "Work it out again".` };
+        if (!guessing) emptyMap();   // start afresh. Still working it out = what it drew so far IS this place
+        if (finder) finder.stop(); finder = null; guessing = false; where = name; mapFile = path.join(root, name, 'office-map.json'); savedTurns = -1; saveMap(); say0(`New place: ${name}. Drive or lead me round all of it, the map saves itself.`); return { ok: true };
+      });
       plannerFn = (from, to, extra) => planRoute(slam, from, to, { extra, barriers: wallList, ramps: rampList });
       saveMap = () => {
         if (!slam || !mapFile || slam.turns === savedTurns) return;
         savedTurns = slam.turns;
         fs.mkdirSync(path.dirname(mapFile), { recursive: true });
-        fs.writeFileSync(mapFile + '.tmp', JSON.stringify(slam.toJSON())); fs.renameSync(mapFile + '.tmp', mapFile);
+        const fd = fs.openSync(mapFile + '.tmp', 'w'); try { fs.writeSync(fd, JSON.stringify(slam.toJSON())); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }   // the breaker can go at any moment
+        fs.renameSync(mapFile + '.tmp', mapFile);
       };
       setInterval(() => { try { saveMap(); } catch (e) { console.log('Office map: save failed: ' + e.message); } }, 30000);
     }
@@ -1055,9 +1073,9 @@ function main() {
       onScan: ({ t, pose: P, pts, last }) => {
         if (guessing && finder && P) {
           if (guessFrom) guessM += Math.min(0.5, Math.hypot(P.x - guessFrom.x, P.y - guessFrom.y)); guessFrom = { x: P.x, y: P.y };
-          finder.look(pts, P); if (guessM > 15 && !toldLost) { toldLost = true; say0("I don't know this place yet: 15 m driven and nothing I saved fits. New place? Give it a name with ~/space."); }
+          finder.look(pts, P); if (guessM > 15 && !toldLost) { toldLost = true; say0("I don't know this place yet: 15 m driven and nothing I saved fits. I keep trying. A new place? Press STOP, then \"This is a new place\"."); }
         }
-        if (rec) rec.write(JSON.stringify({ t: +t.toFixed(3), pose: P && { x: +P.x.toFixed(3), y: +P.y.toFixed(3), h: +P.h.toFixed(4) },
+        if (rec && !pad.stopped) rec.write(JSON.stringify({ t: +t.toFixed(3), pose: P && { x: +P.x.toFixed(3), y: +P.y.toFixed(3), h: +P.h.toFixed(4) },
           pts: pts.map(q => [+q.x.toFixed(3), +q.y.toFixed(3)]), state: last && last.state, id: last && last.target ? last.target.id : null }) + '\n');
       } });
     setInterval(() => eyes.step(), 20);

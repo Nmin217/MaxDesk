@@ -1,0 +1,22 @@
+# MaxDesk bench robot (owner, 2026-12-30): the drive program starts by itself whenever the Pi does, and works out where it is.
+# It always starts STOPPED: nothing moves until someone presses Resume on the drive page (port 8792).
+# What it is started with (LiDAR ports, places) is one line in /home/maxdesk/.maxdesk/bench.args.
+# Install: sudo cp robot/pi/systemd/pi-bench.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable pi-bench
+# Not together with the pretend desk (maxdesk-dryrun) or the real desk (maxdesk): they use the same LiDARs and motors.
+[Unit]
+Description=MaxDesk bench robot: drive page, Follow, office map
+After=network.target
+Conflicts=maxdesk.service maxdesk-dryrun.service
+StartLimitIntervalSec=0
+
+[Service]
+User=maxdesk
+WorkingDirectory=/home/maxdesk/MaxDesk
+ExecStart=/bin/sh -c 'exec /usr/bin/node tools/pi_bench.js $(cat /home/maxdesk/.maxdesk/bench.args)'
+Restart=on-failure
+RestartSec=3
+KillMode=control-group
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

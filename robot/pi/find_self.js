@@ -5,6 +5,7 @@
  *
  *   const f = createSelfFinder({ maps: [{ name, saved }] });
  *   f.look(pts, pose)   -> null (not sure yet) | { name, shift: {x, y, h}, fit, wrong, looks }   pts: robot frame; pose: on its own new map
+ *   f.still(pts, pose)  the same, before it has moved: is it still where one of the maps was last left? Nobody moved it while it was off = known at once
  *   applyShift(shift, pose) -> the pose on the saved map
  *   startFinder({ maps, onFound, log }) -> { look(pts, pose), stop() }: the same on its own processor core, never in the way of the control loop
  *
@@ -17,19 +18,25 @@ const { Worker, isMainThread, parentPort, workerData } = require('worker_threads
 const { createFinder } = require('./office_map');
 const { createSlam } = require('./slam');
 
-const RULE = { need: 4, of: 8, stepM: 0.5, fit: 0.75, wrong: 0.1, lead: 0.15, sameM: 0.4, sameRad: 0.14, minPts: 80 };
+const RULE = { need: 4, of: 8, stepM: 0.5, fit: 0.75, wrong: 0.1, lead: 0.15, sameM: 0.4, sameRad: 0.14, minPts: 80, stillFit: 0.7, stillWrong: 0.1 };   // still...: at 1490 wrong spots of the 30 Dec drives it never said yes
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const applyShift = (t, P) => { const c = Math.cos(t.h), s = Math.sin(t.h); return { x: t.x + P.x * c - P.y * s, y: t.y + P.x * s + P.y * c, h: P.h + t.h }; };
 const shiftOf = (P, Q) => { const h = wrap(Q.h - P.h), c = Math.cos(h), s = Math.sin(h); return { x: Q.x - (P.x * c - P.y * s), y: Q.y - (P.x * s + P.y * c), h }; };   // P (own map) is Q (saved map)
 
 function createSelfFinder({ maps, rule = {} }) {
-  const K = { ...RULE, ...rule }, M = maps.map(m => ({ name: m.name, f: createFinder(m.saved) })).filter(m => m.f.rate);
+  const K = { ...RULE, ...rule }, M = maps.map(m => ({ name: m.name, left: m.saved.pose || null, f: createFinder(m.saved) })).filter(m => m.f.rate);
   let win = [];
   // do two shifts put the robot (at P) in the same spot?
   const same = (a, b, P) => { const u = applyShift(a, P), v = applyShift(b, P); return Math.hypot(u.x - v.x, u.y - v.y) < K.sameM && Math.abs(wrap(a.h - b.h)) < K.sameRad; };
   function value(m, t) { let fit = 0, wrong = 0; for (const l of win) { const r = m.f.rate(l.thin, applyShift(t, l.pose)); fit += r.fit; wrong += r.wrong; } return { fit: fit / win.length, wrong: wrong / win.length }; }
   return {
     get empty() { return !M.length; },
+    still(pts, pose) {
+      if (pts.length < K.minPts) return null;
+      const yes = [];
+      for (const m of M) if (m.left) { const r = m.f.near(pts, m.left); if (r.fit >= K.stillFit && r.wrong <= K.stillWrong) yes.push({ name: m.name, shift: shiftOf(pose, r), fit: r.fit, wrong: r.wrong, looks: 1, still: true }); }
+      return yes.length === 1 ? yes[0] : null;
+    },
     look(pts, pose) {
       const last = win[win.length - 1];
       if (!M.length || pts.length < K.minPts || (last && Math.hypot(pose.x - last.pose.x, pose.y - last.pose.y) < K.stepM)) return null;
@@ -51,14 +58,20 @@ function createSelfFinder({ maps, rule = {} }) {
 
 function startFinder({ maps, onFound, log = () => {} }) {
   if (!maps.length) return { look() {}, stop() {} };
-  const w = new Worker(__filename, { workerData: { maps } }); let busy = false, last = null, over = false;
+  const w = new Worker(__filename, { workerData: { maps } }); let busy = false, last = null, over = false, first = null, tries = 0, triedAt = -1e9;
   const stop = () => { over = true; w.terminate(); };
   w.on('message', r => { busy = false; if (r && !over) { stop(); onFound(r); } });
   w.on('error', e => { over = true; log('Finding the place stopped: ' + e.message); });
   w.unref();
   return {
     look(pts, pose) {
-      if (over || busy || pts.length < RULE.minPts || (last && Math.hypot(pose.x - last.x, pose.y - last.y) < RULE.stepM)) return;
+      if (over || busy || pts.length < RULE.minPts) return;
+      first = first || { ...pose };
+      if (tries < 5 && Math.hypot(pose.x - first.x, pose.y - first.y) < 0.1) {   // not moved yet: is it still where it was left? A few tries: someone may be standing in the way
+        if (Date.now() - triedAt > 2000) { triedAt = Date.now(); tries++; busy = true; w.postMessage({ pts, pose, still: true }); }
+        return;
+      }
+      if ((last && Math.hypot(pose.x - last.x, pose.y - last.y) < RULE.stepM)) return;
       busy = true; last = { ...pose }; w.postMessage({ pts, pose });
     },
     stop
@@ -81,7 +94,7 @@ function arrive({ slam, eyes, bench, saved, shift, slamOpts = {}, ramps = [], ba
 
 if (!isMainThread && workerData && workerData.maps && parentPort) {
   const f = createSelfFinder(workerData);
-  parentPort.on('message', m => parentPort.postMessage(f.look(m.pts, m.pose)));
+  parentPort.on('message', m => parentPort.postMessage(m.still ? f.still(m.pts, m.pose) : f.look(m.pts, m.pose)));
 }
 
 module.exports = { createSelfFinder, startFinder, swapSlam, arrive, applyShift, shiftOf, RULE };

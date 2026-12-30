@@ -32,6 +32,15 @@ for (const [name, start, stops] of [['near the start, turned right round', { x: 
   r.pad.goto = { frame: 'map', x: 4.4 - S1.x, y: -6.4 - S1.y }; r.run(0.04); r.run(50, () => !!r.bench.status().summonMap); const q = r.world.pose;
   assert.ok(Math.hypot(q.x - 4.4, q.y + 6.4) < 0.7 && !r.world.contacts, `sent to 4.4,-6.4, got to ${q.x.toFixed(1)},${q.y.toFixed(1)}`); console.log(`     found after ${m.toFixed(1)} m, fit ${hit.fit.toFixed(2)}`);
 });
+const nearPts = r => r.eyes.guard().pts.filter(q => Math.hypot(q.x, q.y) < 4);
+test('switched off and on, not moved: knows at once, without driving; moved 1 m or turned: does not say so', () => {
+  const at = office.rig.world.pose; let r = sim.rig({ units: UNITS, room: OFFICE, start: { x: at.x, y: at.y, heading: at.heading }, follow: true, seed: 9 }); r.run(1);
+  const hit = createSelfFinder({ maps: both }).still(nearPts(r), r.bench.mapPose()); assert.ok(hit && hit.name === 'Office' && hit.still, 'knows');
+  arrive({ slam: r.slam, eyes: r.eyes, bench: r.bench, saved: office.saved, shift: hit.shift, slamOpts: { size: 30, mapRange: 6, matchPoints: 500 } }); r.run(1);
+  const a = real(r, S1), b = r.bench.mapPose(); assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 0.12, 'at the right spot');
+  for (const [dx, dy, dh] of [[1, 0, 0], [0, -1, 0], [0.7, -0.7, 0], [0, 0, 1.57], [0, 0, 3.14]]) { r = sim.rig({ units: UNITS, room: OFFICE, start: { x: at.x + dx, y: at.y + dy, heading: at.heading + dh }, follow: true, seed: 9 }); r.run(1);
+    assert.equal(createSelfFinder({ maps: both }).still(nearPts(r), r.bench.mapPose()), null, `${dx},${dy},${dh}`); }
+});
 const FAR = [[4.8, -3.4], [8, -3], [12.6, -3.2], [12.4, -6.4], [8.4, -6.2]];
 test('a place it never saved: does not claim to know it', () => { const { hit, m } = lost(SHOP, { x: 2.5, y: -6.8, heading: 0.4 }, FAR, [both[0]]); assert.ok(m > 8, 'drove ' + m.toFixed(1)); assert.equal(hit, null); });
 test('the mirror image of a saved place: does not claim to know it', () => { const { hit, m } = lost(flip(OFFICE), { x: 3, y: -4, heading: 0.4 }, [[6, -2.4], [9.2, -5], [6.6, -6.4], [2.6, -5.6]], both); assert.ok(m > 8, 'drove ' + m.toFixed(1)); assert.equal(hit, null); });

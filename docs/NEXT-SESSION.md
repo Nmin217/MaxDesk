@@ -9,6 +9,10 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-30: floor driving, UWB
 
+- **Starts by itself after every reboot and keeps guessing until it knows (owner's request).** `pi-bench.service` (`robot/pi/systemd/`), started with the line in `~/.maxdesk/bench.args`; always STOPPED until Resume. The pretend desk (`maxdesk-dryrun`)
+  no longer starts at boot: `sudo systemctl disable pi-bench; sudo systemctl enable maxdesk-dryrun` turns that round. Not moved while off = it knows at once (0 wrong of ~1490 wrong spots tried). The drive page has "Where it is": Work it out again /
+  This is a new place / Just driving. First floor try of "guess" had failed because the robot was in Moving, which never guessed; run on that drive afterwards it finds itself in 1.5-2.5 m outside the field. The far part of the field
+  (x -6 to -14) does not match the saved map (fit 0.3-0.5): map it again.
 - **Guesses where it is (owner: "can we have it guess where it's at"): `~/space Guess` on the Pi, `--space-guess Refinery,MIE` in `tools/pi_bench.js` (`robot/pi/find_self.js`).** Starts on an empty, never-saved map, drives as always, compares with the saved
   places every half metre on its own core, says "Found myself" and carries on with that map. Recorded drives of 30 Dec: 20 right, 0 wrong, also with a mirrored map as decoy; 1.5-2 m in the open, up to ~10 m in the field, sometimes not at all there.
   Until then ramps count as walls. Main and Test are older maps of the same building, so they are left out. Follow starts again when it finds itself. Not tried on the floor yet.
