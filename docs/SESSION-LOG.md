@@ -4,6 +4,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-30
+- **Still ~1 s after letting go (owner):** the SPARK helper holds the drive motors to 18 % power = 0.84 m/s, whatever the page's Drive speed said, while the command ran up to 2.2; braking started from the 2.2. Now it
+  brakes from the speed the wheels really have, and the page shows 0.80 as the most. `--full-power` lifts the cap: NOT used, owner to decide. The pretend motors now have the cap too. On the robot (run24), not yet judged.
 - **Letting go of the keys was slow to stop at high speed:** the page went silent on key-up, so the robot kept the old speed 0.3 s until its dead-man noticed. Now the page says "let go" at once and for 1.3 s more, and the robot brakes at 3 m/s2 with
   the wheels steered. The 0.3 s dead-man stays for a lost connection. Sim and page tested; on the robot (run23), not yet judged by the owner.
 - **UWB tracking, robot side (`docs/UWB.md`):** follows only whoever carries a tracker board or, later, an iPhone; COME TO ME button. Laptop only: no boards bought, no iPhone app. The desk's user has an iPhone and a Mac.

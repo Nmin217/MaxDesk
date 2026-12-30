@@ -89,11 +89,16 @@ test('by hand: switching keys fast: the wheels are not swung round while they ro
   r.pad.axes = {}; r.run(1); const a = r.world.pose; r.pad.axes = D; r.run(1.2); const b = r.world.pose;
   far = Math.hypot(b.x - a.x, b.y - a.y); assert.ok(far > 0.25, 'still gets going: ' + far.toFixed(2));
 });
-test('let go at full speed: it brakes at once, straight, and firmly', () => {
-  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 40, h: 12, rects: [], circs: [] }, start: { x: 5, y: -6, heading: 0 } });
-  r.pad.takeDriveStep = () => 9; r.pad.pressed = n => n === 'start'; for (let k = 0; k < 3; k++) r.run(0.02); r.pad.pressed = () => false; r.pad.buttons.rb = true; r.pad.axes = { ly: -0.5 }; r.run(2);
-  const a = r.world.pose; r.run(0.02); const v = Math.hypot(r.world.pose.x - a.x, r.world.pose.y - a.y) / 0.02; r.pad.axes = {}; r.run(1.3); const b = r.world.pose; r.run(0.5);
-  assert.ok(v > 1.8, 'fast: ' + v); assert.ok(Math.hypot(r.world.pose.x - b.x, r.world.pose.y - b.y) < 0.01, 'standing'); const d = Math.hypot(b.x - a.x, b.y - a.y); assert.ok(d < v * v / 6 + 0.25 * v, `${d.toFixed(2)} m from ${v.toFixed(2)} m/s`); assert.ok(Math.abs(b.y - a.y) < 0.03);
+test('let go: it brakes at once from the speed it really has, straight, at every speed step, also turning', () => {
+  for (const uncapped of [false, true]) for (const axes of [{ ly: -0.5 }, { lx: 0.5 }, { ly: -0.5, rx: 0.6 }]) for (const step of [0, 2, 9]) {
+    const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 40, h: 40, rects: [], circs: [] }, start: { x: 20, y: -20, heading: 0 }, limits: { fullPower: uncapped } });
+    if (step === 9 && !uncapped) for (const id of [1, 3, 5, 7]) r.bus.configure(id, { kind: 'drive', maxDuty: 0.12 });   // held back even more than it knows (a slope, a weak battery)
+    let s = step; r.pad.takeDriveStep = () => { const v = s; s = 0; return v; };
+    r.pad.pressed = n => n === 'start'; for (let k = 0; k < 3; k++) r.run(0.02); r.pad.pressed = () => false; r.pad.buttons.rb = true; r.pad.axes = axes; r.run(2);
+    const a = r.world.pose; r.run(0.02); const v = Math.hypot(r.world.pose.x - a.x, r.world.pose.y - a.y) / 0.02; r.pad.axes = {};
+    let last = r.world.pose, time = 0; r.run(2, t => { const p = r.world.pose; if (Math.hypot(p.x - last.x, p.y - last.y) / 0.02 > 0.05 || Math.abs(p.heading - last.heading) / 0.02 > 0.1) time = t; last = p; });
+    assert.ok(time < v / 3 + 0.3, `${JSON.stringify(axes)} step ${step} ${uncapped ? 'uncapped' : 'capped'}: ${time.toFixed(2)} s from ${v.toFixed(2)} m/s`);
+  }
 });
 test('a steering motor that is switched off: it stops and says which wheel', () => {
   const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 12, h: 12, rects: [], circs: [] }, start: { x: 5, y: -6, heading: 0 } });

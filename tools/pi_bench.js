@@ -216,21 +216,28 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   let driveStep = 0, handOff = null, handH = 0, handTurnAt = -1e9, holdH = null, steerErr = 0;   // hand-driving top speed; how far the held direction is off the front (rad)
   // The eased command (hand driving and tap-to-go): at most accelMS2 change a second, turning eased the same way. It is kept
   // as a direction across the ROOM, so it goes straight while the robot turns under it.
-  let cartV = { x: 0, y: 0, w: 0 }, cartT = null, cartH = 0;
+  let cartV = { x: 0, y: 0, w: 0 }, cartT = null, cartH = 0, rolling = { vx: 0, vy: 0, omega: 0 };   // rolling: measured by the wheels
   function ease(t, want, stopMove, stopTurn, brake = 1) {
     const dt = cartT === null ? 0.02 : Math.max(0, Math.min(0.1, t - cartT)), old = cartT === null || t - cartT > 0.3;
     if (old) cartV = { x: 0, y: 0, w: 0 };   // was doing something else: start from standing
     else { const d = pose.h - cartH, c = Math.cos(d), s = Math.sin(d); cartV = { x: cartV.x * c + cartV.y * s, y: -cartV.x * s + cartV.y * c, w: cartV.w }; }
     cartT = t; cartH = pose.h;
+    // Slowing down starts from the speed the wheels really have. They may lag far behind (power cap, a slope, a weak battery): braking from
+    // the speed it only wanted, nothing happened for half a second after letting go (2026-12-30: wanted 2.2 m/s, rolled 0.84).
+    const v0 = Math.hypot(cartV.x, cartV.y), real = Math.hypot(rolling.vx, rolling.vy);
+    if (Math.hypot(want.x, want.y) < v0 - 0.02 && real < v0) { cartV.x *= real / v0; cartV.y *= real / v0; }
+    if (Math.abs(want.w) < Math.abs(cartV.w) - 0.02) cartV.w = Math.sign(cartV.w) * Math.min(Math.abs(cartV.w), Math.abs(rolling.omega));
     const dv = DRIVE_SPEED.accelMS2 * brake * dt, ex = want.x - cartV.x, ey = want.y - cartV.y, e = Math.hypot(ex, ey), kk = e > dv ? dv / e : 1;
     cartV = { x: cartV.x + ex * kk, y: cartV.y + ey * kk, w: cartV.w + Math.max(-dv * 3, Math.min(dv * 3, want.w - cartV.w)) };
     if (stopMove) cartV = { ...cartV, x: 0, y: 0 };   // a wall stop never eases
     if (stopTurn) cartV.w = 0;
     return cartV;
   }
-  const driveTop = () => Math.min(S.WHEEL_FREE_SPEED, DRIVE_SPEED.steps[driveStep]);
   const maxOmega = maxSpeed / Math.max(0.05, ...mods.map(m => Math.hypot(m.x, m.y)));
-  const maxDuty = Math.min(1, L.maxDrivePercent * 1.2);   // helper-side cap, a little above the speed cap for the loop
+  // Helper-side power cap, a little above the speed cap. It holds the wheels to ~0.8 m/s whatever the page's Drive speed says, so the page
+  // must not promise more (2026-12-30: it said 4.46). --full-power lifts it for hand driving.
+  const maxDuty = L.fullPower ? 1 : Math.min(1, L.maxDrivePercent * 1.2), capSpeed = maxDuty * S.WHEEL_FREE_SPEED;
+  const driveTop = () => Math.min(capSpeed, DRIVE_SPEED.steps[driveStep]);
   for (const m of mods) {
     bus.configure(m.driveId, { kind: 'drive', currentLimitA: L.benchDriveCurrentA, idleMode: 'brake', maxDuty });
     bus.configure(m.turnId, { kind: 'turn', currentLimitA: L.turnCurrentA, idleMode: 'brake' });
@@ -421,6 +428,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       return { speed: d && d.ageMs < STALE_MS && Number.isFinite(d.velocityRpm) ? d.velocityRpm * S.DRIVE_VELOCITY_FACTOR : 0, angle: Number.isFinite(a) ? a : 0 }; });
     const cs = kin.toChassisSpeeds(st);
     if (![cs.vx, cs.vy, cs.omega].every(Number.isFinite)) return;
+    rolling = cs;
     const c = Math.cos(pose.h), sn = Math.sin(pose.h);
     pose.x += (cs.vx * c - cs.vy * sn) * dt; pose.y += (cs.vx * sn + cs.vy * c) * dt; pose.h += cs.omega * dt;
   }
@@ -584,8 +592,9 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       if (summon && (MODES[mode] !== 'Follow' || pad.stopped)) { summon = null; say('Summon cancelled.'); }
       const dd = pad.takeDriveStep ? pad.takeDriveStep() : 0;   // Drive slower / faster on the page (hand driving)
       if (dd) {
-        driveStep = Math.max(0, Math.min(DRIVE_SPEED.steps.length - 1, driveStep + dd));
-        say(`Drive speed ${driveTop().toFixed(2)} m/s${driveStep === DRIVE_SPEED.steps.length - 1 ? ' (FULL speed: the wall stop brakes from far away; mind people)' : driveStep === 0 ? ' (normal)' : ''}.`);
+        const most = DRIVE_SPEED.steps.findIndex(v => v >= capSpeed - 1e-6);
+        driveStep = Math.max(0, Math.min(most < 0 ? DRIVE_SPEED.steps.length - 1 : most, driveStep + dd));
+        say(`Drive speed ${driveTop().toFixed(2)} m/s${DRIVE_SPEED.steps[driveStep] > capSpeed ? ' (the most it can do: the motors are held to low power)' : driveStep === DRIVE_SPEED.steps.length - 1 ? ' (FULL speed: the wall stop brakes from far away; mind people)' : driveStep === 0 ? ' (normal)' : ''}.`);
       }
       const sd = pad.takeSpeedStep ? pad.takeSpeedStep() : 0;   // Slower / Faster on the page: 0.05 m/s a press
       if (sd && followSpeed) {
@@ -901,7 +910,7 @@ function main() {
   const autoS = argv.includes('--follow-auto') ? (untilStop ? Infinity : Math.min(600, Math.max(5, +opt('--follow-auto', '120') || 120))) : 0;
   if (autoS && !follow) { console.error('--follow-auto needs --follow-lidar <port>'); process.exit(2); }
 
-  const bench = createBench({ bus, pad, now, modules: mods, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, guard: guardFn, followReset: followResetFn, needPage: untilStop, followPick: followPickFn, followSpeed: followSpeedFn,
+  const bench = createBench({ bus, pad, now, modules: mods, limits: { fullPower: argv.includes('--full-power') }, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, guard: guardFn, followReset: followResetFn, needPage: untilStop, followPick: followPickFn, followSpeed: followSpeedFn,
     poseSource: slam ? mapPoseNow : null, planner: plannerFn, uwb });
   odomFn = () => bench.pose();
   poseFn = () => (slam ? mapPoseNow() : null) || bench.pose();

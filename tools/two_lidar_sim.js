@@ -25,7 +25,7 @@ const rect = (x, y, w, h) => ({ x0: x, x1: x + w, y0: y, y1: y + h });
 const ROOM = { w: 9, h: 6, rects: [rect(3.6, -3.9, 1.6, 1.6), rect(7.6, -1.2, 1.4, 1.2), rect(0, -6, 1.2, 0.5), rect(6.6, -5.2, 0.4, 0.4)], circs: [{ x: 2.2, y: -1.2, r: 0.1 }] };
 
 /** believed: where the SOFTWARE thinks the units are (default: where they are), to try a wrong mounting. */
-function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2, y: -3, heading: 0 }, follow = false, seed = 1, lateS = [0.05, 0.05], mapSize = 30, skew = null, roll = null, tags = null }) {
+function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2, y: -3, heading: 0 }, follow = false, seed = 1, lateS = [0.05, 0.05], mapSize = 30, skew = null, roll = null, tags = null, limits = {} }) {
   const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8], logLimit: 100 });
   const modules = BENCH_MODULES.map(m => ({ ...m, angleOffset: -m.zeroPointsDeg * Math.PI / 180 }));
   // 10 turns a second each, the second half a turn out of step; lateS = how long each scan takes to arrive
@@ -42,7 +42,7 @@ function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2,
   const uwb = tags ? pi('uwb_tag').createUwb({ anchors: tags, now, pose: () => (bench ? bench.mapPose() : null) }) : null;
   if (uwb) { bf.setTag(() => uwb.where()); pad.takeUwb = () => { const v = pad.uwb; pad.uwb = null; return v || null; }; }
   const eyes = createBenchEyes({ units: believed, rays: n => scans[n] || null, now, odom: () => (bench ? bench.pose() : null), bf, slam });
-  bench = createBench({ bus, pad, now, print: m => lines.push(m), follow: eyes.follow, followRoll: true, autoFollow: follow, guard: eyes.guard,
+  bench = createBench({ bus, pad, now, limits, print: m => lines.push(m), follow: eyes.follow, followRoll: true, autoFollow: follow, guard: eyes.guard,
     followReset: eyes.resetFollow, followPick: id => bf.pick(id), followSpeed: { get: () => bf.maxSpeed, set: v => bf.setMaxSpeed(v) },
     poseSource: eyes.mapPose, planner: (a, b, extra) => planRoute(slam, a, b, { extra }), uwb });
   let closest = Infinity;

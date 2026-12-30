@@ -58,6 +58,7 @@ function createFakeSparkBus({ ids = [], busVolts = 12.6, logLimit = Infinity } =
         if (d.kind === 'drive') {
           let want = enabled && d.target !== null ? d.target : 0;
           if (d.faults.backwards) want = -want;
+          const top = 5676 * (d.cfg && d.cfg.maxDuty !== undefined ? d.cfg.maxDuty : 1); want = Math.max(-top, Math.min(top, want));   // the power cap, as in spark_can.py
           const before = d.rpm;
           if (d.faults.jammed) d.rpm = 0; else d.rpm += (want - d.rpm) * Math.min(1, dt / DRIVE_TAU_S);
           d.rot += d.rpm / 60 * dt;

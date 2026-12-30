@@ -525,6 +525,12 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     step(Math.round(1.5 / DT), { kb: true, buttons: { rb: true, lb: true }, axes: { lx: 0, ly: -0.5, rx: 0, ry: 0 } });
     assert.ok([1, 3, 5, 7].some(id => Math.abs(bus.status(id).velocityRpm || 0) > 50), 'pushes forward');
   });
+  test('drive speed without --full-power: the page never promises more than the motors are allowed', () => {
+    const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] }), pad = fakePad(), lines = []; let d = 9; pad.takeDriveStep = () => { const v = d; d = 0; return v; };
+    const bench = createBench({ bus, pad, now: () => bus.time, print: l => lines.push(l) }); bus.step(DT); bench.step();
+    assert.equal(bench.status().driveSpeed, 0.8); assert.ok(lines.some(l => /most it can do/.test(l)));
+    d = -1; bus.step(DT); bench.step(); assert.equal(bench.status().driveSpeed, 0.67, 'one tap slower is slower');
+  });
   test('drive speed: Faster up to full speed eases up (no jolt) and still stops short of a wall far ahead', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');
     let t = 0;
@@ -533,7 +539,7 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     let bench;
     // a wall 25 m ahead in the room; the guard sees it robot-relative
     const guard = () => { const P = bench.pose(), pts = []; for (let y = -3; y <= 3; y += 0.05) pts.push({ x: 25 - P.x, y: y - P.y }); return { pts, ageS: 0 }; };
-    bench = createBench({ bus, pad, now: () => t, print: () => {}, follow: () => null, followRoll: true, autoFollow: true, needPage: true, guard });
+    bench = createBench({ bus, pad, now: () => t, print: () => {}, follow: () => null, followRoll: true, autoFollow: true, needPage: true, guard, limits: { fullPower: true } });
     const fwd = { kb: true, buttons: { rb: true }, axes: { lx: 0, ly: -1, rx: 0, ry: 0 } };
     let maxV = 0, lastX = 0, maxJump = 0, prevV = 0;
     const step = (n, msg) => { for (let i = 0; i < n; i++) { t += DT; pad.pageSeen(); if (msg) pad.feed(msg); bus.step && bus.step(DT); bench.step();
