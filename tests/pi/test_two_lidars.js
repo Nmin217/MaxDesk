@@ -40,6 +40,13 @@ test('two LiDARs while turning: the older scan is moved, so a thing both see is 
   for (const p of s.eyes.guard().pts) { near(p.x, x, 1e-9, 'x'); near(p.y, y, 1e-9, 'y'); }
   assert.equal(s.steps.length, 1, 'Follow and the map step once per scan of the first');
 });
+// 30 Dec, real robot: the second one sticks out 3 in past the frame; the first saw it and the robot refused to turn.
+test('two LiDARs: one sticking out past the frame is not an obstacle, a thing beside it is', () => {
+  const units = [{ ...sim.FIRST }, { ...sim.SECOND, x: -0.227, y: -0.314 }], O = { x: 0, y: 0, h: 0 }, p = (u, x, y) => [u.x, u.y, x, y, true];
+  const scans = { first: [p(units[0], -0.21, -0.31), p(units[0], -0.28, -0.33), p(units[0], -0.23, -0.45), p(units[0], 2, 0)], second: [p(units[1], 0.22, 0.23), p(units[1], -2, 0)] };
+  const eyes = createBenchEyes({ units, rays: n => scans[n], now: () => 0, odom: () => O, bf: { step: () => null, reset() {} } }); eyes.step();
+  assert.deepEqual(eyes.guard().pts.map(q => [+q.x.toFixed(2), +q.y.toFixed(2)]), [[-0.23, -0.45], [2, 0], [-2, 0]]);
+});
 // 28 Dec: swerve driving. By hand: forward + turn at once. Tap-to-go: no stopping to turn first.
 function byHand(car) {
   const r = sim.rig({ units: [sim.FIRST], room: { w: 12, h: 9, rects: [], circs: [] }, start: { x: 2, y: -4.5, heading: 0 } });

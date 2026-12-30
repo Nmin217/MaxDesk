@@ -55,7 +55,8 @@ function createBenchEyes({ units, rays, now, odom = () => null, bf, slam = null,
     if (!any) return false;
     // all points, robot frame now; with two LiDARs without the robot itself (they see each other's side of the frame)
     let all = eye[0].pts;
-    if (two) all = eye.flatMap(e => { const mv = mover(e.O, O); return e.pts.filter(q => Math.abs(q.x) > half || Math.abs(q.y) > half)
+    if (two) all = eye.flatMap(e => { const mv = mover(e.O, O); return e.pts.filter(q => (Math.abs(q.x) > half || Math.abs(q.y) > half) && !units.some(u => Math.hypot(q.x - u.x, q.y - u.y) < 0.08))   // a unit may stick out past the frame
+     
       .map(q => { const p = mv(q.x, q.y), o = mv(q.ox, q.oy); return { x: p.x, y: p.y, ox: o.x, oy: o.y }; }); });
     const at = ramps.length ? mapPose() : null;
     let mapPts = all;
