@@ -63,6 +63,7 @@
 const path = require('path');
 const { lookahead } = require('../robot/pi/map_plan');
 const { createThrough } = require('../robot/pi/opening');
+const { createLead, BENCH } = require('../robot/pi/lead_side');
 const S = require(path.join(__dirname, '..', 'robot', 'pi', 'swerve.js'));
 
 // The four-module square frame, the same as firmware/module-test Constants.kModules. Keep the two in step.
@@ -366,24 +367,14 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     const top = Math.min(0.3, 0.4 * speed); return Math.abs(e) < 0.02 ? 0 : Math.max(-top, Math.min(top, 2 * e));
   }
 
-  // In OPEN space only (owner's choice, 2026-12-30: it came at them corner first): turn the nearest flat side the way it goes, an eighth of a
-  // turn at most at a time, while it drives on. Open = nothing within openM of its middle, nor of the spot 1 m ahead (but the person); and going the same way for a second.
-  let square = null, dirs = [];
-  const SQUARE = { openM: 1.0, keepM: 0.85, startRad: 0.3, doneRad: 0.05, steadyRad: 0.2, maxRadS: 0.4 };
-  const toSide = a => a - Math.round(a / (Math.PI / 2)) * Math.PI / 2;   // how far a direction is off the nearest side
-  function squareUp(t, vx, vy, g, who) {   // -> turning speed, or null = just keep facing
-    const h = curPose().h, a = Math.atan2(vy, vx), room = S.wrapAngle(h + a);
-    dirs = dirs.filter(q => q.t > t - 1); dirs.push({ t, a: room });
-    let near = Infinity; if (g) for (const q of g.pts) if (!who || Math.hypot(q.x - who.x, q.y - who.y) > 0.5) near = Math.min(near, Math.hypot(q.x, q.y), Math.hypot(q.x - Math.cos(a), q.y - Math.sin(a)));   // here, and 1 m further on
-    if (!g || t - handTurnAt < QE.keepS || Math.hypot(vx, vy) < 0.05 || near < (square === null ? SQUARE.openM : SQUARE.keepM)) { if (square !== null) { square = null; faceH = h; } return null; }
-    if (square === null) {
-      const steady = t - dirs[0].t > 0.9 && dirs.every(q => Math.abs(S.wrapAngle(q.a - room)) < SQUARE.steadyRad);
-      if (!steady || Math.abs(toSide(a)) < SQUARE.startRad) return null;
-      square = S.wrapAngle(h + toSide(a));
-    } else { const off = toSide(S.wrapAngle(room - square)); if (Math.abs(off) > 0.17) square = S.wrapAngle(square + off); }
-    const e = S.wrapAngle(square - h); faceH = h;
-    if (Math.abs(e) < SQUARE.doneRad) { faceH = square; square = null; return null; }
-    return Math.max(-SQUARE.maxRadS, Math.min(SQUARE.maxRadS, 1.5 * e));
+  // With room to turn: its FRONT goes first (owner, 2026-12-30, lead_side.js), while it drives on. No room = it slides as it stands.
+  const lead = createLead(BENCH);
+  function leadFront(t, vx, vy, g, who) {   // -> turning speed, or null = just keep facing
+    const h = curPose().h, was = lead.turning;
+    if (t - handTurnAt < QE.keepS) { if (was) faceH = h; lead.reset(); return null; }
+    const r = lead.step(t, { h, vx, vy, pts: g ? g.pts : null, who });
+    if (r.w !== null || (was && r.goal === null)) faceH = h; else if (r.goal !== null) faceH = r.goal;
+    return r.w;
   }
 
   // Too slow to roll (the wall stop left next to nothing): keep the wheels where they are instead of swinging them about (2026-12-30).
@@ -405,7 +396,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       qe.last = t;
     } else if (qe) qe.held = false;
     if (!qe) return false;
-    const e = S.wrapAngle(qe.goal - h), done = () => { qe = null; faceH = h; square = null; };
+    const e = S.wrapAngle(qe.goal - h), done = () => { qe = null; faceH = h; lead.reset(); };
     handTurnAt = t;
     if (!qe.held && (Math.abs(e) < QE.endRad || e * qe.dir < 0 || t - qe.last > QE.giveUpS)) { done(); return false; }
     let w = qe.held ? qe.dir * QE.maxRadS : Math.sign(e) * Math.max(QE.minRadS, Math.min(QE.maxRadS, 2.5 * Math.abs(e)));
@@ -499,7 +490,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     const d = detour(t, b), a = d === null ? b : d, v = !sees(a) ? 0 : d === null ? want : 0.7 * want;
     let vx = v * Math.cos(a), vy = v * Math.sin(a);
     if (v < 1e-6) { const u = slideInstead(t, b, want, true); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
-    if (slides()) { const q = d !== null || dist < 1 ? null : squareUp(t, vx, vy, G, null); w = q === null ? keepFacing(Math.hypot(vx, vy)) : q; }
+    if (slides()) { const q = d !== null || dist < 1 ? null : leadFront(t, vx, vy, G, null); w = q === null ? keepFacing(Math.hypot(vx, vy)) : q; }
     const g = guarded(t, vx, vy, w);
     ({ x: vx, y: vy, w } = ease(t, { x: vx * g.k, y: vy * g.k, w: w * g.kw }, g.k === 0, g.kw === 0));
     const moving = Math.hypot(vx, vy) > 0.02 || Math.abs(w) > 0.05;
@@ -756,7 +747,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         say(`=== Enabled: ${MODES[mode]} ===`);
         holdAngle = 0;
         if (MODES[mode] === 'Self test') startTests(t);
-        if (MODES[mode] === 'Follow' && followReset) { followReset(); through.reset(); round = null; faceH = square = qe = null; going = false; noWayUntil = -1e9; swaps = []; followAngles = null; say('Follow: looking for someone (walk past within 3 m).'); }
+        if (MODES[mode] === 'Follow' && followReset) { followReset(); through.reset(); round = null; faceH = qe = null; lead.reset(); going = false; noWayUntil = -1e9; swaps = []; followAngles = null; say('Follow: looking for someone (walk past within 3 m).'); }
       } else if (!want && enabled) {
         enabled = false;
         for (const m of mods) { bus.setVelocity(m.driveId, 0); }
@@ -845,7 +836,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
               else if (d !== null && boxed) vx = vy = 0;   // no way round: stand still, don't rock
               else if (d !== null) { vx = 0.7 * want * Math.cos(d); vy = 0.7 * want * Math.sin(d); }
               if (Math.hypot(vx, vy) < 1e-6 && Math.abs(w) > 0) { const u = slideInstead(t, b, want, false); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
-              if (slide) { const q = way || d !== null ? null : squareUp(t, vx, vy, gR, f.target); w = q === null ? keepFacing(Math.hypot(vx, vy)) : q; }
+              if (slide) { const q = way || d !== null ? null : leadFront(t, vx, vy, gR, f.target); w = q === null ? keepFacing(Math.hypot(vx, vy)) : q; }
               const g = guarded(t, vx, vy, w);
               vx *= g.k; vy *= g.k; w *= g.kw;
               if (creeps(vx, vy, w)) { stallCheck(t, 0, 0) || mods.forEach(m => bus.setVelocity(m.driveId, 0)); }
@@ -877,7 +868,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         // The robot's own turning only counts while it is told to turn (and 0.5 s after): the wheels' heading creeps when one side
         // rolls a little faster, and driving plain forward the wheels crept 22 deg to the right on the floor (2026-12-30).
         if (Math.abs(w) > 0) handTurnAt = t;
-        faceH = square = round = null;   // driven by hand: Follow keeps that heading, however small the turn, and starts afresh
+        faceH = round = null; lead.reset();   // driven by hand: Follow keeps that heading, however small the turn, and starts afresh
         if (!mag || !k) handOff = null; else if (handOff === null || pad.car) handOff = 0; else if (t - handTurnAt < 0.5) handOff -= pose.h - handH;
         handH = pose.h;
         // Not told to turn: keep facing the way it faces, by the LiDAR map (--map). The wheels can't feel a slow turn: sliding 2 m
@@ -916,7 +907,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     get mode() { return MODES[mode]; },
     tell: m => say(m),
     /** The office map was changed for another one: forget everything kept in the old map's metres. */
-    mapMoved() { hidden.length = 0; moveLog = []; summon = round = backoff = null; faceH = square = qe = holdH = null; dirs = []; going = false; swaps = []; through.reset(); if (followReset) followReset(); followAngles = null; },
+    mapMoved() { hidden.length = 0; moveLog = []; summon = round = backoff = null; faceH = qe = holdH = null; lead.reset(); going = false; swaps = []; through.reset(); if (followReset) followReset(); followAngles = null; },
     // For the laptop page: what mode, enabled or not, what the sticks do, the last few messages, the wheel angles.
     status() {
       return { mode: MODES[mode], modeNum: mode + 1, modes: MODES.length, enabled, help: MODE_HELP[MODES[mode]] || '',

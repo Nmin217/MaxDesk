@@ -9,6 +9,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-30: floor driving, UWB
 
+- **Front first (owner, 30 Dec 16:55): "can it drive with its front side with this bench, and the final one with the narrow side most of the time, but with space the 48 in side as front".** New `robot/pi/lead_side.js`: Follow and Summon bring the bench's FRONT round while driving, only with 1 m clear round its middle (now and 1 m further on);
+  tighter = it slides as it stands, as before; Q/E holds your heading for 20 s. The `DESK` rule is in the same file, tested (narrow end; the 48 in front with 1.9 m clear for the next 3 m; narrow again before a hall) but not wired to anything yet. The desk app's planner already prefers a narrow end first (`ALIGN_PEN`); 48-in-front in big rooms is not in it.
 - **"The map doesn't show us anymore" + "it looks like it slides down on the right" (30 Dec 16:45, first MIE drive).** The map was a fixed 60 x 60 m; the MIE building is longer (~70 m), so the robot ran off it. Now it grows by itself to 160 m (`slam.js` `grow`), Go to plans on it, and it is saved in the
   background. The heading also crept ~12 deg over the drive, so the hall bent and came out twice: now each turn's wall direction is held to the walls' direction at the start (`square`; only maps started from now on, saved ones without `axis` go on as before). Assumes square corners. Replayed drive: one straight hall, end fit 97 %.
   INSTALLED 16:55 with the rebuilt, level map; old one in `~/maxdesk-backup-mie-1649` on the Pi. The test for the bend does not reproduce the real bend, the replay is the proof.
