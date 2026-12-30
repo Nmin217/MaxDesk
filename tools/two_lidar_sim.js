@@ -43,7 +43,7 @@ function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2,
     followReset: eyes.resetFollow, followPick: id => bf.pick(id), followSpeed: { get: () => bf.maxSpeed, set: v => bf.setMaxSpeed(v) },
     poseSource: eyes.mapPose, planner: (a, b, extra) => planRoute(slam, a, b, { extra }) });
   let closest = Infinity;
-  const r = { world, bench, pad, slam, eyes, lines, silent, scans, speed: v => bf.setMaxSpeed(v),
+  const r = { world, bench, bus, pad, slam, eyes, lines, silent, scans, speed: v => bf.setMaxSpeed(v),
     /** the real position in the map's frame (the map starts at the start pose) */
     truth() { const p = world.pose, c = Math.cos(start.heading), s = Math.sin(start.heading), dx = p.x - start.x, dy = p.y - start.y; return { x: dx * c + dy * s, y: -dx * s + dy * c }; },
     toMap(x, y) { const c = Math.cos(start.heading), s = Math.sin(start.heading), dx = x - start.x, dy = y - start.y; return { x: dx * c + dy * s, y: -dx * s + dy * c }; },

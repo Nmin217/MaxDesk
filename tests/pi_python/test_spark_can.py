@@ -203,6 +203,32 @@ class TestLoops(unittest.TestCase):
             self.assertIn('backwards', r.lines[-1]['dev']['2']['faults'][-1])
             self.assertEqual(r.sim.devs[2]['duty'], 0.0)
 
+    def test_a_target_that_keeps_moving_away_does_not_switch_a_good_wheel_off(self):
+        # 2026-12-30: quick key changes; the target ran round faster than the wheel, the runaway guard switched it off.
+        for speed in (1.0, 2.0, 2.6, -2.6, 6.0):   # turns a second; the pretend wheel does 2 at full steering power
+            r = Rig(ids=(2,))
+            r.cfg(2, 'turn')
+            r.run(4.0, every=lambda: (r.h.command({'op': 'hb', 'on': True}), r.h.command({'op': 'pos', 'id': 2, 'v': (r.sim.t * speed) % 1})))
+            self.assertIsNone(r.h.devs[2].fault, speed)
+        # and keys mashed at random
+        import random
+        rnd, r, tgt = random.Random(3), Rig(ids=(2,)), [0.0]
+        r.cfg(2, 'turn')
+        for _ in range(60):
+            tgt[0] = rnd.random()
+            r.run(0.05 + rnd.random() * 0.3, every=lambda: (r.h.command({'op': 'hb', 'on': True}), r.h.command({'op': 'pos', 'id': 2, 'v': tgt[0]})))
+        self.assertIsNone(r.h.devs[2].fault)
+
+    def test_a_jammed_wheel_still_trips_the_guard(self):
+        r = Rig(ids=(2,), angles={2: 0.0})
+        r.cfg(2, 'turn')
+        step = r.sim.step
+        def jammed(dt):
+            step(dt); r.sim.devs[2]['angle'] = 0.0
+        r.sim.step = jammed
+        r.run(2.0, every=lambda: (r.h.command({'op': 'hb', 'on': True}), r.h.command({'op': 'pos', 'id': 2, 'v': 0.3})))
+        self.assertIn('jammed', r.h.devs[2].fault)
+
     def test_duty_mode_for_the_direction_check(self):
         r = Rig(ids=(2,))
         r.cfg(2, 'turn')

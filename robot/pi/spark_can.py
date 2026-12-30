@@ -253,7 +253,8 @@ class Device:
         self.fault = None           # helper-side fault (runaway): output held at 0 until restart
         self.runaway_since = None
         self.stuck_since = None
-        self.last_err = None
+        self.last_abs = None
+        self.stuck_abs = 0.0
         self.abs_seq = 0            # counts fresh absolute-encoder readings
         self.used_seq = 0
         self.configured_at = None
@@ -312,7 +313,7 @@ class Helper:
             d.target_at = t
         elif op == 'reset':   # clear helper-side faults (runaway) on all devices
             for d in self.devs.values():
-                d.fault, d.runaway_since, d.stuck_since, d.last_err = None, None, None, None
+                d.fault, d.runaway_since, d.stuck_since, d.last_abs = None, None, None, None
         elif op == 'close':
             self.close()
 
@@ -444,20 +445,25 @@ class Helper:
         err = wrap_pi((d.target - a) * 2 * math.pi)
         out = 0.0 if abs(err) < TURN_DEADBAND_RAD else max(-TURN_MAX, min(TURN_MAX, TURN_KP * err))
         # Two guards, judged only on fresh readings (status 5 comes every 10 ms, the loop runs every 10 ms):
-        #  - runaway: pushing towards the target, yet the error keeps growing -> the encoder counts backwards;
-        #  - stuck: still far off at full steering power for STUCK_S -> jammed (or backwards and parked 180 off).
+        #  - runaway: the wheel turns AGAINST the push -> the encoder counts backwards. (Not "the error grows": that also
+        #    happens when the target moves away faster than the wheel can turn. It switched off good wheels in the middle
+        #    of quick direction changes, each at its own moment, and they rubbed: 2026-12-30.)
+        #  - stuck: still far off at full steering power for STUCK_S and no further than 20 deg from where it was -> jammed (or backwards and parked
+        #    180 off).
         if d.abs_seq != d.used_seq:
             d.used_seq = d.abs_seq
             far = abs(err) > RUNAWAY_ERR_RAD and abs(out) > 0.1
-            if far and d.last_err is not None and abs(err) > abs(d.last_err) + 1e-4:
+            turned = 0.0 if d.last_abs is None else wrap_pi((a - d.last_abs) * 2 * math.pi) * math.copysign(1.0, out)   # + = with the push
+            d.last_abs = a
+            if far and turned < -1e-4:
                 d.runaway_since = d.runaway_since if d.runaway_since is not None else t
-            elif d.last_err is None or abs(err) < abs(d.last_err) - 1e-4 or not far:
+            elif turned > 1e-4 or not far:
                 d.runaway_since = None
             if abs(err) > RUNAWAY_ERR_RAD and abs(out) >= TURN_MAX * 0.9:
-                d.stuck_since = d.stuck_since if d.stuck_since is not None else t
+                if d.stuck_since is None or abs(wrap_pi((a - d.stuck_abs) * 2 * math.pi)) > RUNAWAY_ERR_RAD:
+                    d.stuck_since, d.stuck_abs = t, a   # it is getting somewhere
             else:
                 d.stuck_since = None
-            d.last_err = err
         if d.runaway_since is not None and t - d.runaway_since > RUNAWAY_S:
             d.fault = 'steering runs away from its target: the absolute encoder reads backwards'
         elif d.stuck_since is not None and t - d.stuck_since > STUCK_S:

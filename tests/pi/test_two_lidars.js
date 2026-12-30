@@ -76,6 +76,26 @@ test('by hand: sideways with uneven wheels: the LiDARs keep it facing the same w
   const q = r.world.pose; assert.ok(p.y - q.y > 2, 'slid ' + (p.y - q.y));
   assert.ok(Math.abs(q.heading) < 0.07, 'turned ' + q.heading * 57.3); assert.ok(Math.abs(q.x - p.x) < 0.12, 'drifted ' + (q.x - p.x));
 });
+// 30 Dec: W, then quickly D: the wheels swung round while still rolling, rubbed, and it drifted.
+test('by hand: switching keys fast: the wheels are not swung round while they roll', () => {
+  const W = { ly: -0.5 }, D = { lx: 0.5 }, Z = { ly: 0.5 }, Q = { rx: -0.6 }, seq = [W, D, W, Z, D, Q, W, D, Z, Q, D];
+  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 12, h: 12, rects: [], circs: [] }, start: { x: 5, y: -6, heading: 0 } });
+  r.pad.pressed = n => n === 'start'; for (let k = 0; k < 3; k++) r.run(0.02); r.pad.pressed = () => false; r.pad.buttons.rb = true;
+  let worst = 0, la = r.bench.angles(), lp = r.world.pose, far = 0;
+  for (const a of seq) { r.pad.axes = a; r.run(0.9, () => { const n = r.bench.angles(), p = r.world.pose, v = Math.hypot(p.x - lp.x, p.y - lp.y) / 0.02;
+    if (Math.abs(p.heading - lp.heading) < 0.002) n.forEach((x, i) => { worst = Math.max(worst, v * Math.abs(Math.sin(x - la[i])) / 0.02); });
+    la = n; lp = p; }); }
+  assert.ok(worst < 1.8, 'sideways pull while rolling ' + worst.toFixed(1) + ' m/s2');   // 2.1-2.3 before
+  r.pad.axes = {}; r.run(1); const a = r.world.pose; r.pad.axes = D; r.run(1.2); const b = r.world.pose;
+  far = Math.hypot(b.x - a.x, b.y - a.y); assert.ok(far > 0.25, 'still gets going: ' + far.toFixed(2));
+});
+test('a steering motor that is switched off: it stops and says which wheel', () => {
+  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 12, h: 12, rects: [], circs: [] }, start: { x: 5, y: -6, heading: 0 } });
+  r.pad.pressed = n => n === 'start'; for (let k = 0; k < 3; k++) r.run(0.02); r.pad.pressed = () => false; r.pad.buttons.rb = true; r.pad.axes = { ly: -0.5 }; r.run(1);
+  const st = r.bus.status; r.bus.status = id => (id === 6 ? { ...st(id), faults: ['steering cannot reach its target: jammed'] } : st(id)); r.run(0.6);
+  const a = r.world.pose; r.run(1); assert.ok(Math.hypot(r.world.pose.x - a.x, r.world.pose.y - a.y) < 0.01, 'stands still');
+  assert.ok(r.lines.some(l => /BL wheel: steering cannot/.test(l)), r.lines.slice(-3).join(' | '));
+});
 test("by hand with 'steer like a car' ticked: curves", () => { assert.ok(byHand(true).off > 1.5); });
 for (const [n, units, still] of [['one', [sim.FIRST], 1.5], ['two', [sim.FIRST, sim.SECOND], 0.4]]) test(`tap-to-go to a spot behind, ${n} LiDAR(s): turns while driving`, () => {
   const r = sim.rig({ units, room: { w: 12, h: 9, rects: [], circs: [] }, start: { x: 8, y: -4.5, heading: 0 }, follow: true }); r.speed(0.4);

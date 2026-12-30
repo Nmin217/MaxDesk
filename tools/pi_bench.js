@@ -213,16 +213,16 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   const mods = modules.map(m => ({ ...m, zero: (m.zeroPointsDeg || 0) * Math.PI / 180 }));
   const kin = S.createKinematics(mods.map(m => ({ x: m.x, y: m.y })));
   const maxSpeed = L.maxDrivePercent * S.WHEEL_FREE_SPEED;
-  let driveStep = 0, handOff = null, handH = 0, handTurnAt = -1e9, holdH = null;   // hand-driving top speed; how far the held direction is off the front (rad)
+  let driveStep = 0, handOff = null, handH = 0, handTurnAt = -1e9, holdH = null, steerErr = 0;   // hand-driving top speed; how far the held direction is off the front (rad)
   // The eased command (hand driving and tap-to-go): at most accelMS2 change a second, turning eased the same way. It is kept
   // as a direction across the ROOM, so it goes straight while the robot turns under it.
   let cartV = { x: 0, y: 0, w: 0 }, cartT = null, cartH = 0;
-  function ease(t, want, stopMove, stopTurn) {
+  function ease(t, want, stopMove, stopTurn, brake = 1) {
     const dt = cartT === null ? 0.02 : Math.max(0, Math.min(0.1, t - cartT)), old = cartT === null || t - cartT > 0.3;
     if (old) cartV = { x: 0, y: 0, w: 0 };   // was doing something else: start from standing
     else { const d = pose.h - cartH, c = Math.cos(d), s = Math.sin(d); cartV = { x: cartV.x * c + cartV.y * s, y: -cartV.x * s + cartV.y * c, w: cartV.w }; }
     cartT = t; cartH = pose.h;
-    const dv = DRIVE_SPEED.accelMS2 * dt, ex = want.x - cartV.x, ey = want.y - cartV.y, e = Math.hypot(ex, ey), kk = e > dv ? dv / e : 1;
+    const dv = DRIVE_SPEED.accelMS2 * brake * dt, ex = want.x - cartV.x, ey = want.y - cartV.y, e = Math.hypot(ex, ey), kk = e > dv ? dv / e : 1;
     cartV = { x: cartV.x + ex * kk, y: cartV.y + ey * kk, w: cartV.w + Math.max(-dv * 3, Math.min(dv * 3, want.w - cartV.w)) };
     if (stopMove) cartV = { ...cartV, x: 0, y: 0 };   // a wall stop never eases
     if (stopTurn) cartV.w = 0;
@@ -236,7 +236,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     bus.configure(m.turnId, { kind: 'turn', currentLimitA: L.turnCurrentA, idleMode: 'brake' });
   }
 
-  let mode = 0, enabled = false, holdAngle = 0, lastPrint = -1e9, lastWarn = '', lastFollowSay = -1e9;
+  let mode = 0, enabled = false, holdAngle = 0, lastPrint = -1e9, lastWarn = '', lastFollowSay = -1e9, lastOffSay = -1e9;
   let followAngles = null, lastGuardSay = -1e9;
   // The wall stop: scale a move, say why once a second when it holds back.
   let overriding = false;
@@ -435,12 +435,19 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   function steer(m, robotAngle) { bus.setPosition(m.turnId, encRot(m, robotAngle)); }
 
   // Point one module and drive it, flipping instead of turning > 90 deg and slowing while it is still turning.
+  const steerTo = new Map();   // module -> the angle it was last sent to
   function setState(m, speedMps, robotAngle) {
     const cur = angle(m);
-    if (!Number.isFinite(cur)) { bus.setVelocity(m.driveId, 0); return; }   // no encoder reading: don't guess
-    const o = S.optimize({ speed: speedMps, angle: robotAngle }, cur);
+    if (!Number.isFinite(cur)) { bus.setVelocity(m.driveId, 0); return 0; }   // no encoder reading: don't guess
+    let o = S.optimize({ speed: speedMps, angle: robotAngle }, cur);
+    // Nearly a right angle away both ways are as short: stay with the way it is already swinging. Changing its mind halfway,
+    // each wheel at its own moment, had the wheels rocking to and fro and rubbing after quick key changes (2026-12-30).
+    const last = steerTo.get(m), off = Math.abs(S.wrapAngle(o.angle - cur));
+    if (last !== undefined && off > 60 * Math.PI / 180 && Math.abs(S.wrapAngle(o.angle - last)) > Math.PI / 2) o = { speed: -o.speed, angle: S.wrapAngle(o.angle + Math.PI) };
+    steerTo.set(m, o.angle);
     steer(m, o.angle);
     bus.setVelocity(m.driveId, S.cosineScale(o.speed, o.angle - cur) / S.DRIVE_VELOCITY_FACTOR);
+    return Math.abs(speedMps) > 1e-3 ? Math.abs(S.wrapAngle(o.angle - cur)) : 0;   // how far it still has to swing
   }
 
   function missing() {
@@ -609,6 +616,14 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       if (!enabled) return { enabled, mode: MODES[mode] };
 
       bus.heartbeat(true);
+      // The CAN helper switched a steering motor off (jammed, encoder): rolling on would drag that wheel sideways.
+      const off = MODES[mode] === 'Self test' ? null : mods.find(m => { const s = bus.status(m.turnId); return s && (s.faults || []).some(f => /^steering /.test(f)); });
+      if (off) {
+        for (const m of mods) bus.setVelocity(m.driveId, 0);
+        cartV = { x: 0, y: 0, w: 0 };
+        if (t - lastOffSay > 2) { lastOffSay = t; say(`${off.name} wheel: ${bus.status(off.turnId).faults.find(f => /^steering /.test(f))}. Stopped. Let go and press again to retry.`); }
+        return { enabled, mode: MODES[mode] };
+      }
       if (MODES[mode] === 'Self test') {
         for (const x of tests) runTest(x, t);
       } else if (MODES[mode] === 'Joystick') {
@@ -704,10 +719,22 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         const top = driveTop(), omegaTop = Math.min(DRIVE_SPEED.turnMaxRadS, maxOmega * top / maxSpeed);
         const gk = guarded(t, x, y, w, top, Math.hypot(cartV.x, cartV.y));
         x *= gk.k; y *= gk.k; const wg = w * gk.kw;
-        ease(t, { x: x * top, y: y * top, w: wg * L.cartTurnScale * omegaTop + hold * gk.k }, gk.k === 0, gk.kw === 0);
+        // A quite different direction (W, then D): brake straight, point the wheels, then go. Swinging them round while rolling
+        // is faster than they can steer: they rubbed and it drifted, 40 A (2026-12-30). Small changes still flow.
+        const want = { x: x * top, y: y * top, w: wg * L.cartTurnScale * omegaTop }, v0 = Math.hypot(cartV.x, cartV.y), v1 = Math.hypot(want.x, want.y);
+        const other = v1 > 0 && v0 > 0 && want.x * cartV.x + want.y * cartV.y < Math.cos(50 * Math.PI / 180) * v0 * v1, across = other && v0 > 0.08;
+        if (other && !across) cartV.x = cartV.y = 0;   // the last crawl the old way would first point the wheels somewhere in between
+        const moveToTurn = v1 === 0 && want.w !== 0 && v0 > 0.08 && Math.abs(cartV.w) < 0.2, turnToMove = v1 > 0 && want.w === 0 && v0 < 0.08 && Math.abs(cartV.w) > 0.2;
+        if (across || turnToMove) want.x = want.y = 0;
+        if (moveToTurn) want.w = 0;
+        if (v0 < 0.25 && steerErr > 20 * Math.PI / 180) {   // still swinging round: creep only
+          const c = Math.min(1, 0.06 / Math.max(0.06, Math.hypot(want.x, want.y))); want.x *= c; want.y *= c; want.w = Math.max(-0.2, Math.min(0.2, want.w));
+        }
+        want.w += Math.max(-0.4 * v0, Math.min(0.4 * v0, hold * gk.k));   // gently: it never points a wheel more than ~7 deg off the others
+        ease(t, want, gk.k === 0, gk.kw === 0, across || moveToTurn ? 1.5 : 1);
         const states = kin.toModuleStates(cartV.x, cartV.y, cartV.w,
           { maxSpeed: top, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
-        mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
+        steerErr = Math.max(...mods.map((m, i) => setState(m, states[i].speed, states[i].angle)));
       }
       return { enabled, mode: MODES[mode] };
     },

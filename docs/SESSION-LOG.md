@@ -4,6 +4,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-30
+- **Quick key changes left wheels pointing different ways, rubbing, until the keys were let go:** the runaway guard in `spark_can.py` (error growing for 0.12 s) switched good steering motors off whenever the direction ran away faster than the wheel. Now it trips only
+  if the wheel turns AGAINST the push, and 'stuck' means it got no further than 20 deg in 1 s. If a steering motor does switch off, the robot stops and names the wheel. Hand driving also brakes, points the wheels, then goes (0.2 s longer). On the floor: 15 s of
+  quick changes, all four wheels together in the CAN recording, none switched off.
+- **USB hub:** its USB 2 half dies while the USB 3 half stays up, so it is the data cable/plug or the hub, not power (a loose black wire at the PDH was fixed too). LiDARs 1 and 2 are straight in the Pi: no dropouts since.
 - **Sliding sideways drifted backwards:** the front wheels rolled 6 % faster than the back ones, so over 2 m it turned 19 deg (LiDAR; the wheels saw 8). Now each drive wheel learns the extra power it needs (`DRIVE_KI` in `spark_can.py`), and with `--map`
   the LiDARs hold the heading while it is not told to turn. First floor try: 0.6 m slide, 1.5 deg and 4 cm off. Longer slide still to do.
 - **USB hub dropped out again and again while driving (26 disconnects since power-up).** In one of them the LiDAR reader crashed (`termios.error` is not an `OSError`) and the robot stood still for good: fixed, it retries now. LiDARs 1 and 2 must go straight into the Pi.
