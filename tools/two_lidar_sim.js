@@ -36,7 +36,7 @@ function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2,
   const now = () => bus.time;
   const pad = { connected: true, axes: {}, buttons: {}, goto: null, pageAlive: true, axis: n => pad.axes[n] || 0, button: n => !!pad.buttons[n], pressed: () => false,
     takeGoto() { const g = pad.goto; pad.goto = null; return g; } };
-  const bf = createBenchFollow({ modules, maxSpeed: 0.25 }), slam = createSlam({ size: mapSize, mapRange: 6, matchPoints: units.length > 1 ? 500 : Infinity });
+  const bf = createBenchFollow({ modules, maxSpeed: 0.25 }), slam = pi('find_self').swapSlam(createSlam({ size: mapSize, mapRange: 6, matchPoints: units.length > 1 ? 500 : Infinity }));
   // tags: UWB boards [{ name, x, y }]; r.carry = { x, y } = where the tracker is in the room (null = out of range)
   let bench = null, uwbN = 0, uwbSeed = seed * 7919; const rnd = () => (uwbSeed = (uwbSeed * 48271) % 2147483647) / 2147483647;
   const uwb = tags ? pi('uwb_tag').createUwb({ anchors: tags, now, pose: () => (bench ? bench.mapPose() : null) }) : null;

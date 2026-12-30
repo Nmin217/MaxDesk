@@ -34,7 +34,8 @@ function createBenchEyes({ units, rays, now, odom = () => null, bf, slam = null,
     return { x: M.x + m.x * c - m.y * s, y: M.y + m.x * s + m.y * c, h: M.h + (O.h - slamOdom.h) };
   }
 
-  const plastic = barriers.flatMap(([ax, ay, bx, by]) => { const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.05)); return Array.from({ length: m + 1 }, (_, k) => [ax + (bx - ax) * k / m, ay + (by - ay) * k / m]); });
+  const spread = B => B.flatMap(([ax, ay, bx, by]) => { const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.05)); return Array.from({ length: m + 1 }, (_, k) => [ax + (bx - ax) * k / m, ay + (by - ay) * k / m]); });
+  let plastic = spread(barriers);
   /** The drawn short walls near the robot, robot frame: the laser goes through clear plastic, so the wall stop needs telling. */
   function drawn() {
     const P = plastic.length ? mapPose() : null; if (!P) return [];
@@ -81,6 +82,8 @@ function createBenchEyes({ units, rays, now, odom = () => null, bf, slam = null,
       const t = now(), old = eye.reduce((a, e) => (e.at < a.at ? e : a));
       return { pts: plastic.length ? wallPts.concat(drawn()) : wallPts, ageS: t - old.at, pad: wallPad, silent: two ? old.u.name : null, allRound: two };
     },
+    /** The map was changed for another one (find_self.js): where it is on that one, at wheel reading `odom`, and what is drawn there. */
+    moved(m) { slamFix = { pose: { ...m.pose }, score: slamFix ? slamFix.score : 0, matched: true }; slamOdom = { ...m.odom }; ramps = m.ramps || []; plastic = spread(m.barriers || []); },
     get fit() { return slamFix; }
   };
 }

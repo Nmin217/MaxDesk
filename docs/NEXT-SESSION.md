@@ -9,6 +9,9 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-30: floor driving, UWB
 
+- **Guesses where it is (owner: "can we have it guess where it's at"): `~/space Guess` on the Pi, `--space-guess Refinery,MIE` in `tools/pi_bench.js` (`robot/pi/find_self.js`).** Starts on an empty, never-saved map, drives as always, compares with the saved
+  places every half metre on its own core, says "Found myself" and carries on with that map. Recorded drives of 30 Dec: 20 right, 0 wrong, also with a mirrored map as decoy; 1.5-2 m in the open, up to ~10 m in the field, sometimes not at all there.
+  Until then ramps count as walls. Main and Test are older maps of the same building, so they are left out. Follow starts again when it finds itself. Not tried on the floor yet.
 - **Spaces on the Pi (30 Dec, 15:00): `Refinery` (was Office-1230; backup `~/maxdesk-backup-refinery-1230`), `MIE` (starts empty the first time), `Moving` (throwaway map, for driving between places).** Switch with `~/space NAME` on the Pi, with the
   robot stopped and standing IN that place. It assumes the robot stands where it was when that place was last used, so put it back on the same spot, facing the same way (Refinery: 13.09, -5.15). The `~/space` script is only on the Pi.
 

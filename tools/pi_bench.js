@@ -907,6 +907,9 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       return { enabled, mode: MODES[mode] };
     },
     get mode() { return MODES[mode]; },
+    tell: m => say(m),
+    /** The office map was changed for another one: forget everything kept in the old map's metres. */
+    mapMoved() { hidden.length = 0; moveLog = []; summon = round = backoff = null; faceH = square = qe = holdH = null; dirs = []; going = false; swaps = []; through.reset(); if (followReset) followReset(); followAngles = null; },
     // For the laptop page: what mode, enabled or not, what the sticks do, the last few messages, the wheel angles.
     status() {
       return { mode: MODES[mode], modeNum: mode + 1, modes: MODES.length, enabled, help: MODE_HELP[MODES[mode]] || '',
@@ -958,6 +961,9 @@ function main() {
   if (used) console.log(`Wheel zeros from ${deskFile}: ` + mods.map(m => `${m.name} ${-m.zeroPointsDeg}`).join(', ') + ' (angleOffsetDeg)');
   // Follow mode's LiDAR (optional): the same person-picking as tools/bench_follow.js, fed ~10 scans a second.
   let follow = null, lidar = null, guardFn = null, followResetFn = null, poseFn = () => null, followPickFn = null, followSpeedFn = null, uwb = null, uwbBoards = null;
+  // Where is it? (--space-guess): where = the place's name, null while it works it out
+  const find = require(path.join(__dirname, '..', 'robot', 'pi', 'find_self.js')), gateList = []; let guessing = false, where = null, finder = null, guessM = 0, guessFrom = null, toldLost = false, benchRef = () => null, say0 = m => console.log(m);
+  let mapPic = { key: 0, at: -1e9, image: null };
   let odomFn = () => null, slam = null, rampList = [], wallList = [], eyes = null, plannerFn = null, saveMap = () => {}, savedTurns = -1, mapFile = null;
   const mapPoseNow = () => (eyes ? eyes.mapPose() : null);
   const lidarPort = opt('--follow-lidar', '') || opt('--lidar', '');
@@ -990,18 +996,22 @@ function main() {
       const fs = require('fs');
       // --space NAME: that space's own map, places and all (robot/pi/spaces.js); without it the first map, "Main".
       const deskDir = path.join(require('os').homedir(), '.maxdesk'), { spaceDir } = require(path.join(__dirname, '..', 'robot', 'pi', 'spaces.js'));
-      mapFile = opt('--map-file', '') || path.join(spaceDir(deskDir, opt('--space', '') || 'Main'), 'office-map.json');
-      fs.mkdirSync(path.dirname(mapFile), { recursive: true });
+      // --space-guess: starts on an empty map that is never saved, works out which saved place it is in while it drives, then carries on there (find_self.js)
+      guessing = argv.includes('--space-guess'); const slamOpts = { mapRange: 6, matchPoints };
+      mapFile = guessing ? null : opt('--map-file', '') || path.join(spaceDir(deskDir, opt('--space', '') || 'Main'), 'office-map.json'); where = guessing ? null : opt('--space', '') || 'Main';
+      if (mapFile) fs.mkdirSync(path.dirname(mapFile), { recursive: true });
       let saved = null;
-      if (!argv.includes('--map-new')) try { saved = JSON.parse(fs.readFileSync(mapFile, 'utf8')); } catch (_) { saved = null; }
+      if (mapFile && !argv.includes('--map-new')) try { saved = JSON.parse(fs.readFileSync(mapFile, 'utf8')); } catch (_) { saved = null; }
       try { slam = createSlam({ saved, mapRange: 6, matchPoints }); } catch (e) { console.log('Office map: the saved map could not be used (' + e.message + '): starting a new one.'); slam = createSlam({ mapRange: 6, matchPoints }); saved = null; }
-      console.log(saved ? `Office map: carrying on with the saved map (${mapFile}). It assumes the robot was not moved while off.`
+      slam = find.swapSlam(slam);
+      console.log(guessing ? 'Office map: working out where it is. Drive or lead it a few metres; until then ramps count as walls.' : saved ? `Office map: carrying on with the saved map (${mapFile}). It assumes the robot was not moved while off.`
         : 'Office map: starting a NEW map here. Drive slowly round the office; it is saved every 30 s.');
-      if (!saved && fs.existsSync(mapFile)) { fs.copyFileSync(mapFile, mapFile + '.old'); console.log('Office map: the old map is kept as ' + mapFile + '.old'); }
-      const pf = path.join(path.dirname(mapFile), 'places.json');   // places belong to a map: a new map starts with none
-      if (!saved && fs.existsSync(pf)) { fs.renameSync(pf, pf + '.old'); console.log('Places: the old places are kept as ' + pf + '.old'); }
+      if (mapFile && !saved && fs.existsSync(mapFile)) { fs.copyFileSync(mapFile, mapFile + '.old'); console.log('Office map: the old map is kept as ' + mapFile + '.old'); }
+      const pf = mapFile ? path.join(path.dirname(mapFile), 'places.json') : '';   // places belong to a map: a new map starts with none
+      if (pf && !saved && fs.existsSync(pf)) { fs.renameSync(pf, pf + '.old'); console.log('Places: the old places are kept as ' + pf + '.old'); }
       // The drawn floor plan next to the map, if there is one: its ramps are not walls (robot/pi/ramp_sight.js).
-      const planF = path.join(path.dirname(mapFile), 'office-plan.json');
+      const loadPlan = (dir, saved) => {
+      const planF = path.join(dir, 'office-plan.json'); rampList = []; wallList = [];
       if (saved && fs.existsSync(planF)) try {
         const { planFit, ramps, shortWalls } = require(path.join(__dirname, '..', 'robot', 'pi', 'office_plan.js')), plan = JSON.parse(fs.readFileSync(planF, 'utf8'));
         if (planFit(plan, saved) < 0.6) throw new Error('it was drawn for another map');
@@ -1010,9 +1020,24 @@ function main() {
         console.log(`Floor plan: ${wallList.length} short walls (clear panels, rails) that trips go round; the wall stop holds at the measured ones.`);
         console.log(`Floor plan: ${rampList.length} ramps that the wall stop lets it drive over. Check that the gates are OPEN and nobody stands on them.`);
       } catch (e) { console.log('Floor plan not used (' + e.message + '): ramps count as walls.'); }
+      gateList.splice(0, Infinity, ...rampList.map(r => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 })));
+      };
+      if (mapFile) loadPlan(path.dirname(mapFile), saved);
+      if (guessing) {
+        const { createSpaces } = require(path.join(__dirname, '..', 'robot', 'pi', 'spaces.js')), S0 = createSpaces(deskDir), only = opt('--space-guess', '');
+        const names = only && !only.startsWith('--') ? only.split(',').filter(n => S0.list().includes(n)) : S0.list(), maps = [];
+        for (const name of names) try { maps.push({ name, saved: JSON.parse(fs.readFileSync(path.join(S0.dir(name), 'office-map.json'), 'utf8')) }); } catch (e) { console.log(`Office map: ${name} can't be read (${e.message}).`); }
+        console.log('Office map: places it knows: ' + (maps.map(m => m.name).join(', ') || 'none'));
+        finder = find.startFinder({ maps, log: m => console.log(m), onFound: r => {
+          const m = maps.find(q => q.name === r.name), dir = S0.dir(r.name); loadPlan(dir, m.saved);
+          const p = find.arrive({ slam, eyes, bench: benchRef(), saved: m.saved, shift: r.shift, slamOpts, ramps: rampList, barriers: wallList.filter(w => w[4]) });
+          mapFile = path.join(dir, 'office-map.json'); savedTurns = slam.turns; where = r.name; guessing = false; mapPic.at = -1e9;
+          say0(`Found myself: ${r.name}, at ${p.x.toFixed(1)}, ${p.y.toFixed(1)} m (fit ${Math.round(r.fit * 100)} %). Follow starts again: walk past me.`);
+        } });
+      }
       plannerFn = (from, to, extra) => planRoute(slam, from, to, { extra, barriers: wallList, ramps: rampList });
       saveMap = () => {
-        if (!slam || slam.turns === savedTurns) return;
+        if (!slam || !mapFile || slam.turns === savedTurns) return;
         savedTurns = slam.turns;
         fs.mkdirSync(path.dirname(mapFile), { recursive: true });
         fs.writeFileSync(mapFile + '.tmp', JSON.stringify(slam.toJSON())); fs.renameSync(mapFile + '.tmp', mapFile);
@@ -1028,6 +1053,10 @@ function main() {
     eyes = createBenchEyes({ units, rays: n => lidar.unitRays(n), now, odom: () => odomFn(), pose: () => poseFn(), bf, slam, ramps: rampList, barriers: wallList.filter(w => w[4]),
       wallAt: at ? null : { x: 0, y: 0 }, wallPad: at ? 0 : 0.3, half: HALF + 0.07,
       onScan: ({ t, pose: P, pts, last }) => {
+        if (guessing && finder && P) {
+          if (guessFrom) guessM += Math.min(0.5, Math.hypot(P.x - guessFrom.x, P.y - guessFrom.y)); guessFrom = { x: P.x, y: P.y };
+          finder.look(pts, P); if (guessM > 15 && !toldLost) { toldLost = true; say0("I don't know this place yet: 15 m driven and nothing I saved fits. New place? Give it a name with ~/space."); }
+        }
         if (rec) rec.write(JSON.stringify({ t: +t.toFixed(3), pose: P && { x: +P.x.toFixed(3), y: +P.y.toFixed(3), h: +P.h.toFixed(4) },
           pts: pts.map(q => [+q.x.toFixed(3), +q.y.toFixed(3)]), state: last && last.state, id: last && last.target ? last.target.id : null }) + '\n');
       } });
@@ -1057,12 +1086,11 @@ function main() {
   const autoS = argv.includes('--follow-auto') ? (untilStop ? Infinity : Math.min(600, Math.max(5, +opt('--follow-auto', '120') || 120))) : 0;
   if (autoS && !follow) { console.error('--follow-auto needs --follow-lidar <port>'); process.exit(2); }
 
-  const bench = createBench({ bus, pad, now, modules: mods, limits: { fullPower: argv.includes('--full-power') }, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, gates: rampList.map(r => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 })), guard: guardFn, followReset: followResetFn, needPage: untilStop, followPick: followPickFn, followSpeed: followSpeedFn,
+  const bench = createBench({ bus, pad, now, modules: mods, limits: { fullPower: argv.includes('--full-power') }, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, gates: gateList, guard: guardFn, followReset: followResetFn, needPage: untilStop, followPick: followPickFn, followSpeed: followSpeedFn,
     poseSource: slam ? mapPoseNow : null, planner: plannerFn, uwb });
-  odomFn = () => bench.pose();
+  odomFn = () => bench.pose(); benchRef = () => bench; say0 = m => bench.tell(m);
   poseFn = () => (slam ? mapPoseNow() : null) || bench.pose();
   // the map picture: rebuilt at most every 5 s, run-length coded (~300 KB -> a few tens), sent only when new
-  let mapPic = { key: 0, at: -1e9, image: null };
   const mapPicture = () => {
     if (now() - mapPic.at < 5 && mapPic.image) return mapPic;
     const im = slam.image(); let rle = '', i = 0;
@@ -1075,15 +1103,15 @@ function main() {
     return { imageKey: pic.key, image: have === pic.key ? null : pic.image, pose: P, summon: st.summonMap, targetId: st.targetId,
       // people come robot-relative; put them on the map
       people: (st.people || []).map(p => ({ id: p.id, x: +(P.x + p.x * Math.cos(P.h) - p.y * Math.sin(P.h)).toFixed(2), y: +(P.y + p.x * Math.sin(P.h) + p.y * Math.cos(P.h)).toFixed(2) })),
-      fit: eyes && eyes.fit ? +eyes.fit.score.toFixed(2) : null, following: !!(f && f.target), places: placeList() };
+      fit: eyes && eyes.fit ? +eyes.fit.score.toFixed(2) : null, following: !!(f && f.target), where, looking: guessing ? +guessM.toFixed(1) : null, places: placeList() };
   });
   // Named places on the office map ("My desk"): ~/.maxdesk/places.json, kept with the map.
-  function placeList() { try { return JSON.parse(require('fs').readFileSync(placesFile, 'utf8')); } catch (_) { return []; } }
-  const placesFile = mapFile ? path.join(path.dirname(mapFile), 'places.json') : null;
-  const writePlaces = L => { const fs = require('fs'); fs.writeFileSync(placesFile + '.tmp', JSON.stringify(L, null, 1)); fs.renameSync(placesFile + '.tmp', placesFile); return true; };
+  function placeList() { try { return JSON.parse(require('fs').readFileSync(placesFile(), 'utf8')); } catch (_) { return []; } }
+  const placesFile = () => (mapFile ? path.join(path.dirname(mapFile), 'places.json') : '');
+  const writePlaces = L => { const fs = require('fs'); const pf = placesFile(); if (!pf) return false; fs.writeFileSync(pf + '.tmp', JSON.stringify(L, null, 1)); fs.renameSync(pf + '.tmp', pf); return true; };
   if (slam && pad.setPlaces) pad.setPlaces({
     list: placeList,
-    save(name) { const P = bench.mapPose(); const L = placeList().filter(p => p.name !== name); L.push({ name, x: +P.x.toFixed(2), y: +P.y.toFixed(2), h: +P.h.toFixed(3) });
+    save(name) { if (!mapFile) { say0('Not saved: I am still working out where I am.'); return false; } const P = bench.mapPose(); const L = placeList().filter(p => p.name !== name); L.push({ name, x: +P.x.toFixed(2), y: +P.y.toFixed(2), h: +P.h.toFixed(3) });
       writePlaces(L); console.log(`Places: saved "${name}" here.`); return true; },
     remove(name) { const L = placeList(), K = L.filter(p => p.name !== name); if (K.length === L.length) return false; writePlaces(K); console.log(`Places: removed "${name}".`); return true; },
   });

@@ -295,7 +295,7 @@ function drawOffice(){MX.clearRect(0,0,420,420);if(!M||!M.image||!M.image.w){MX.
  if(M.summon){const [gx,gy]=oPx(M.summon,F);MX.strokeStyle='#ff8a2a';MX.lineWidth=4;MX.beginPath();MX.moveTo(gx-9,gy-9);MX.lineTo(gx+9,gy+9);MX.moveTo(gx+9,gy-9);MX.lineTo(gx-9,gy+9);MX.stroke();MX.lineWidth=1}
  for(const p of M.people||[]){const [x,y]=oPx(p,F);MX.beginPath();MX.arc(x,y,p.id===M.targetId?8:6,0,7);MX.fillStyle=p.id===M.targetId?'#3ddc84':'#9ecbff';MX.fill()}
  const P=M.pose,[rx,ry]=oPx(P,F),r=Math.max(5,0.3*F.s);MX.save();MX.translate(rx,ry);MX.rotate(-P.h);MX.fillStyle='#ff8a2a';MX.fillRect(-r,-r,2*r,2*r);MX.fillStyle='#000';MX.fillRect(r-6,-3,6,6);MX.restore();
- MX.fillStyle='#aaa';MX.font='12px system-ui';MX.fillText('Office map. Fit '+(M.fit===null?'?':Math.round(M.fit*100)+'%')+'. Orange = the robot (black mark = its front).',8,414)}
+ MX.fillStyle='#aaa';MX.font='12px system-ui';MX.fillText((M.where?M.where:M.looking!==null&&M.looking!==undefined?'Working out where I am ('+M.looking+' m driven)':'Office map')+'. Fit '+(M.fit===null?'?':Math.round(M.fit*100)+'%')+'. Orange = the robot (black mark = its front).',8,414)}
 $('summon').onclick=()=>{armed=!armed;$('sumhint').textContent=armed?'Now tap the map where you want it to go (next to your dot).':'';$('summon').style.outline=armed?'4px solid #fff':''};
 MAP.onclick=e=>{const b=MAP.getBoundingClientRect(),cx=(e.clientX-b.left)*420/b.width,cy=(e.clientY-b.top)*420/b.height;
  let best=null,bd=30;if(!armed)for(const p of people){const [x,y]=toPx(p),dd=Math.hypot(x-cx,y-cy);if(dd<bd){bd=dd;best=p}}
