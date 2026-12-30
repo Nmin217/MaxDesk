@@ -10,6 +10,8 @@ By hand: 3 x 1/4 in 6061 flat bar, two pieces, 11/32 in holes, a 90 degree count
 
 **Measure on the leg, with the foot off (inches or mm).** The owner's desk has caster feet: a flat bar under each leg with a
 wheel at each end, not glides (photo 30 Dec). Check what holds the bar on before taking it off: the plan assumes four M8 screws.
+**Check the size: it may be M6.** Humanscale's eFloat Go manual uses 8 x M6 x 14 for the two feet (4 mm or 5 mm hex key, not 6 mm); the older Float uses M8 x 30 button heads (5 mm key).
+Measure the thread itself: about 6 mm or 8 mm across. M6 changes the holes, countersinks and screws in `leg_plate.py`.
 
 
 1. The four M8 holes, centre to centre: left-right, and front-back.

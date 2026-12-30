@@ -11,6 +11,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   label). Open question raised: its lift needs power while the desk is off the wall (WIRING.md: only 12 V on the desk, no
   mains). Owner to read the label on the desk's control box / power supply (input volts, output volts and amps): a DC brick
   (e.g. 24-30 V) could be fed from the battery through a converter; mains-only = lift only when plugged in at the dock.
+  Found since: the plain eFloat's brochure (2016; memory handset with four presets, so it fits) says **120 V wall outlet, 6 A at the start, 5 A average**, underside of the top 26 to 46 in, 220 lb. No battery converter for that:
+  suggested to the owner: lift only while plugged in at the dock. Model still to be confirmed from the label.
+- **All the ordered LiDARs have arrived** (owner; 4 in all). Printers available: Bambu H2D and X1C; first prints sorted into a folder on the laptop. No CNC or miter saw on the 30th.
   CAD: Humanscale publishes models; the owner may download a STEP file (their site is not reachable from here).
 
 ## 2026-12-28: CAD for the pieces that had none
