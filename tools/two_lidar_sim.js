@@ -25,11 +25,12 @@ const rect = (x, y, w, h) => ({ x0: x, x1: x + w, y0: y, y1: y + h });
 const ROOM = { w: 9, h: 6, rects: [rect(3.6, -3.9, 1.6, 1.6), rect(7.6, -1.2, 1.4, 1.2), rect(0, -6, 1.2, 0.5), rect(6.6, -5.2, 0.4, 0.4)], circs: [{ x: 2.2, y: -1.2, r: 0.1 }] };
 
 /** believed: where the SOFTWARE thinks the units are (default: where they are), to try a wrong mounting. */
-function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2, y: -3, heading: 0 }, follow = false, seed = 1, lateS = [0.05, 0.05], mapSize = 30 }) {
+function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2, y: -3, heading: 0 }, follow = false, seed = 1, lateS = [0.05, 0.05], mapSize = 30, skew = null }) {
   const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8], logLimit: 100 });
   const modules = BENCH_MODULES.map(m => ({ ...m, angleOffset: -m.zeroPointsDeg * Math.PI / 180 }));
   // 10 turns a second each, the second half a turn out of step; lateS = how long each scan takes to arrive
   const world = createFakeWorld({ bus, modules, room, start, units, rays: 500, maxRange: 10, noise: 0.03, seed, scanHz: 10 * units.length, outline: [EDGE, EDGE], sensors: [] });
+  if (skew) { const real = bus.status; bus.status = id => { const s = real(id); return s && skew[id] ? { ...s, velocityRpm: s.velocityRpm * skew[id] } : s; }; }   // drive SPARK id -> its speed reads this much off
   let turn = 0; const scans = {}, queue = [], silent = new Set(), lines = [];
   const now = () => bus.time;
   const pad = { connected: true, axes: {}, buttons: {}, goto: null, pageAlive: true, axis: n => pad.axes[n] || 0, button: n => !!pad.buttons[n], pressed: () => false,

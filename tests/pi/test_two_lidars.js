@@ -62,6 +62,13 @@ test('by hand: forward and turn together = a straight line across the room while
   r.pad.axes = {}; r.run(1); const p = r.world.pose; r.pad.axes = { ly: -0.8 }; r.run(2);
   const q = r.world.pose, d = Math.atan2(q.y - p.y, q.x - p.x) - q.heading; assert.ok(Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 0.15, 'front first again');
 });
+// 30 Dec, real floor: holding forward, the wheels crept 22 deg to the right (one side's wheels read a little faster).
+test('by hand: forward only, one side rolling a little faster: the wheels stay straight', () => {
+  const r = sim.rig({ units: [sim.FIRST], room: { w: 12, h: 9, rects: [], circs: [] }, start: { x: 2, y: -4.5, heading: 0 }, skew: { 1: 1.04, 5: 1.04 } });
+  r.pad.pressed = n => n === 'start'; for (let k = 0; k < 3; k++) r.run(0.02); r.pad.pressed = () => false; r.pad.buttons.rb = true; r.pad.axes = { ly: -0.6 }; r.run(8);
+  assert.ok(Math.abs(r.bench.pose().h) > 0.1, 'the wheels say it turned: ' + r.bench.pose().h);
+  for (const a of r.bench.angles()) assert.ok(Math.abs(Math.sin(a)) < 0.03, 'wheel off straight: ' + a * 57.3);
+});
 test("by hand with 'steer like a car' ticked: curves", () => { assert.ok(byHand(true).off > 1.5); });
 for (const [n, units, still] of [['one', [sim.FIRST], 1.5], ['two', [sim.FIRST, sim.SECOND], 0.4]]) test(`tap-to-go to a spot behind, ${n} LiDAR(s): turns while driving`, () => {
   const r = sim.rig({ units, room: { w: 12, h: 9, rects: [], circs: [] }, start: { x: 8, y: -4.5, heading: 0 }, follow: true }); r.speed(0.4);

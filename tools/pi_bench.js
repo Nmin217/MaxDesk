@@ -213,7 +213,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   const mods = modules.map(m => ({ ...m, zero: (m.zeroPointsDeg || 0) * Math.PI / 180 }));
   const kin = S.createKinematics(mods.map(m => ({ x: m.x, y: m.y })));
   const maxSpeed = L.maxDrivePercent * S.WHEEL_FREE_SPEED;
-  let driveStep = 0, handRef = null;   // hand-driving top speed; the heading 'forward' means while the stick is held
+  let driveStep = 0, handOff = null, handH = 0, handTurnAt = -1e9;   // hand-driving top speed; how far the held direction is off the front (rad)
   // The eased command (hand driving and tap-to-go): at most accelMS2 change a second, turning eased the same way. It is kept
   // as a direction across the ROOM, so it goes straight while the robot turns under it.
   let cartV = { x: 0, y: 0, w: 0 }, cartT = null, cartH = 0;
@@ -685,8 +685,12 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         const rx = -pad.axis('rx'), w = Math.abs(rx) > L.deadband ? Math.sign(rx) * (Math.abs(rx) - L.deadband) / (1 - L.deadband) : 0;
         // Real swerve: the stick means a direction across the room, so turning doesn't bend the path. 'Forward' = where the front
         // pointed when the stick was first pushed; let go and it is the front again. pad.car = the old way (steers like a car).
-        if (!mag || !k) handRef = null; else if (handRef === null || pad.car) handRef = pose.h;
-        if (handRef !== null) { const d = handRef - pose.h, c = Math.cos(d), s = Math.sin(d); [x, y] = [x * c - y * s, x * s + y * c]; }
+        // The robot's own turning only counts while it is told to turn (and 0.5 s after): the wheels' heading creeps when one side
+        // rolls a little faster, and driving plain forward the wheels crept 22 deg to the right on the floor (2026-12-30).
+        if (Math.abs(w) > 0) handTurnAt = t;
+        if (!mag || !k) handOff = null; else if (handOff === null || pad.car) handOff = 0; else if (t - handTurnAt < 0.5) handOff -= pose.h - handH;
+        handH = pose.h;
+        if (handOff) { const c = Math.cos(handOff), s = Math.sin(handOff); [x, y] = [x * c - y * s, x * s + y * c]; }
         const cur = mods.map(angle);
         const top = driveTop(), omegaTop = Math.min(DRIVE_SPEED.turnMaxRadS, maxOmega * top / maxSpeed);
         const gk = guarded(t, x, y, w, top, Math.hypot(cartV.x, cartV.y));

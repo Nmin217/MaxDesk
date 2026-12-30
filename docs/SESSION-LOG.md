@@ -4,6 +4,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-30
+- **First floor drive of the swerve code: holding forward, the wheels crept 22 deg to the right.** The room direction was held against the heading the wheels report, and that creeps when one side rolls a little faster. Now the robot's own turning only counts while it is told
+  to turn (bench program and desk app). Owner on the floor afterwards: drives straight. The USB hub dropped out once more while driving (both LiDARs gone 1-2 s): 1 and 2 belong straight in the Pi.
 - **All four LiDARs tested on the Pi through the USB hub** (20 s together: 10.1 turns/s each, no errors). USB serials: 1 front-left 6ccbe6, 2 back-right 145cfd, 3 back-left 349ee7, 4 front-right bae0be. The hub dropped out several times while plugging: tape its cable.
 - **Second LiDAR on the bench frame:** from both scans it sits at -0.227, -0.314 m, yaw 180 (3 in past the frame's right side). Start with `--lidar2 <145cfd port> --lidar2-at -0.227,-0.314 --yaw2 180` (a space, not =). The first one saw it as an obstacle, so turning would have been refused: `bench_eyes.js` now ignores the units' own bodies.
 - Owner: the desk's feet are **caster bars** (a flat bar under each leg, a wheel at each end), not T-feet with glides (photo).

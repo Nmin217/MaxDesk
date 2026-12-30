@@ -226,7 +226,7 @@ function nearestAhead(){let bi=Math.min(pathI,path.length-1),bd=1e9;
 let stuckWindowT=0,stuckWindowX=0,stuckWindowY=0,stuckWindowTh=0,stuckCmdTransT=0,stuckCmdRotT=0;
 let headTarget=0.3, headState='SETTLED';
 // Phone joystick commands are simulation-only; values are normalized to [-1, 1].
-let manualDrive={enabled:false,x:0,y:0,turn:0,speed:0.35,lastCommandAt:0},manualRef=null;
+let manualDrive={enabled:false,x:0,y:0,turn:0,speed:0.35,lastCommandAt:0},manualRef=null,manualTh=0,manualTurnT=-9;
 let peopleInPathCount=0, safetyHolds=0, holdLatch=false, squeeze=false, squeezeUntil=0, safetyHoldUntil=0, rotStallT=0, rotStallErr0=0, forceStrictUntil=-99;
 const user={x:USER0.x,y:USER0.y,r:13};
 const modAng=[0,0,0,0];
@@ -1700,6 +1700,8 @@ if(manualDrive.enabled && manualDrive.lastCommandAt && Date.now()-manualDrive.la
 // let go and "up" is the front again. manualDrive.car = the old way: the direction turns with the desk.
 // Runs before the supervisor, so swept-footprint and yaw checks still apply.
 if(!manualDrive.enabled||(Math.abs(manualDrive.x)<.02&&Math.abs(manualDrive.y)<.02))manualRef=null;else if(manualRef===null||manualDrive.car)manualRef=T.th;
+else if(time-manualTurnT>.5)manualRef+=T.th-manualTh;   // not told to turn: straight means straight for the wheels, however the measured heading creeps
+if(Math.abs(manualDrive.turn)>.02)manualTurnT=time;manualTh=T.th;
 if(manualDrive.enabled && !estop && !active && !recovery && parkTh===null && !cordLock()){
   const mspd=VMAX*Math.max(0,Math.min(1,manualDrive.speed));
   const ix=Math.max(-1,Math.min(1,manualDrive.x));
