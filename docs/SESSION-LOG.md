@@ -98,6 +98,7 @@ One entry per day worked. Every chat reads the newest entry at the start and add
   suggested to the owner: lift only while plugged in at the dock. Model still to be confirmed from the label.
 - **All the ordered LiDARs have arrived** (owner; 4 in all). Printers available: Bambu H2D and X1C; first prints sorted into a folder on the laptop. No CNC or miter saw on the 30th.
   CAD: Humanscale publishes models; the owner may download a STEP file (their site is not reachable from here).
+- **15:48, first off/on test of finding itself** (reported by the phone chat, from the Pi's journal; the owner had not moved the robot): started 15:48:01, "Found myself: Refinery, at -15.1, 1.7 m (fit 76 %, where I was left)" at 15:48:05. Before the restart: -15.5, 1.7, 96 %.
 
 ## 2026-12-28: CAD for the pieces that had none
 
