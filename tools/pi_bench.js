@@ -375,7 +375,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     const h = curPose().h, a = Math.atan2(vy, vx), room = S.wrapAngle(h + a);
     dirs = dirs.filter(q => q.t > t - 1); dirs.push({ t, a: room });
     let near = Infinity; if (g) for (const q of g.pts) if (!who || Math.hypot(q.x - who.x, q.y - who.y) > 0.5) near = Math.min(near, Math.hypot(q.x, q.y), Math.hypot(q.x - Math.cos(a), q.y - Math.sin(a)));   // here, and 1 m further on
-    if (!g || Math.hypot(vx, vy) < 0.05 || near < (square === null ? SQUARE.openM : SQUARE.keepM)) { if (square !== null) { square = null; faceH = h; } return null; }
+    if (!g || t - handTurnAt < QE.keepS || Math.hypot(vx, vy) < 0.05 || near < (square === null ? SQUARE.openM : SQUARE.keepM)) { if (square !== null) { square = null; faceH = h; } return null; }
     if (square === null) {
       const steady = t - dirs[0].t > 0.9 && dirs.every(q => Math.abs(S.wrapAngle(q.a - room)) < SQUARE.steadyRad);
       if (!steady || Math.abs(toSide(a)) < SQUARE.startRad) return null;
@@ -393,6 +393,29 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     const d = Math.hypot(q.x, q.y); if (d > 3) return false;
     return !pts.some(p => { const along = (p.x * q.x + p.y * q.y) / d, off = Math.abs(p.x * q.y - p.y * q.x) / d; return along > 0.1 && along < d + 0.3 && off < 0.25; });
   }
+  // Q / E while it follows: a tap turns it 15 deg, holding keeps turning. Short presses did nothing before: it changed to
+  // Cart and back before the wheels had swung round, and forgot the person (2026-12-30). Returns true while it is turning.
+  let qe = null;
+  const QE = { stepRad: 15 * Math.PI / 180, leadRad: 0.15, maxRadS: 0.6, minRadS: 0.25, endRad: 0.03, giveUpS: 2.5, keepS: 20 };
+  function qeTurn(t) {
+    const rx = pad.keyboard ? -pad.axis('rx') : 0, dir = Math.abs(rx) > L.deadband ? Math.sign(rx) : 0, h = curPose().h;
+    if (dir) {
+      if (!qe || !qe.held || qe.dir !== dir) { qe = { dir, goal: h + dir * QE.stepRad, held: true, last: t }; say(`Turning ${dir > 0 ? 'left' : 'right'} (still following).`); }
+      if (dir * S.wrapAngle(qe.goal - h) < QE.leadRad) qe.goal = h + dir * QE.leadRad;
+      qe.last = t;
+    } else if (qe) qe.held = false;
+    if (!qe) return false;
+    const e = S.wrapAngle(qe.goal - h), done = () => { qe = null; faceH = h; square = null; };
+    handTurnAt = t;
+    if (!qe.held && (Math.abs(e) < QE.endRad || e * qe.dir < 0 || t - qe.last > QE.giveUpS)) { done(); return false; }
+    let w = qe.held ? qe.dir * QE.maxRadS : Math.sign(e) * Math.max(QE.minRadS, Math.min(QE.maxRadS, 2.5 * Math.abs(e)));
+    w *= guarded(t, 0, 0, w).kw;
+    if (!w) { if (!qe.held) done(); mods.forEach(m => bus.setVelocity(m.driveId, 0)); return true; }
+    const cur = mods.map(angle), states = kin.toModuleStates(0, 0, w, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
+    mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
+    return true;
+  }
+
   function blindRound(t, f) {   // the person is out of sight while it goes round: carry on, turning the way it drives
     const g0 = guard ? guard() : null; if (!g0 || !(g0.ageS <= GUARD.staleS)) return false;
     if (round.goal) {
@@ -655,7 +678,9 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       // Arrow keys on the laptop page = drive in Cart for as long as they're held, from any mode (hands-free too),
       // then back to the mode it was in.
       const kb = !!(pad.keyboard);
-      if (kb && keySaved === null) { keySaved = mode; mode = MODES.indexOf('Cart'); say('Arrow keys: driving (Cart). Let go to stop.'); }
+      // Q / E alone during Follow = turn it there (qeTurn), without leaving Follow or forgetting who it follows.
+      const qeOnly = kb && enabled && MODES[mode] === 'Follow' && !!followRoll && !summon && Math.hypot(pad.axis('lx'), pad.axis('ly')) < L.deadband;
+      if (kb && keySaved === null && !qeOnly) { qe = null; keySaved = mode; mode = MODES.indexOf('Cart'); say('Arrow keys: driving (Cart). Let go to stop.'); }
       else if (!kb && keySaved !== null) {
         mode = keySaved; keySaved = null; say(`Arrow keys let go: back to ${MODES[mode]}.`);
         if (MODES[mode] === 'Follow' && followReset) { followReset(); followAngles = null; }
@@ -729,7 +754,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         say(`=== Enabled: ${MODES[mode]} ===`);
         holdAngle = 0;
         if (MODES[mode] === 'Self test') startTests(t);
-        if (MODES[mode] === 'Follow' && followReset) { followReset(); through.reset(); round = null; faceH = square = null; going = false; noWayUntil = -1e9; swaps = []; followAngles = null; say('Follow: looking for someone (walk past within 3 m).'); }
+        if (MODES[mode] === 'Follow' && followReset) { followReset(); through.reset(); round = null; faceH = square = qe = null; going = false; noWayUntil = -1e9; swaps = []; followAngles = null; say('Follow: looking for someone (walk past within 3 m).'); }
       } else if (!want && enabled) {
         enabled = false;
         for (const m of mods) { bus.setVelocity(m.driveId, 0); }
@@ -773,6 +798,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
             if (summon) { summon = null; say('Summon cancelled.'); }
           }
           if (f && f.target && Array.isArray(f.wheels)) followAngles = f.wheels.map(w => w.angle);
+          if (!summon && followRoll && qeTurn(t)) return { enabled, mode: MODES[mode] };
           if (summon && followRoll) driveSummon(t, f);
           else if (followRoll) {
             // Rolling: two LiDARs = slide straight at the person, no turning (slides() above). One = TURN to face them, drive

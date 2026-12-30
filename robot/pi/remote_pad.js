@@ -236,7 +236,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
  <button data-d="sr" style="font-size:22px;padding:12px 18px;border-radius:10px">Slide right &#9654;</button>
  <button id="pushm" style="font-size:22px;padding:12px 18px;border-radius:10px;background:#7a3b00;color:#fff">PUSH: off</button>
  <div style="color:#aaa;font-size:15px">Hold a button to drive (let go = stop). Tap PUSH to turn it on: then the buttons drive with the wall stop OFF at
- half speed, for ramps and tight spots the LiDAR blocks: watch it. Several at once is fine. Keyboard: arrow keys or W A S D = slide any way without turning, Q / E = turn, hold Shift too to push.</div></div>
+ half speed, for ramps and tight spots the LiDAR blocks: watch it. Several at once is fine. Keyboard: arrow keys or W A S D = slide any way without turning, Q / E = turn (tap = 15 degrees, hold = keep turning; it goes on following you), hold Shift too to push.</div></div>
  <div id="lan" style="margin-top:10px;font-size:18px;color:#ffd27a"></div>
 <div id="msgs" style="margin-top:14px;font-size:17px;color:#ffd27a;white-space:pre-line"></div><div id="wh" style="margin-top:8px;color:#aaa"></div>
 <p><small>Keep this tab in front: if it's hidden, the computer sleeps or the connection drops, the Pi lets go of RB by
@@ -344,7 +344,7 @@ async function keyTick(){const on=AK.some(k=>K[k])||touching(),tn=performance.no
  lx=one(lx,0.7);ly=one(ly,0.7);rx=one(rx,0.6);
  const msg={kb:true,car:$('car').checked,buttons:{rb:true,lb:push},axes:{lx,ly,rx,ry:0}};
  d.textContent=(touching()?'Phone: '+lx.toFixed(2)+', '+(-ly).toFixed(2)+', turn '+rx.toFixed(2):'Arrow keys: '+AK.filter(k=>K[k]).map(k=>k.replace('Arrow','')).join('+'))+(push?'  + PUSH (wall stop off, half speed)':'');
- try{const r=await fetch('/pad',{method:'POST',body:JSON.stringify(msg)});if(r.ok){try{show(await r.json())}catch(_){}s.textContent=on?'Driving with the arrow keys':'Let go: braking';s.className='ok'}}catch(_){}
+ try{const r=await fetch('/pad',{method:'POST',body:JSON.stringify(msg)});if(r.ok){try{show(await r.json())}catch(_){}s.textContent=on?(lx||ly?'Driving with the arrow keys':'Turning'):'Let go: braking';s.className='ok'}}catch(_){}
  return true}
 async function tick(){if(await keyTick())return;const g=[...navigator.getGamepads()].find(p=>p&&p.connected);
  if(!g){s.textContent=piOk?'Pi link OK. Controller not seen yet: click on this page, then press A on the controller (or hold the arrow keys to drive).':'No link to the Pi and no controller seen.';s.className='bad';rb.className='rb';return}

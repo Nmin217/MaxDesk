@@ -124,6 +124,20 @@ for (const [deg0, open] of [[32, true], [-40, true], [10, true], [32, false]]) t
   if (open && Math.abs(deg0) > 20) assert.ok(left < 8 && far < 50, `side off by ${left.toFixed(0)}, turned ${far.toFixed(0)}`); else assert.ok(far < 8, `turned ${far.toFixed(0)}`);
   assert.ok(off < 0.35, `left the line by ${off.toFixed(2)} m`); console.log(`     side off by ${left.toFixed(0)} deg at the end, turned ${far.toFixed(0)}, off the line ${(off * 100).toFixed(0)} cm`);
 });
+// Owner, 30 Dec: "Q and E just change modes". Presses of 0.3 and 1.1 s turned nothing. The page goes on sending 'nothing held' for 1.3 s after.
+const key = (r, rx, sec, each) => { const kb = v => Object.defineProperty(r.pad, 'keyboard', { value: v, configurable: true }); const modes = new Set(), see = t => { modes.add(r.bench.status().mode); if (each) each(t); };
+  kb(true); r.pad.buttons.rb = true; r.pad.axes = { rx }; r.run(sec, see); r.pad.axes = {}; r.run(1.3, see); r.pad.buttons.rb = false; kb(false); r.run(1, see); return [...modes].join(); };
+for (const [what, rx, sec, lo, hi] of [['a tap of Q', -0.6, 0.12, 11, 20], ['a tap of E', 0.6, 0.12, -20, -11], ['Q held 2 s', -0.6, 2, 55, 110]]) test(`Follow, ${what}: turns, stays in Follow, does not forget the person, keeps the new heading`, () => {
+  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 16, h: 10, rects: [], circs: [] }, start: { x: 2.5, y: -5, heading: 0 }, follow: true }); r.speed(0.4);
+  r.run(4, t => r.world.setPerson({ x: 4.3, y: -6.2 + Math.min(1.2, 0.5 * t) })); const id = r.bench.status().targetId, h0 = r.world.pose.heading; assert.ok(id !== null, 'following');
+  const modes = key(r, rx, sec), turned = (r.world.pose.heading - h0) * 57.3; assert.equal(modes, 'Follow'); assert.ok(turned > lo && turned < hi, 'turned ' + turned.toFixed(0)); assert.equal(r.bench.status().targetId, id);
+  const x0 = r.world.pose.x; r.run(8, t => r.world.setPerson({ x: 4.3 + 0.35 * t, y: -5 })); assert.ok(r.world.pose.x - x0 > 1, 'follows on without walking past again');
+  const kept = (r.world.pose.heading - h0) * 57.3; assert.ok(Math.abs(kept - turned) < 5, `kept ${turned.toFixed(0)} -> ${kept.toFixed(0)}`); console.log(`     turned ${turned.toFixed(0)}, still ${kept.toFixed(0)} after following ${(r.world.pose.x - x0).toFixed(1)} m`);
+});
+test('Follow, Q held with a wall at its corner: does not turn into it', () => {
+  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 12, h: 10, rects: [{ x0: 1, x1: 6, y0: -4.62, y1: -4.4 }], circs: [] }, start: { x: 2.5, y: -5, heading: 0 }, follow: true });
+  key(r, -0.6, 2); assert.ok(Math.abs(r.world.pose.heading) < 0.05 && !r.world.contacts, 'turned ' + (r.world.pose.heading * 57.3).toFixed(0));
+});
 test('a small turn by hand (Q / E) is kept by Follow', () => {
   const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 14, h: 10, rects: [{ x0: 1, x1: 13, y0: -4.15, y1: -3.9 }], circs: [] }, start: { x: 2.5, y: -5, heading: 0 }, follow: true }); r.speed(0.4);
   const lead = () => r.world.setPerson({ x: r.world.pose.x + 2.2, y: -5.0 }); r.run(2, t => r.world.setPerson({ x: 4.6, y: -5.6 + 0.3 * t })); r.run(3, lead);
