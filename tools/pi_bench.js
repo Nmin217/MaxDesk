@@ -252,8 +252,10 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   // Follow: which way to slide round something in the way (robot-frame angle), or null = the straight way is fine.
   // Clear = the frame can slide 0.65 m+ that way (guardScale k >= 0.5). Keeps the side it chose (no zig-zag) and goes
   // back to straight once the straight way has 0.85 m+ free.
-  let detourSide = 0, lastDetourSay = -1e9;
+  // Swapped sides twice in 8 s, or no clear way at all = boxed in: Follow then plans a route round it (wayRound below).
+  let detourSide = 0, lastDetourSay = -1e9, swaps = [], boxed = false;
   function detour(t, b) {
+    boxed = false; swaps = swaps.filter(s0 => s0 > t - 8);
     const g = guard ? guard() : null;
     if (!g || !(g.ageS <= GUARD.staleS) || (pad.connected && pad.button('lb'))) { detourSide = 0; return null; }
     const clear = (a, need) => guardScale(g.pts, Math.cos(a), Math.sin(a), 0, { pad: g.pad || 0 }).k >= need;
@@ -261,18 +263,51 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     // first time: the side with the smallest swerve; after that keep to that side (any angle up to 90) and only
     // switch when it is blocked at every angle (else it dithers left/right in front of the thing)
     const order = [];
-    if (detourSide) { for (const sd of [detourSide, -detourSide]) for (let off = 15; off <= 90; off += 15) order.push([off, sd]); }
-    else for (let off = 15; off <= 90; off += 15) for (const sd of [1, -1]) order.push([off, sd]);
-    for (const [off, sd] of order) {
+    // (0.35: a little tighter is still fine on the side it is on, before it gives that side up)
+    if (detourSide) { for (const [sd, need] of [[detourSide, 0.5], [detourSide, 0.35], [-detourSide, 0.5]]) for (let off = 15; off <= 90; off += 15) order.push([off, sd, need]); }
+    else for (let off = 15; off <= 90; off += 15) for (const sd of [1, -1]) order.push([off, sd, 0.5]);
+    for (const [off, sd, need] of order) {
       const a = b + sd * off * Math.PI / 180;
-      if (clear(a, 0.5)) {
+      if (clear(a, need)) {
+        if (detourSide && sd !== detourSide) { swaps.push(t); if (swaps.length >= 2) boxed = true; }
         if (sd !== detourSide || t - lastDetourSay > 3) { lastDetourSay = t; say(`Follow: something in the way, going round it (${sd > 0 ? 'left' : 'right'}).`); }
         detourSide = sd; return a;
       }
     }
     if (t - lastDetourSay > 2) { lastDetourSay = t; say('Follow: blocked, no way round: waiting.'); }
-    detourSide = 0;
+    detourSide = 0; boxed = true;
     return b;   // nothing clear: the wall stop holds it still
+  }
+
+  // Follow, boxed in (2026-12-30: something too low to see ahead, things on both sides: it slid left, right, left ... for 25 s). Plan a route to
+  // the person on the map, round the walls, what the LiDARs see now and the spots it bumped into, and drive that until the way is straight
+  // again. It goes on to where it last saw them for up to blindS without seeing them. No route = stand still and say so.
+  let round = null, noWayUntil = -1e9;
+  const ROUND = { planS: 1.5, blindS: 25, stuckS: 6, waitS: 4, seeM: 4 };
+  function wayRound(t, f, want, g0) {   // -> { vx, vy, b } in the robot frame, or null = not (or no longer) going round
+    const P = curPose(), c = Math.cos(P.h), s = Math.sin(P.h), room = q => ({ x: P.x + q.x * c - q.y * s, y: P.y + q.x * s + q.y * c });
+    if (!planner) return null;
+    if (!round) round = { goal: null, seenAt: t, planAt: -1e9, path: null, best: { x: P.x, y: P.y }, bestAt: t };
+    if (f && f.target) { round.goal = room(f.target); round.seenAt = t; }
+    if (!round.goal || t - round.seenAt > ROUND.blindS || (!(f && f.target) && Math.hypot(P.x - round.goal.x, P.y - round.goal.y) < 1)) { round = null; return null; }
+    if (Math.hypot(P.x - round.best.x, P.y - round.best.y) > 0.25 || want <= 0) { round.best = { x: P.x, y: P.y }; round.bestAt = t; }
+    const giveUp = why => { round = null; noWayUntil = t + ROUND.waitS; say(`Follow: boxed in, ${why}. Walk to an open side, or drive it out by hand.`); return null; };
+    if (t - round.bestAt > ROUND.stuckS) return giveUp('the way round is blocked');
+    if (t - round.planAt > ROUND.planS) {
+      const near = g0.pts.filter(q => Math.hypot(q.x, q.y) < ROUND.seeM).map(room).filter(q => Math.hypot(q.x - round.goal.x, q.y - round.goal.y) > 0.6);
+      const r = planner({ x: P.x, y: P.y }, round.goal, hidden.concat(near)), first = !round.path; round.planAt = t;
+      if (!r.ok) { if (first) return giveUp('no way round on the map'); }
+      else {
+        if (!first && r.path.length <= 2 && f && f.target) { round = null; swaps = []; say('Follow: round it, straight to you again.'); return null; }
+        if (first) say('Follow: boxed in, taking the way round.');
+        round.path = r.path;
+      }
+    }
+    const aim = lookahead(round.path, P, 0.5) || round.goal, ax = aim.x - P.x, ay = aim.y - P.y, a0 = Math.atan2(-ax * s + ay * c, ax * c + ay * s);
+    let a = a0, k = 0;
+    for (const off of [0, 20, -20, 40, -40, 60, -60]) { const q = a0 + off * Math.PI / 180, kk = guardScale(g0.pts, Math.cos(q), Math.sin(q), 0, { pad: g0.pad || 0 }).k; if (kk > k + 0.15) { a = q; k = kk; } if (k >= 0.3) break; }
+    const v = f && f.target ? 0.7 * want : Math.min(0.25, 0.7 * (followSpeed ? followSpeed.get() : 0.25));
+    return { vx: v * Math.cos(a), vy: v * Math.sin(a), b: f && f.target ? Math.atan2(f.target.y, f.target.x) : a0 };
   }
 
   // Can't turn on the spot (something next to a corner)? The point in the way, or null.
@@ -316,8 +351,15 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     say(`Something I can't see is in the way (${SIDE(Math.cos(a), Math.sin(a))}, low?): backing off and trying another way.`);
     backoff = { until: t + STALL.backS, dir: a + Math.PI };
     if (summon) summon.path = null;   // re-plan round it
+    if (round) round.planAt = -1e9;
     moveLog = [];
     return true;
+  }
+
+  function blindRound(t, f) {   // the person is out of sight while it goes round: carry on, turning the way it drives
+    const g0 = guard ? guard() : null; if (!g0 || !(g0.ageS <= GUARD.staleS)) return false;
+    const y = wayRound(t, f, 0.2, g0); if (!y) return false;
+    driveThrough(t, { vx: y.vx, vy: y.vy, w: Math.abs(y.b) < 0.1 ? 0 : 1.5 * y.b, phase: 'going round, you are out of sight' }, g0); return true;
   }
 
   // One step of going through an opening (robot/pi/opening.js). The wall stop has the last word, as everywhere.
@@ -640,7 +682,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         say(`=== Enabled: ${MODES[mode]} ===`);
         holdAngle = 0;
         if (MODES[mode] === 'Self test') startTests(t);
-        if (MODES[mode] === 'Follow' && followReset) { followReset(); through.reset(); followAngles = null; say('Follow: looking for someone (walk past within 3 m).'); }
+        if (MODES[mode] === 'Follow' && followReset) { followReset(); through.reset(); round = null; noWayUntil = -1e9; swaps = []; followAngles = null; say('Follow: looking for someone (walk past within 3 m).'); }
       } else if (!want && enabled) {
         enabled = false;
         for (const m of mods) { bus.setVelocity(m.driveId, 0); }
@@ -690,6 +732,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
             // sideways at an angle looked wrong). Speed from bench_follow (0 within 1.5 m). The wall stop applies.
             const goOn = through.committed && (guard ? guard() : null);
             if (goOn && goOn.ageS <= GUARD.staleS && !(f && f.target)) driveThrough(t, through.step({ pts: goOn.pts, person: null, pose: curPose(), want: 0 }), goOn);   // half-way through a gate: finish it
+            else if (round && !(f && f.target) && blindRound(t, f)) { /* still going round, they are hidden for a moment */ }
             else if (!(f && f.target) && f && f.state === 'lost' && Number.isFinite(f.lostBearingDeg)) {
               // Lost you for a moment: turn on the spot toward where you went (no driving), to see you again.
               const b = f.lostBearingDeg * Math.PI / 180;
@@ -710,8 +753,12 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
               // facing them, until the straight way is clear again.
               const g0 = guard ? guard() : null, o = g0 && g0.ageS <= GUARD.staleS ? through.step({ pts: g0.pts, person: f.target, pose: curPose(), want }) : null;
               if (o) { driveThrough(t, o, g0); return { enabled, mode: MODES[mode] }; }
-              const d = want > 0 ? detour(t, b) : null;
-              if (d !== null) { vx = 0.7 * want * Math.cos(d); vy = 0.7 * want * Math.sin(d); }
+              const gR = g0 && g0.ageS <= GUARD.staleS ? g0 : null;
+              const d = want > 0 && !round ? detour(t, b) : null;
+              const way = gR && t >= noWayUntil && (round || boxed) && want > 0 ? wayRound(t, f, want, gR) : null;
+              if (way) { vx = way.vx; vy = way.vy; }
+              else if (d !== null && boxed) vx = vy = 0;   // no way round: stand still, don't rock
+              else if (d !== null) { vx = 0.7 * want * Math.cos(d); vy = 0.7 * want * Math.sin(d); }
               if (Math.hypot(vx, vy) < 1e-6 && Math.abs(w) > 0) { const u = slideInstead(t, b, want, false); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
               const g = guarded(t, vx, vy, w);
               vx *= g.k; vy *= g.k; w *= g.kw;

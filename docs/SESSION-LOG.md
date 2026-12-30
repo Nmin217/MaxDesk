@@ -7,6 +7,8 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **First ramp by itself (Follow, 13:48): over it in ~8 s**, 33 A at most, 11.1 V lowest. Before that it stood ~30 s with its front-left corner 10 cm from the rail's end; the owner slid it over by hand. Bench frame only: says nothing about the full desk's weight.
   Right after it the back-right LiDAR's USB dropped out (loose plug, off and on several times): it stopped as it should. Plugged in again.
 - **13:57: through the other gate, lined up by itself; but it stopped on the ridge for ~20 s** because it lost the owner there. Now: lined up and within 60 cm = it finishes the crossing at 0.25 m/s, seen or not, wall stop on. Not tried on the floor yet.
+- **14:04-14:06: rocked left and right on the spot for 25 s**: a bump mark (too low to see) ahead, things ~1 m to each side, so each side ran out in turn. Now two swaps in 8 s = boxed in: it plans a route on the map round walls,
+  live LiDAR points and bump marks, carries on up to 25 s without seeing the person, or stands still and says so. Pretend pocket: 54 swaps before, at most 2 now, and it gets out (`tests/pi/test_boxed_in.js`).
 - **14:00: a tote and a wall fooled it too.** With a floor plan it now lines up ONLY at the plan's gates.
 - **First real try of that (13:56): it took a gap between things in the field for a gate** and stood 33 s in front of it, after bumping twice into something too low for the LiDARs (it backed off by itself both times). Now: away from the plan's gates both sides must be
   a solid wall of 40 cm; at a drawn gate (one side is only a post and the folded leaf) less will do; no headway for 3 s = gives up and follows as usual. Both recordings replayed: the gap is ignored, both gates are found.
