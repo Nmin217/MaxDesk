@@ -89,6 +89,12 @@ test('by hand: switching keys fast: the wheels are not swung round while they ro
   r.pad.axes = {}; r.run(1); const a = r.world.pose; r.pad.axes = D; r.run(1.2); const b = r.world.pose;
   far = Math.hypot(b.x - a.x, b.y - a.y); assert.ok(far > 0.25, 'still gets going: ' + far.toFixed(2));
 });
+test('let go at full speed: it brakes at once, straight, and firmly', () => {
+  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 40, h: 12, rects: [], circs: [] }, start: { x: 5, y: -6, heading: 0 } });
+  r.pad.takeDriveStep = () => 9; r.pad.pressed = n => n === 'start'; for (let k = 0; k < 3; k++) r.run(0.02); r.pad.pressed = () => false; r.pad.buttons.rb = true; r.pad.axes = { ly: -0.5 }; r.run(2);
+  const a = r.world.pose; r.run(0.02); const v = Math.hypot(r.world.pose.x - a.x, r.world.pose.y - a.y) / 0.02; r.pad.axes = {}; r.run(1.3); const b = r.world.pose; r.run(0.5);
+  assert.ok(v > 1.8, 'fast: ' + v); assert.ok(Math.hypot(r.world.pose.x - b.x, r.world.pose.y - b.y) < 0.01, 'standing'); const d = Math.hypot(b.x - a.x, b.y - a.y); assert.ok(d < v * v / 6 + 0.25 * v, `${d.toFixed(2)} m from ${v.toFixed(2)} m/s`); assert.ok(Math.abs(b.y - a.y) < 0.03);
+});
 test('a steering motor that is switched off: it stops and says which wheel', () => {
   const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 12, h: 12, rects: [], circs: [] }, start: { x: 5, y: -6, heading: 0 } });
   r.pad.pressed = n => n === 'start'; for (let k = 0; k < 3; k++) r.run(0.02); r.pad.pressed = () => false; r.pad.buttons.rb = true; r.pad.axes = { ly: -0.5 }; r.run(1);

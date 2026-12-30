@@ -19,6 +19,8 @@
  * Lost for `lostS` (1 s): wheels stop. Then for `reacquireS` (3 s) it only takes someone within `reacquireM` (0.8 m)
  * of where the person was last seen (walking or not: that's them coming back into view; 2026-12-23 floor test: it
  * jumped to whoever else was nearest). After that it looks again (nearest walking person). Nobody: wheels stop.
+ * setTag(fn): follow whoever carries the UWB tracker / phone (uwb_tag.js). fn() -> undefined = off, null = on but not heard,
+ * { x, y, dist } robot frame. While it is on nobody else is ever picked; the LiDAR still gives the exact spot.
  * Speed: 0 within `near`, then grows 0.5 m/s per metre past it, up to `maxSpeed` (0.3 m/s on the bench). The wheels
  * always point at the person (pure sideways/forward drive, no turning of the frame), so you can see them track you.
  */
@@ -35,6 +37,7 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
   let anchor = null;
   let pickReq = null, manual = false;   // the laptop page: 'that dot is me'
   let relFn = q => q;                   // room -> robot frame, for the people list    // where the target was when it last moved; still for stillS = probably not a person: let go
+  let tagFn = null, fits = new Map();   // track id -> { c, n }: how badly this person fits the tag (smoothed), scans seen
   let hist = new Map();   // track id -> [{t, x, y}] for the last walkS + a bit
 
   function walking(id, t) {
@@ -69,6 +72,8 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
       hist.set(p.id, h);
     }
     for (const id of hist.keys()) if (!live.has(id)) hist.delete(id);
+    const tag = tagFn ? tagFn() : undefined;
+    if (tag !== undefined) return withTag(tag, people, t, toRobot);
     if (pickReq !== null) {
       const want = people.find(p => p.id === pickReq);
       if (want) { targetId = want.id; manual = true; anchor = null; lastSeen = t; lastPos = { x: want.x, y: want.y }; }
@@ -104,6 +109,10 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
       if (cands.length) { tgt = cands[0].p; targetId = tgt.id; lastSeen = t; }
     }
     if (!tgt) return out('looking', null, people);
+    return toward(tgt, people, toRobot);
+  }
+
+  function toward(tgt, people, toRobot) {
     const rel = toRobot(tgt);
     const dist = Math.hypot(rel.x, rel.y), bearing = Math.atan2(rel.y, rel.x);
     const speed = dist > near ? Math.min(maxSpeed, gain * (dist - near)) : 0;
@@ -118,6 +127,33 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
       dist, speed, wheels, people: seen(people), manual };
   }
 
+  // Whose dot is the tag? The distance is good, the direction rough, so judge over ~1 s and switch only when clearly better.
+  function withTag(tag, people, t, toRobot) {
+    pickReq = null; manual = false; anchor = null; lastPos = null;
+    if (tag) {
+      const tb = Math.atan2(tag.y, tag.x);
+      for (const p of people) {
+        if (p.seenAgo > 0) continue;
+        const q = toRobot(p), c = Math.min(8, Math.hypot((Math.hypot(q.x, q.y) - tag.dist) / 0.35, wrapAngle(Math.atan2(q.y, q.x) - tb) / 0.3)), f = fits.get(p.id);
+        fits.set(p.id, f ? { c: f.c + 0.12 * (c - f.c), n: f.n + 1 } : { c, n: 1 });
+      }
+    }
+    for (const id of fits.keys()) if (!people.some(p => p.id === id)) fits.delete(id);
+    const fit = id => { const f = fits.get(id); return f && f.n >= 5 ? f.c : Infinity; };
+    if (tag) {
+      let best = null; for (const p of people) if (fit(p.id) < 2 && (!best || fit(p.id) < fit(best.id))) best = p;
+      if (best && best.id !== targetId && fit(best.id) < fit(targetId) - 0.7) targetId = best.id;
+      if (targetId !== null && !(fit(targetId) < 3)) targetId = null;   // that is not who carries it
+    }
+    const tgt = people.find(p => p.id === targetId);
+    if (tgt && tag) lastSeen = t;
+    if (tgt && t - lastSeen < 3) return toward(tgt, people, toRobot);   // the tag may be quiet for a moment (your body blocks it)
+    targetId = null;
+    const o = out(tag ? 'lost' : 'looking', null, people);
+    if (tag) o.lostBearingDeg = Math.atan2(tag.y, tag.x) * 180 / Math.PI;   // heard but not seen: turn that way, do not drive
+    return o;
+  }
+
   // people for the laptop map: robot frame, metres (+x forward, +y left)
   const seen = people => people.map(p => { const q = relFn(p); return { id: p.id, x: +q.x.toFixed(2), y: +q.y.toFixed(2) }; });
   function out(state, target, people) {
@@ -129,9 +165,10 @@ function createBenchFollow({ modules, near = 1.5, maxSpeed = 0.3, gain = 0.5, pi
     step,
     get targetId() { return targetId; },
     pick(id) { pickReq = id; },
+    setTag(fn) { tagFn = fn; fits = new Map(); },
     get maxSpeed() { return maxSpeed; },
     setMaxSpeed(v) { if (Number.isFinite(v) && v > 0) maxSpeed = v; },   // the page's Slower / Faster   // follow this person (from the laptop map) from the next scan
-    reset() { tracker = createPersonTracker({ maxRange }); targetId = null; lastSeen = -Infinity; hist = new Map(); lastPos = null; anchor = null; manual = false; pickReq = null; }
+    reset() { tracker = createPersonTracker({ maxRange }); targetId = null; lastSeen = -Infinity; hist = new Map(); fits = new Map(); lastPos = null; anchor = null; manual = false; pickReq = null; }
   };
 }
 

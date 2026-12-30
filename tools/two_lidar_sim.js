@@ -25,7 +25,7 @@ const rect = (x, y, w, h) => ({ x0: x, x1: x + w, y0: y, y1: y + h });
 const ROOM = { w: 9, h: 6, rects: [rect(3.6, -3.9, 1.6, 1.6), rect(7.6, -1.2, 1.4, 1.2), rect(0, -6, 1.2, 0.5), rect(6.6, -5.2, 0.4, 0.4)], circs: [{ x: 2.2, y: -1.2, r: 0.1 }] };
 
 /** believed: where the SOFTWARE thinks the units are (default: where they are), to try a wrong mounting. */
-function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2, y: -3, heading: 0 }, follow = false, seed = 1, lateS = [0.05, 0.05], mapSize = 30, skew = null, roll = null }) {
+function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2, y: -3, heading: 0 }, follow = false, seed = 1, lateS = [0.05, 0.05], mapSize = 30, skew = null, roll = null, tags = null }) {
   const bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8], logLimit: 100 });
   const modules = BENCH_MODULES.map(m => ({ ...m, angleOffset: -m.zeroPointsDeg * Math.PI / 180 }));
   // 10 turns a second each, the second half a turn out of step; lateS = how long each scan takes to arrive
@@ -37,13 +37,16 @@ function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2,
   const pad = { connected: true, axes: {}, buttons: {}, goto: null, pageAlive: true, axis: n => pad.axes[n] || 0, button: n => !!pad.buttons[n], pressed: () => false,
     takeGoto() { const g = pad.goto; pad.goto = null; return g; } };
   const bf = createBenchFollow({ modules, maxSpeed: 0.25 }), slam = createSlam({ size: mapSize, mapRange: 6, matchPoints: units.length > 1 ? 500 : Infinity });
-  let bench = null;
+  // tags: UWB boards [{ name, x, y }]; r.carry = { x, y } = where the tracker is in the room (null = out of range)
+  let bench = null, uwbN = 0, uwbSeed = seed * 7919; const rnd = () => (uwbSeed = (uwbSeed * 48271) % 2147483647) / 2147483647;
+  const uwb = tags ? pi('uwb_tag').createUwb({ anchors: tags, now, pose: () => (bench ? bench.mapPose() : null) }) : null;
+  if (uwb) { bf.setTag(() => uwb.where()); pad.takeUwb = () => { const v = pad.uwb; pad.uwb = null; return v || null; }; }
   const eyes = createBenchEyes({ units: believed, rays: n => scans[n] || null, now, odom: () => (bench ? bench.pose() : null), bf, slam });
   bench = createBench({ bus, pad, now, print: m => lines.push(m), follow: eyes.follow, followRoll: true, autoFollow: follow, guard: eyes.guard,
     followReset: eyes.resetFollow, followPick: id => bf.pick(id), followSpeed: { get: () => bf.maxSpeed, set: v => bf.setMaxSpeed(v) },
-    poseSource: eyes.mapPose, planner: (a, b, extra) => planRoute(slam, a, b, { extra }) });
+    poseSource: eyes.mapPose, planner: (a, b, extra) => planRoute(slam, a, b, { extra }), uwb });
   let closest = Infinity;
-  const r = { world, bench, bus, pad, slam, eyes, lines, silent, scans, speed: v => bf.setMaxSpeed(v),
+  const r = { carry: null, uwb, world, bench, bus, pad, slam, eyes, lines, silent, scans, speed: v => bf.setMaxSpeed(v),
     /** the real position in the map's frame (the map starts at the start pose) */
     truth() { const p = world.pose, c = Math.cos(start.heading), s = Math.sin(start.heading), dx = p.x - start.x, dy = p.y - start.y; return { x: dx * c + dy * s, y: -dx * s + dy * c }; },
     toMap(x, y) { const c = Math.cos(start.heading), s = Math.sin(start.heading), dx = x - start.x, dy = y - start.y; return { x: dx * c + dy * s, y: -dx * s + dy * c }; },
@@ -55,6 +58,10 @@ function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2,
         const got = world.takeUnitScans();
         if (got) { const k = turn++ % units.length, g = got[k]; queue.push({ at: now() + lateS[k], name: g.unit, rays: toDeskRays(believed[k], g.pts, pi('lidar_bus').parseIgnore(g.unit, units[k].ignore)) }); queue.sort((a, b) => a.at - b.at); }
         while (queue.length && queue[0].at <= now() + 1e-9) { const q = queue.shift(); if (!silent.has(q.name)) scans[q.name] = q.rays; }
+        if (uwb && r.carry && uwbN++ % 5 === 0) for (const q of tags) {   // 10 a second, +-10 cm, one in ten bounced (0.3-1.3 m too long), one in ten lost
+          const p = world.pose, c = Math.cos(p.heading), s = Math.sin(p.heading), k = rnd(), g = Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(6.2832 * rnd());
+          if (k < 0.9) uwb.add('tracker', q.name, Math.hypot(p.x + q.x * c - q.y * s - r.carry.x, p.y + q.x * s + q.y * c - r.carry.y, 0.7) + 0.1 * g + (k < 0.1 ? 0.3 + rnd() : 0));
+        }
         eyes.step(); bench.step();
       }
       return true;

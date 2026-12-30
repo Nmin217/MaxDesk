@@ -1,4 +1,4 @@
-# MaxDesk: summary for the next session (latest: 2026-12-28)
+# MaxDesk: summary for the next session (latest: 2026-12-30)
 
 Hand this to a new chat. Newest first: the 2026-11-25 summary (desk design, BOM, software list) is kept below it,
 and the full history is in `docs/HANDOFF.md`.
@@ -6,6 +6,13 @@ and the full history is in `docs/HANDOFF.md`.
 **Repo:** https://github.com/Nmin217/MaxDesk, branch `main`, public. Firmware 25 work = commit **796ac49**, CI green.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
+
+## 2026-12-30: floor driving, UWB
+
+- On the bench robot: LiDARs 1 (front-left) and 2 (back-right) straight into the Pi; the USB hub drops out, try another cable. Drives straight, slides straight, quick key changes OK (owner confirmed).
+- **UWB: owner wants a tracker AND the user's iPhone followed.** Robot side done, laptop-tested; needs boards and an iPhone app: `docs/UWB.md`. Ask: which iPhone model?
+- Still to do on the floor: judge the new braking, stop checks, tap-to-go, a saved Place (measure the error), Follow with two LiDARs, map the room, measure the desk's legs.
+- The Pi's `~/MaxDesk` has hand-copied files: `git checkout . && git clean -n` (look first), then pull.
 
 ## 2026-12-28: the missing CAD pieces, whole desk in 3D
 

@@ -23,7 +23,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
   // nothing; anything else needs the 6-digit code shown on the laptop page, once (a cookie). STOP never needs it.
   const lanCode = lan ? (code || String(require('crypto').randomInt(0, 1e6)).padStart(6, '0')) : null;
   let badTries = 0, lockedUntil = 0;
-  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null, speedStep = 0, driveStep = 0, gotoReq = null, mapProvider = null, places = null;
+  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null, speedStep = 0, driveStep = 0, gotoReq = null, mapProvider = null, places = null, uwbReq = null, uwbSink = null;
   const edges = new Set();
   let wasConnected = false;
 
@@ -65,6 +65,8 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     setPlaces(p) { places = p; },   // { list() -> [{name,x,y}], save(name), remove(name) }: named spots on the office map
     takeGoto() { const v = gotoReq; gotoReq = null; return v; },   // a tap on an empty spot of the map (once)
     goto(x, y) { gotoReq = { x, y }; },
+    takeUwb() { const v = uwbReq; uwbReq = null; return v; },   // follow: 'tracker' | 'phone' | 'off' (once)
+    setUwb(fn) { uwbSink = fn; },   // distances a phone app measured: { A: metres, ... }
     takePick() { const v = pickReq; pickReq = null; return v; },   // the page's map: 'that dot is me' (once)
     pick(id) { pickReq = id; },
     takeLook() { const v = lookReq; lookReq = false; return v; },   // the page's 'Find me again' button (once)
@@ -106,7 +108,13 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
   if (listen) {
     server = http.createServer((req, res) => {
       if (!allowed(req, res)) return;
-      pageAt = now();   // any request = the laptop page is open and the link works
+      if (req.method === 'POST' && req.url === '/uwb') {   // from a phone APP. Before pageAt: it must not count as somebody at the STOP button
+        let body = '';
+        req.on('data', c => { body += c; if (body.length > 1024) req.destroy(); });
+        req.on('end', () => { let n = 0; try { n = uwbSink ? uwbSink(JSON.parse(body)) : 0; } catch (_) { n = 0; } res.writeHead(n ? 204 : 400); res.end(); });
+        return;
+      }
+      pageAt = now();   // any other request = the laptop page is open and the link works
       if (req.method === 'GET' && req.url === '/status') {   // the page asks this even with no controller
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         const st = { ...(status || {}) };
@@ -130,6 +138,10 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
           else if (act === 'go') { const p = places.list().find(v => v.name === name); if (p) { gotoReq = { x: p.x, y: p.y, frame: 'map', place: p.name }; out = { ok: true }; } }
         }
         res.writeHead(out.ok ? 200 : 400, { 'content-type': 'application/json' }); res.end(JSON.stringify(out));
+      } else if (req.method === 'POST' && req.url.startsWith('/follow?who=')) {
+        const w = req.url.slice(12); if (['tracker', 'phone', 'off'].includes(w)) uwbReq = w; res.writeHead(204); res.end();
+      } else if (req.method === 'POST' && req.url === '/come') {
+        gotoReq = { tag: true }; res.writeHead(204); res.end();
       } else if (req.method === 'POST' && req.url.startsWith('/goto?')) {
         const q = new URL(req.url, 'http://x').searchParams, x = +q.get('x'), y = +q.get('y'), mx = +q.get('mx'), my = +q.get('my');
         if (q.has('mx') && Number.isFinite(mx) && Number.isFinite(my) && Math.hypot(mx, my) < 100) gotoReq = { x: mx, y: my, frame: 'map' };
@@ -198,6 +210,10 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
 <div id="help" style="font-size:20px;color:#9ecbff;margin:8px 0"></div><div id="rb" class="rb">RB (hold to drive)</div>
  <div style="margin-top:12px"><button id="summon" style="font-size:26px;font-weight:700;padding:12px 34px;background:#ff8a2a;color:#000;border:0;border-radius:12px;cursor:pointer">SUMMON</button>
  <button id="view" style="font-size:18px;padding:10px 16px;margin-left:8px;border-radius:10px;display:none">Office map</button>
+ <div id="uwb" style="margin-top:10px;display:none;font-size:18px"><button id="come" style="font-size:24px;font-weight:700;padding:12px 28px;background:#3ddc84;color:#000;border:0;border-radius:12px">COME TO ME</button>
+ <span style="color:#9ecbff;margin-left:10px">Follow:</span> <button data-w="tracker" style="font-size:18px;padding:10px 14px;border-radius:10px">Tracker</button>
+ <button data-w="phone" style="font-size:18px;padding:10px 14px;border-radius:10px">iPhone</button> <button data-w="off" style="font-size:18px;padding:10px 14px;border-radius:10px">Anyone</button>
+ <div id="uwbs" style="color:#aaa;font-size:15px;margin-top:4px"></div></div>
  <div id="places" style="margin-top:10px;display:none"><span style="color:#9ecbff;font-size:18px">Places:</span> <span id="plist"></span>
  <button id="psave" style="font-size:16px;padding:8px 12px;border-radius:10px">+ Save where the robot is</button>
  <button id="pdel" style="font-size:16px;padding:8px 12px;border-radius:10px">Remove a place</button>
@@ -228,8 +244,11 @@ itself within 0.3 s and the motors stop. Start / Back change the mode (with RB r
 const B=['a','b','x','y','lb','rb','lt','rt','back','start','ls','rs'],A=['lx','ly','rx','ry'];
 const s=document.getElementById('s'),rb=document.getElementById('rb'),d=document.getElementById('d');let fails=0;
 const $=id=>document.getElementById(id);
-let goal=null;
-function show(st){if(!st||!st.mode)return;goal=st.summon||null;if(st.followSpeed)$('spd').textContent='Follow '+st.followSpeed.toFixed(2)+' m/s';if(st.driveSpeed){$('dspd').textContent=st.driveSpeed.toFixed(2)+' m/s'+(st.driveSpeed>=4.4?' FULL':'');$('dspd').style.color=st.driveSpeed>1.6?'#ff6b6b':''};if(st.lanCode)$('lan').textContent='Phone page: open '+(st.lanUrls||[]).join(' or ')+' on your phone (same WiFi), code '+st.lanCode;people=st.people||[];tid=st.targetId;drawMap();$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
+let goal=null,tagAt=null;
+function showUwb(u){$('uwb').style.display=u?'':'none';tagAt=u&&u.at;if(!u)return;$('come').disabled=!u.at;$('come').style.opacity=u.at?1:0.4;
+ document.querySelectorAll('#uwb button[data-w]').forEach(b=>{b.style.outline=b.dataset.w===u.who?'4px solid #3ddc84':''});const h=u.heard[u.who]||[];
+ $('uwbs').textContent=u.who==='off'?'Follows whoever walks past.':u.at?'Heard '+Math.hypot(u.at.x,u.at.y).toFixed(1)+' m away (green ring).':'Not found: '+h.length+' of '+u.boards.length+' boards hear it.'}
+function show(st){if(!st||!st.mode)return;goal=st.summon||null;showUwb(st.uwb);if(st.followSpeed)$('spd').textContent='Follow '+st.followSpeed.toFixed(2)+' m/s';if(st.driveSpeed){$('dspd').textContent=st.driveSpeed.toFixed(2)+' m/s'+(st.driveSpeed>=4.4?' FULL':'');$('dspd').style.color=st.driveSpeed>1.6?'#ff6b6b':''};if(st.lanCode)$('lan').textContent='Phone page: open '+(st.lanUrls||[]).join(' or ')+' on your phone (same WiFi), code '+st.lanCode;people=st.people||[];tid=st.targetId;drawMap();$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
  $('en').textContent=st.stopped?'STOPPED from this page: press Resume to allow moving again':st.enabled?'ENABLED: wheels can move':'Disabled (hold RB to run; Start / Back = change mode with RB released)';$('en').style.color=st.enabled?'#ff8a2a':'#aaa';
  $('help').textContent=st.help+(st.wallStop?(st.override?'':'  Wall stop is ON.'):'');if(st.override){$('en').textContent='OVERRIDE: wall stop OFF, half speed (let go of LB to end)';$('en').style.color='#ff3b3b'}$('msgs').textContent=(st.messages||[]).slice(-3).join('\\n');
  $('wh').textContent='Wheels: '+(st.wheels||[]).map(w=>w.name+' '+(w.deg===null?'--':w.deg+'°')).join('   ')}
@@ -239,6 +258,7 @@ function drawMap(){if(office)return drawOffice();MX.clearRect(0,0,420,420);MX.st
  MX.fillStyle='#666';MX.font='12px system-ui';for(let r=1;r<=3;r++)MX.fillText(r+' m',214,210-r*SC-3);
  MX.fillStyle='#ff8a2a';MX.fillRect(210-15,210-15,30,30);MX.fillStyle='#000';MX.fillRect(210-4,210-15,8,6);
  if(goal){const [gx,gy]=toPx(goal);MX.strokeStyle='#ff8a2a';MX.lineWidth=4;MX.beginPath();MX.moveTo(gx-10,gy-10);MX.lineTo(gx+10,gy+10);MX.moveTo(gx+10,gy-10);MX.lineTo(gx-10,gy+10);MX.stroke();MX.lineWidth=1}
+ if(tagAt){const [x,y]=toPx(tagAt);MX.strokeStyle='#3ddc84';MX.lineWidth=3;MX.beginPath();MX.arc(x,y,20,0,7);MX.stroke();MX.lineWidth=1}
  for(const p of people){const [x,y]=toPx(p);MX.beginPath();MX.arc(x,y,p.id===tid?13:10,0,7);MX.fillStyle=p.id===tid?'#3ddc84':'#9ecbff';MX.fill();
   MX.fillStyle='#000';MX.font='bold 11px system-ui';MX.textAlign='center';MX.fillText(p.id,x,y+4);MX.textAlign='start'}}
 let armed=false,office=false,M=null,mapImg=null,mapKey='',plKey='';
@@ -284,6 +304,7 @@ let piOk=false;
 async function poll(){try{const r=await fetch('/status',{cache:'no-store'});if(!r.ok)throw 0;piOk=true;show(await r.json())}
  catch(e){piOk=false;$('mode').textContent='Mode: ? (no link to the Pi)';$('en').textContent='Is the ssh window still running? If it stopped, run the ssh command again, then refresh this page.';$('en').style.color='#ff6b6b'}}
 setInterval(poll,500);poll();
+$('come').onclick=()=>fetch('/come',{method:'POST'});document.querySelectorAll('#uwb button[data-w]').forEach(b=>{b.onclick=()=>fetch('/follow?who='+b.dataset.w,{method:'POST'})});
 document.getElementById('stop').onclick=()=>fetch('/stop',{method:'POST'});
 $('slower').onclick=()=>fetch('/slower',{method:'POST'});$('faster').onclick=()=>fetch('/faster',{method:'POST'});
 let pushMode=false;$('pushm').onclick=()=>{pushMode=!pushMode;$('pushm').textContent='PUSH: '+(pushMode?'ON (wall stop off)':'off');$('pushm').style.background=pushMode?'#d1242f':'#7a3b00'};
@@ -309,14 +330,17 @@ const kn=e=>e.key.length===1?e.key.toLowerCase():e.key;
 document.addEventListener('keydown',e=>{if(AK.includes(kn(e))){e.preventDefault();K[kn(e)]=true}});
 document.addEventListener('keyup',e=>{if(AK.includes(kn(e))){e.preventDefault();K[kn(e)]=false}});
 window.addEventListener('blur',()=>{AK.forEach(k=>K[k]=false);shift=false;for(const k in held)held[k]=false;stickOff()});
-async function keyTick(){const on=AK.some(k=>K[k])||touching();if(!on)return false;
+// Let go: say so at once and for 1.3 s more, so the robot brakes with the wheels under control. Going silent meant 0.3 s more
+// at the old speed until the dead-man noticed: over a metre at full speed (2026-12-30).
+let goneAt=-1e9;
+async function keyTick(){const on=AK.some(k=>K[k])||touching(),tn=performance.now();if(on)goneAt=tn;else if(tn-goneAt>1300)return false;
  let ly=(K.ArrowDown||K.s?0.5:0)-(K.ArrowUp||K.w?0.5:0),rx=(K.ArrowRight||K.e?0.6:0)-(K.ArrowLeft||K.q?0.6:0),lx=(K.d?0.5:0)-(K.a?0.5:0),push=shift||(touching()&&pushMode);
  for(const k in held)if(held[k]){lx+=TD[k].lx||0;ly+=TD[k].ly||0;rx+=TD[k].rx||0}
  if(stick){lx+=stick.x*0.7;ly+=stick.y*0.7}
  lx=one(lx,0.7);ly=one(ly,0.7);rx=one(rx,0.6);
  const msg={kb:true,car:$('car').checked,buttons:{rb:true,lb:push},axes:{lx,ly,rx,ry:0}};
  d.textContent=(touching()?'Phone: '+lx.toFixed(2)+', '+(-ly).toFixed(2)+', turn '+rx.toFixed(2):'Arrow keys: '+AK.filter(k=>K[k]).map(k=>k.replace('Arrow','')).join('+'))+(push?'  + PUSH (wall stop off, half speed)':'');
- try{const r=await fetch('/pad',{method:'POST',body:JSON.stringify(msg)});if(r.ok){try{show(await r.json())}catch(_){}s.textContent='Driving with the arrow keys';s.className='ok'}}catch(_){}
+ try{const r=await fetch('/pad',{method:'POST',body:JSON.stringify(msg)});if(r.ok){try{show(await r.json())}catch(_){}s.textContent=on?'Driving with the arrow keys':'Let go: braking';s.className='ok'}}catch(_){}
  return true}
 async function tick(){if(await keyTick())return;const g=[...navigator.getGamepads()].find(p=>p&&p.connected);
  if(!g){s.textContent=piOk?'Pi link OK. Controller not seen yet: click on this page, then press A on the controller (or hold the arrow keys to drive).':'No link to the Pi and no controller seen.';s.className='bad';rb.className='rb';return}

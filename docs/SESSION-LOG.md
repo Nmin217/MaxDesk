@@ -4,6 +4,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-30
+- **Letting go of the keys was slow to stop at high speed:** the page went silent on key-up, so the robot kept the old speed 0.3 s until its dead-man noticed. Now the page says "let go" at once and for 1.3 s more, and the robot brakes at 3 m/s2 with
+  the wheels steered. The 0.3 s dead-man stays for a lost connection. Sim and page tested; on the robot (run23), not yet judged by the owner.
+- **UWB tracking, robot side (`docs/UWB.md`):** follows only whoever carries a tracker board or, later, an iPhone; COME TO ME button. Laptop only: no boards bought, no iPhone app. The desk's user has an iPhone and a Mac.
 - **Quick key changes left wheels pointing different ways, rubbing, until the keys were let go:** the runaway guard in `spark_can.py` (error growing for 0.12 s) switched good steering motors off whenever the direction ran away faster than the wheel. Now it trips only
   if the wheel turns AGAINST the push, and 'stuck' means it got no further than 20 deg in 1 s. If a steering motor does switch off, the robot stops and names the wheel. Hand driving also brakes, points the wheels, then goes (0.2 s longer). On the floor: 15 s of
   quick changes, all four wheels together in the CAN recording, none switched off.
