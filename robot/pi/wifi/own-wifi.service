@@ -1,0 +1,11 @@
+[Unit]
+Description=MaxDesk: the robot's own WiFi when no known one is in range
+After=NetworkManager.service
+
+[Service]
+ExecStart=/usr/local/bin/own-wifi-watch
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

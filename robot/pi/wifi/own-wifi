@@ -1,0 +1,18 @@
+#!/bin/sh
+# The robot's own WiFi "MaxDesk", for places without a WiFi it knows (owner, 2026-12-30).
+#   ~/own-wifi        set or change its password (you type it here; never in a chat)
+#   ~/own-wifi on     use it now (whatever WiFi it is on is left)      ~/own-wifi off    back to a known WiFi
+# By itself: no known WiFi for 45 s = it turns its own on. Then: phone on WiFi "MaxDesk", page http://10.42.0.1:8792
+F=/etc/NetworkManager/system-connections/MaxDesk.nmconnection
+case "$1" in
+  on) sudo nmcli con up MaxDesk; exit;;
+  off) sudo nmcli con down MaxDesk; sleep 2; nmcli -f NAME,DEVICE con show --active; exit;;
+esac
+[ -t 0 ] || { echo "Run this in a terminal."; exit 2; }
+trap 'stty echo' EXIT INT TERM; stty -echo
+printf 'New password for the WiFi "MaxDesk" (8 or more, it stays hidden): '; read -r A; echo; printf 'Once more: '; read -r B; echo; stty echo
+[ "$A" = "$B" ] || { echo "Not the same twice. Nothing changed."; exit 1; }
+[ ${#A} -ge 8 ] && [ ${#A} -le 63 ] || { echo "It must be 8 to 63 characters. Nothing changed."; exit 1; }
+case "$A" in *[!A-Za-z0-9_.!@#%+=-]*) echo "Only letters, digits and _ . ! @ # % + = - please. Nothing changed."; exit 1;; esac
+printf '[connection]\nid=MaxDesk\ntype=wifi\ninterface-name=wlan0\nautoconnect=false\n\n[wifi]\nmode=ap\nssid=MaxDesk\nband=bg\n\n[wifi-security]\nkey-mgmt=wpa-psk\nproto=rsn\npairwise=ccmp\npsk=%s\n\n[ipv4]\nmethod=shared\n\n[ipv6]\nmethod=disabled\n' "$A" | sudo sh -c "umask 077; cat > $F"
+sudo nmcli con load $F && nmcli -t -f NAME con show | grep -qx MaxDesk && echo 'Saved. The robot turns "MaxDesk" on by itself when it finds no WiFi it knows.' || { echo "It was not accepted."; exit 1; }

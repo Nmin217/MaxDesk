@@ -9,6 +9,8 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-30: floor driving, UWB
 
+- **The robot's own WiFi (30 Dec 16:30).** On the Pi: `~/own-wifi` (the owner types a password in a terminal), `own-wifi.service` turns "MaxDesk" on when no known WiFi is found for 45 s; page then http://10.42.0.1:8792. Source `robot/pi/wifi/`. No password set yet = it does nothing. Never tried switching over.
+  It does not go back to a known WiFi by itself: `~/own-wifi off` or a restart. The Pi's address on the laptop's hotspot: 192.168.137.96. The Summon and Follow fixes ARE installed (30 Dec, on the hotspot).
 - **Follow lost the owner walking down the building (30 Dec 16:01).** It only used LiDAR dots within 4 m, and at 3.5-4 m just 2-3 dots land on someone; they walk about twice as fast as it drives (0.6 m/s at most). Now: looks out to 6 m, one dot is enough to KEEP the
   followed person (never to pick one), and last seen more than 2.5 m off = it drives on to where they were and up to 5 m further the way they walked, 20 s at most, wall stop on. Simulator, 1 m/s for 20 m: ended 18 m behind, now ~5 m; 0.8 m/s: catches up. NOT tried on the floor.
   Mind: it now drives without seeing the person for a while, and carts can still be invisible to it.
