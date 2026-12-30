@@ -1072,7 +1072,7 @@ function main() {
       wallAt: at ? null : { x: 0, y: 0 }, wallPad: at ? 0 : 0.3, half: HALF + 0.07,
       onScan: ({ t, pose: P, pts, last }) => {
         if (guessing && finder && P) {
-          if (guessFrom) guessM += Math.min(0.5, Math.hypot(P.x - guessFrom.x, P.y - guessFrom.y)); guessFrom = { x: P.x, y: P.y };
+          const g = guessFrom ? Math.hypot(P.x - guessFrom.x, P.y - guessFrom.y) : 0; if (!guessFrom || g > 0.2) { guessM += Math.min(0.5, g); guessFrom = { x: P.x, y: P.y }; }   // standing still it jitters: that is not driving
           finder.look(pts, P); if (guessM > 15 && !toldLost) { toldLost = true; say0("I don't know this place yet: 15 m driven and nothing I saved fits. I keep trying. A new place? Press STOP, then \"This is a new place\"."); }
         }
         if (rec && !pad.stopped) rec.write(JSON.stringify({ t: +t.toFixed(3), pose: P && { x: +P.x.toFixed(3), y: +P.y.toFixed(3), h: +P.h.toFixed(4) },
@@ -1121,7 +1121,7 @@ function main() {
     return { imageKey: pic.key, image: have === pic.key ? null : pic.image, pose: P, summon: st.summonMap, targetId: st.targetId,
       // people come robot-relative; put them on the map
       people: (st.people || []).map(p => ({ id: p.id, x: +(P.x + p.x * Math.cos(P.h) - p.y * Math.sin(P.h)).toFixed(2), y: +(P.y + p.x * Math.sin(P.h) + p.y * Math.cos(P.h)).toFixed(2) })),
-      fit: eyes && eyes.fit ? +eyes.fit.score.toFixed(2) : null, following: !!(f && f.target), where, looking: guessing ? +guessM.toFixed(1) : null, places: placeList() };
+      fit: eyes && eyes.fit ? +eyes.fit.score.toFixed(2) : null, following: !!(f && f.target), where, looking: guessing ? +guessM.toFixed(1) : null, stopped: !!pad.stopped, places: placeList() };
   });
   // Named places on the office map ("My desk"): ~/.maxdesk/places.json, kept with the map.
   function placeList() { try { return JSON.parse(require('fs').readFileSync(placesFile(), 'utf8')); } catch (_) { return []; } }

@@ -287,7 +287,7 @@ $('view').onclick=()=>{office=!office;$('view').textContent=office?'Near me':'Of
 let IM=null;
 async function pollMap(){try{const r=await fetch('/map?have='+(mapKey||0),{cache:'no-store'});if(!r.ok)return;const m=await r.json();
  if(m.image&&m.image.rle!==undefined){let cells='';for(const run of m.image.rle.split(',')){if(run)cells+=run[0].repeat(+run.slice(1))}m.image.cells=cells}
- if(m.image)IM=m.image;M=m;M.image=IM;$('view').style.display='';$('where').style.display='';$('wname').textContent=m.where?m.where:m.looking!==null&&m.looking!==undefined?'working it out, drive or lead it around ('+m.looking+' m so far)':'just driving, no map saved';drawPlaces();
+ if(m.image)IM=m.image;M=m;M.image=IM;$('view').style.display='';$('where').style.display='';$('wname').textContent=m.where?m.where:m.looking!==null&&m.looking!==undefined?(m.stopped?'not known yet. Press Resume, then drive it around: it has to move to find out':'working it out, drive or lead it around')+' ('+m.looking+' m so far)':'just driving, no map saved';drawPlaces();
  if(M.image&&M.image.w){const k=m.imageKey;
   if(m.image&&k!==mapKey){mapKey=k;const c=document.createElement('canvas');c.width=M.image.w;c.height=M.image.h;const g=c.getContext('2d'),d=g.createImageData(M.image.w,M.image.h);
    for(let j=0;j<M.image.h;j++)for(let i=0;i<M.image.w;i++){const v=M.image.cells[j*M.image.w+i],o=((M.image.h-1-j)*M.image.w+i)*4;

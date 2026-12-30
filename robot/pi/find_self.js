@@ -58,7 +58,7 @@ function createSelfFinder({ maps, rule = {} }) {
 
 function startFinder({ maps, onFound, log = () => {} }) {
   if (!maps.length) return { look() {}, stop() {} };
-  const w = new Worker(__filename, { workerData: { maps } }); let busy = false, last = null, over = false, first = null, tries = 0, triedAt = -1e9;
+  const w = new Worker(__filename, { workerData: { maps } }); let busy = false, last = null, over = false, first = null, moved = false, tries = 0, triedAt = -1e9;
   const stop = () => { over = true; w.terminate(); };
   w.on('message', r => { busy = false; if (r && !over) { stop(); onFound(r); } });
   w.on('error', e => { over = true; log('Finding the place stopped: ' + e.message); });
@@ -67,10 +67,11 @@ function startFinder({ maps, onFound, log = () => {} }) {
     look(pts, pose) {
       if (over || busy || pts.length < RULE.minPts) return;
       first = first || { ...pose };
-      if (tries < 5 && Math.hypot(pose.x - first.x, pose.y - first.y) < 0.1) {   // not moved yet: is it still where it was left? A few tries: someone may be standing in the way
-        if (Date.now() - triedAt > 2000) { triedAt = Date.now(); tries++; busy = true; w.postMessage({ pts, pose, still: true }); }
+      if (!moved && Math.hypot(pose.x - first.x, pose.y - first.y) < 0.1) {   // not moved yet: is it still where it was left? Keeps trying: someone may be standing in the way
+        if (Date.now() - triedAt > (tries < 5 ? 2000 : 6000)) { triedAt = Date.now(); tries++; busy = true; w.postMessage({ pts, pose, still: true }); }
         return;
       }
+      moved = true;
       if ((last && Math.hypot(pose.x - last.x, pose.y - last.y) < RULE.stepM)) return;
       busy = true; last = { ...pose }; w.postMessage({ pts, pose });
     },

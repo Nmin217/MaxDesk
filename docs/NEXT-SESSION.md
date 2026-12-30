@@ -9,9 +9,12 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-30: floor driving, UWB
 
+- **"Guessing is on and it still doesn't know" (15:27).** It had not moved since the restart: still STOPPED, 0 m driven (the page counted sensor jitter as 2.4 m; fixed, and it now says "Press Resume"). It stood OUTSIDE the field, in the strip beside it near the far gate, about
+  (-15.5, 1.75), where the saved map was out of date. Refinery's map now has the 14:58-15:22 "Moving" drive added (old one: `~/maxdesk-backup-refinery-1527`). On three older drives not used for the repair: fit 0.53/0.80/0.66 -> 0.72/0.89/0.85, guesser
+  right 13 -> 18 of 24, wrong 0. While it has not moved it keeps checking "still where I was left?" every 6 s.
 - **Starts by itself after every reboot and keeps guessing until it knows (owner's request).** `pi-bench.service` (`robot/pi/systemd/`), started with the line in `~/.maxdesk/bench.args`; always STOPPED until Resume. The pretend desk (`maxdesk-dryrun`)
   no longer starts at boot: `sudo systemctl disable pi-bench; sudo systemctl enable maxdesk-dryrun` turns that round. Not moved while off = it knows at once (0 wrong of ~1490 wrong spots tried). The drive page has "Where it is": Work it out again /
-  This is a new place / Just driving. First floor try of "guess" had failed because the robot was in Moving, which never guessed; run on that drive afterwards it finds itself in 1.5-2.5 m outside the field. The far part of the field
+  This is a new place / Just driving. First floor try of "guess" had failed because the robot was in Moving, which never guessed; run on that drive afterwards it finds itself in 1.5-2.5 m for x above -2. The far part of the strip beside the field
   (x -6 to -14) does not match the saved map (fit 0.3-0.5): map it again.
 - **Guesses where it is (owner: "can we have it guess where it's at"): `~/space Guess` on the Pi, `--space-guess Refinery,MIE` in `tools/pi_bench.js` (`robot/pi/find_self.js`).** Starts on an empty, never-saved map, drives as always, compares with the saved
   places every half metre on its own core, says "Found myself" and carries on with that map. Recorded drives of 30 Dec: 20 right, 0 wrong, also with a mirrored map as decoy; 1.5-2 m in the open, up to ~10 m in the field, sometimes not at all there.
