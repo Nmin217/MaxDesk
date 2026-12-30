@@ -7,6 +7,11 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - Owner: the desk's feet are **caster bars** (a flat bar under each leg, a wheel at each end), not T-feet with glides (photo).
   `hardware/cad/leg_plate/FIT.md` updated: check what holds the bar on (M8 x 4 assumed), and measure floor -> bottom of the
   leg column with the foot on (caster + bar) for the height on the frame. Measurements still to come.
+- **Desk = Humanscale ELECTRIC standing desk with height presets** (owner; likely the eFloat, exact model not yet read off the
+  label). Open question raised: its lift needs power while the desk is off the wall (WIRING.md: only 12 V on the desk, no
+  mains). Owner to read the label on the desk's control box / power supply (input volts, output volts and amps): a DC brick
+  (e.g. 24-30 V) could be fed from the battery through a converter; mains-only = lift only when plugged in at the dock.
+  CAD: Humanscale publishes models; the owner may download a STEP file (their site is not reachable from here).
 
 ## 2026-12-28: CAD for the pieces that had none
 
