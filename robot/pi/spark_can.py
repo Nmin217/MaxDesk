@@ -233,6 +233,8 @@ DRIVE_KI = 3.0              # ... and per second of it: every wheel settles at e
 DRIVE_I_MAX = 0.04          # floor the back wheels rolled 6 % slower than the front ones, 2026-12-30). Most it may add (duty).
 RUNAWAY_ERR_RAD = math.radians(20)
 RUNAWAY_S = 0.12            # error growing (fresh readings) while pushing towards the target this long -> fault
+FROZEN_REV = 4.0            # the steering motor turned this far (31 deg at the wheel) ...
+FROZEN_ABS = 5.0 / 360     # ... and the wheel's angle reading less than this: the encoder adapter is off -> fault
 STUCK_S = 1.0               # error still over RUNAWAY_ERR at full steering power this long -> fault
 
 
@@ -255,6 +257,8 @@ class Device:
         self.stuck_since = None
         self.last_abs = None
         self.stuck_abs = 0.0
+        self.frozen = None          # (motor position, angle) where the angle reading last moved
+        self.last_pos = None
         self.abs_seq = 0            # counts fresh absolute-encoder readings
         self.used_seq = 0
         self.configured_at = None
@@ -313,7 +317,7 @@ class Helper:
             d.target_at = t
         elif op == 'reset':   # clear helper-side faults (runaway) on all devices
             for d in self.devs.values():
-                d.fault, d.runaway_since, d.stuck_since, d.last_abs = None, None, None, None
+                d.fault, d.runaway_since, d.stuck_since, d.last_abs, d.frozen = None, None, None, None, None
         elif op == 'close':
             self.close()
 
@@ -448,10 +452,20 @@ class Helper:
         #  - runaway: the wheel turns AGAINST the push -> the encoder counts backwards. (Not "the error grows": that also
         #    happens when the target moves away faster than the wheel can turn. It switched off good wheels in the middle
         #    of quick direction changes, each at its own moment, and they rubbed: 2026-12-30.)
+        #  - frozen: the motor turns and the angle does not: the encoder adapter came off its SPARK on the floor, the wheel spun round
+        #    and the robot crept (2026-12-30).
         #  - stuck: still far off at full steering power for STUCK_S and no further than 20 deg from where it was -> jammed (or backwards and parked
         #    180 off).
         if d.abs_seq != d.used_seq:
             d.used_seq = d.abs_seq
+            pos = d.fields.get('pos')
+            if pos is not None:
+                jump = d.last_pos is not None and abs(pos - d.last_pos) > 3   # the SPARK restarted and counts from 0
+                if d.frozen is None or jump or abs(wrap_pi((a - d.frozen[1]) * 2 * math.pi)) > FROZEN_ABS * 2 * math.pi:
+                    d.frozen = (pos, a)
+                elif abs(pos - d.frozen[0]) > FROZEN_REV:
+                    d.fault = 'steering motor turns but the wheel angle does not change: push the encoder adapter on top of SPARK %d back on (or its gear slips)' % d.dev
+                d.last_pos = pos
             far = abs(err) > RUNAWAY_ERR_RAD and abs(out) > 0.1
             turned = 0.0 if d.last_abs is None else wrap_pi((a - d.last_abs) * 2 * math.pi) * math.copysign(1.0, out)   # + = with the push
             d.last_abs = a
@@ -464,6 +478,8 @@ class Helper:
                     d.stuck_since, d.stuck_abs = t, a   # it is getting somewhere
             else:
                 d.stuck_since = None
+        if d.fault:
+            return 0.0
         if d.runaway_since is not None and t - d.runaway_since > RUNAWAY_S:
             d.fault = 'steering runs away from its target: the absolute encoder reads backwards'
         elif d.stuck_since is not None and t - d.stuck_since > STUCK_S:

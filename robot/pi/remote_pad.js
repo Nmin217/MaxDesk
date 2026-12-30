@@ -236,7 +236,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
  <button data-d="sr" style="font-size:22px;padding:12px 18px;border-radius:10px">Slide right &#9654;</button>
  <button id="pushm" style="font-size:22px;padding:12px 18px;border-radius:10px;background:#7a3b00;color:#fff">PUSH: off</button>
  <div style="color:#aaa;font-size:15px">Hold a button to drive (let go = stop). Tap PUSH to turn it on: then the buttons drive with the wall stop OFF at
- half speed, for ramps and tight spots the LiDAR blocks: watch it. Several at once is fine. Keyboard: arrow keys or W / S and Q / E (turn), A / D = slide left / right, hold Shift too to push.</div></div>
+ half speed, for ramps and tight spots the LiDAR blocks: watch it. Several at once is fine. Keyboard: arrow keys or W A S D = slide any way without turning, Q / E = turn, hold Shift too to push.</div></div>
  <div id="lan" style="margin-top:10px;font-size:18px;color:#ffd27a"></div>
 <div id="msgs" style="margin-top:14px;font-size:17px;color:#ffd27a;white-space:pre-line"></div><div id="wh" style="margin-top:8px;color:#aaa"></div>
 <p><small>Keep this tab in front: if it's hidden, the computer sleeps or the connection drops, the Pi lets go of RB by
@@ -327,7 +327,7 @@ document.getElementById('look').onclick=()=>fetch('/look',{method:'POST'});
 document.getElementById('resume').onclick=()=>fetch('/resume',{method:'POST'});
 document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();fetch('/stop',{method:'POST'})}
  if(e.key==='Tab'){e.preventDefault();if(!e.repeat)fetch(e.shiftKey?'/prev':'/next',{method:'POST'})}});
-// Keys drive (Cart, gentle): Up/Down or W/S = forward/back, A/D = slide, Left/Right or Q/E = turn, any together. Let go = stop.
+// Keys drive (Cart, gentle): Up/Down or W/S = forward/back, Left/Right or A/D = slide, only Q/E turn, any together. Let go = stop.
 const K={};const AK=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','a','d','w','s','q','e'];let shift=false;
 document.addEventListener('keydown',e=>{if(e.key==='Shift')shift=true});document.addEventListener('keyup',e=>{if(e.key==='Shift')shift=false});
 const kn=e=>e.key.length===1?e.key.toLowerCase():e.key;
@@ -338,7 +338,7 @@ window.addEventListener('blur',()=>{AK.forEach(k=>K[k]=false);shift=false;for(co
 // at the old speed until the dead-man noticed: over a metre at full speed (2026-12-30).
 let goneAt=-1e9;
 async function keyTick(){const on=AK.some(k=>K[k])||touching(),tn=performance.now();if(on)goneAt=tn;else if(tn-goneAt>1300)return false;
- let ly=(K.ArrowDown||K.s?0.5:0)-(K.ArrowUp||K.w?0.5:0),rx=(K.ArrowRight||K.e?0.6:0)-(K.ArrowLeft||K.q?0.6:0),lx=(K.d?0.5:0)-(K.a?0.5:0),push=shift||(touching()&&pushMode);
+ let ly=(K.ArrowDown||K.s?0.5:0)-(K.ArrowUp||K.w?0.5:0),rx=(K.e?0.6:0)-(K.q?0.6:0),lx=(K.d||K.ArrowRight?0.5:0)-(K.a||K.ArrowLeft?0.5:0),push=shift||(touching()&&pushMode);
  for(const k in held)if(held[k]){lx+=TD[k].lx||0;ly+=TD[k].ly||0;rx+=TD[k].rx||0}
  if(stick){lx+=stick.x*0.7;ly+=stick.y*0.7}
  lx=one(lx,0.7);ly=one(ly,0.7);rx=one(rx,0.6);

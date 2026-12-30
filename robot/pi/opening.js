@@ -71,7 +71,7 @@ function createThrough({ now, everyS = 0.2, gates = null } = {}) {   // gates: [
   const same = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 0.2 && Math.abs(wrap(a.h - b.h)) < 0.25;
   return {
     reset, get gate() { return gate; }, get committed() { return committed; },
-    step({ pts, person, pose: P, want }) {
+    step({ pts, person, pose: P, want, quarter = false }) {   // quarter: a square frame that can slide: any side first will do, so at most an eighth of a turn
       const t = now(); if (!P || (!person && !committed)) return null;
       const X = person && { x: P.x + person.x * Math.cos(P.h) - person.y * Math.sin(P.h), y: P.y + person.x * Math.sin(P.h) + person.y * Math.cos(P.h) };
       const along = (g, q) => (q.x - g.x) * Math.cos(g.h) + (q.y - g.y) * Math.sin(g.h), side = (g, q) => -(q.x - g.x) * Math.sin(g.h) + (q.y - g.y) * Math.cos(g.h);
@@ -96,12 +96,12 @@ function createThrough({ now, everyS = 0.2, gates = null } = {}) {   // gates: [
         if (gate && t - seenAt > 3) { reset(); return null; }   // not there after all
       }
       if (!gate) return null;
-      const a = along(gate, P), e = side(gate, P), turn = wrap(gate.h - P.h), v = Math.min(committed ? Math.max(want, VGO) : want, VMAX);
-      const cost = Math.max(0, -a) + Math.abs(e) + 0.3 * Math.abs(turn) + (a > 0 ? -a : 0);   // smaller = nearer to being through
+      const a = along(gate, P), e = side(gate, P), turn = wrap(gate.h - P.h), tw = quarter ? turn - Math.round(turn / (Math.PI / 2)) * Math.PI / 2 : turn, v = Math.min(committed ? Math.max(want, VGO) : want, VMAX);
+      const cost = Math.max(0, -a) + Math.abs(e) + 0.3 * Math.abs(tw) + (a > 0 ? -a : 0);   // smaller = nearer to being through
       if (best === null || cost < best - 0.03 || v < 0.05) { best = best === null ? cost : Math.min(best, cost); bestAt = t; }
       else if (t - bestAt > (committed ? 10 : STUCK_S)) { ignore.push({ x: gate.x, y: gate.y, until: t + ((gates || []).some(k => Math.hypot(k.x - gate.x, k.y - gate.y) < 0.4) ? 10 : IGNORE_S) });   // a real gate: try again soon
         reset(); return { vx: 0, vy: 0, w: 0, say: "Follow: can't get to that opening, going on as usual.", phase: 'done' }; }
-      const ready = phase === 'through' ? Math.abs(e) < 0.16 : Math.abs(e) < TOL && Math.abs(turn) < 0.12;
+      const ready = phase === 'through' ? Math.abs(e) < 0.16 : Math.abs(e) < TOL && Math.abs(tw) < 0.12;
       if (ready && phase !== 'through') say = say || 'Follow: lined up, going straight through.';
       phase = ready ? 'through' : 'lining up';
       if (ready && a > -COMMIT) committed = true;
@@ -109,7 +109,7 @@ function createThrough({ now, everyS = 0.2, gates = null } = {}) {   // gates: [
       const l = Math.max(-v, Math.min(v, -1.5 * e));
       let f = ready ? v : a < -STAND ? Math.min(v, a < -STAND - 0.1 ? v * Math.max(0, 1 - Math.abs(e)) : 0) : 0;
       const c = Math.cos(turn), s = Math.sin(turn);
-      return { vx: f * c - l * s, vy: f * s + l * c, w: Math.abs(turn) < 0.03 ? 0 : 1.5 * turn, say, phase };
+      return { vx: f * c - l * s, vy: f * s + l * c, w: Math.abs(tw) < 0.03 ? 0 : 1.5 * tw, say, phase };
     }
   };
 }

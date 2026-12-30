@@ -108,12 +108,22 @@ test('a steering motor that is switched off: it stops and says which wheel', () 
   assert.ok(r.lines.some(l => /BL wheel: steering cannot/.test(l)), r.lines.slice(-3).join(' | '));
 });
 test("by hand with 'steer like a car' ticked: curves", () => { assert.ok(byHand(true).off > 1.5); });
-for (const [n, units, still] of [['one', [sim.FIRST], 1.5], ['two', [sim.FIRST, sim.SECOND], 0.4]]) test(`tap-to-go to a spot behind, ${n} LiDAR(s): turns while driving`, () => {
+// Owner, 30 Dec: a desk can't turn in a tight space. Follow slides at you, whichever way you go, and keeps facing the way it faced.
+for (const [what, roll] of [['good wheels', null], ['one side rolls 4 % further', { 1: 1.04, 5: 1.04 }]]) test(`Follow, two LiDARs: led round a square, front, left, back, right: never turns (${what})`, () => {
+  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 14, h: 12, rects: [], circs: [] }, start: { x: 5, y: -7, heading: 0 }, follow: true, roll }); r.speed(0.6);
+  const way = [[7, -7], [9.5, -7], [9.5, -3], [4, -3], [4, -7]]; let k = 1, who = { x: 7, y: -7.6 }, turned = 0;
+  r.run(75, t => { const [gx, gy] = way[k] || way[way.length - 1], d = Math.hypot(gx - who.x, gy - who.y), p = r.world.pose, gap = Math.hypot(who.x - p.x, who.y - p.y);
+    if (t > 1 && gap < 2.4 && d > 0.02) { who = { x: who.x + (gx - who.x) / d * 0.012, y: who.y + (gy - who.y) / d * 0.012 }; } else if (d <= 0.02 && k < way.length) k++;
+    r.world.setPerson(who); turned = Math.max(turned, Math.abs(p.heading)); return k < way.length; });
+  assert.ok(k >= way.length, `led all the way: only to ${who.x.toFixed(1)},${who.y.toFixed(1)}, robot ${JSON.stringify(r.world.pose)} ${r.lines.slice(-3).join(' / ')}`);
+  assert.ok(turned < 0.14 && !r.world.contacts, `turned ${(turned * 57.3).toFixed(0)} deg, ${r.world.contacts} contacts`); console.log(`     turned at most ${(turned * 57.3).toFixed(1)} deg`);
+});
+for (const [n, units, still] of [['one', [sim.FIRST], 1.5], ['two', [sim.FIRST, sim.SECOND], 0.4]]) test(`tap-to-go to a spot behind, ${n} LiDAR(s): ${n === 'one' ? 'turns while driving' : 'slides there without turning'}`, () => {
   const r = sim.rig({ units, room: { w: 12, h: 9, rects: [], circs: [] }, start: { x: 8, y: -4.5, heading: 0 }, follow: true }); r.speed(0.4);
-  r.pad.goto = { frame: 'map', ...r.toMap(2.5, -3) }; r.run(0.04); let stood = 0, both = 0, l = r.world.pose;
-  r.run(40, () => { const p = r.world.pose, v = Math.hypot(p.x - l.x, p.y - l.y) / 0.02, w = Math.abs(p.heading - l.heading) / 0.02; if (v < 0.03) stood += 0.02; else if (w > 0.08) both += 0.02; l = p; return !!r.bench.status().summonMap; });
+  r.pad.goto = { frame: 'map', ...r.toMap(2.5, -3) }; r.run(0.04); let stood = 0, both = 0, turned = 0, l = r.world.pose;
+  r.run(40, () => { const p = r.world.pose, v = Math.hypot(p.x - l.x, p.y - l.y) / 0.02, w = Math.abs(p.heading - l.heading) / 0.02; if (v < 0.03) stood += 0.02; else if (w > 0.08) both += 0.02; turned = Math.max(turned, Math.abs(p.heading)); l = p; return !!r.bench.status().summonMap; });
   assert.ok(Math.hypot(r.world.pose.x - 2.5, r.world.pose.y + 3) < 0.6, 'arrived'); assert.equal(r.world.contacts, 0);
-  assert.ok(stood < still, `stood still ${stood.toFixed(1)} s`); assert.ok(both > 1, `both at once ${both.toFixed(1)} s`);
+  assert.ok(stood < still, `stood still ${stood.toFixed(1)} s`); if (n === 'one') assert.ok(both > 1, `both at once ${both.toFixed(1)} s`); else assert.ok(turned < 0.14, 'turned ' + (turned * 57.3).toFixed(0) + ' deg');
 });
 test('backing up to a bin in the first one\'s blind wedge: one LiDAR hits it, two stop short', () => {
   const a = sim.backUp([sim.FIRST]), b = sim.backUp([sim.FIRST, sim.SECOND]);

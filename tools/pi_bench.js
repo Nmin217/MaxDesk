@@ -356,17 +356,28 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     return true;
   }
 
+  // Two LiDARs see all round, so it never has to turn to see where it goes: Follow and Summon SLIDE any way and keep facing the way they faced
+  // (owner, 2026-12-30: a desk can't turn in a tight space). One LiDAR = it still turns to face the way it drives.
+  let faceH = null;
+  const slides = () => { const G = guard && guard(); return !!(G && G.allRound); };
+  function keepFacing(speed) {   // a gentle turn back to that heading while moving (the wheels can't feel a slow turn)
+    const h = curPose().h; let e = faceH === null ? 0 : S.wrapAngle(faceH - h);
+    if (faceH === null || Math.abs(e) > 0.35) { faceH = h; e = 0; }   // moved by hand, or the map jumped
+    const top = Math.min(0.3, 0.4 * speed); return Math.abs(e) < 0.02 ? 0 : Math.max(-top, Math.min(top, 2 * e));
+  }
+
   function blindRound(t, f) {   // the person is out of sight while it goes round: carry on, turning the way it drives
     const g0 = guard ? guard() : null; if (!g0 || !(g0.ageS <= GUARD.staleS)) return false;
     const y = wayRound(t, f, 0.2, g0); if (!y) return false;
-    driveThrough(t, { vx: y.vx, vy: y.vy, w: Math.abs(y.b) < 0.1 ? 0 : 1.5 * y.b, phase: 'going round, you are out of sight' }, g0); return true;
+    driveThrough(t, { vx: y.vx, vy: y.vy, w: slides() ? null : Math.abs(y.b) < 0.1 ? 0 : 1.5 * y.b, phase: 'going round, you are out of sight' }, g0); return true;
   }
 
   // One step of going through an opening (robot/pi/opening.js). The wall stop has the last word, as everywhere.
   function driveThrough(t, o, g0) {
     if (!o) { for (const m of mods) bus.setVelocity(m.driveId, 0); return; }
     if (o.say) say(o.say);
-    let w = Math.max(-1, Math.min(1, o.w)) * L.cartTurnScale * maxOmega;
+    let w = o.w === null ? keepFacing(Math.hypot(o.vx, o.vy)) : Math.max(-1, Math.min(1, o.w)) * L.cartTurnScale * maxOmega;
+    if (o.w !== null) faceH = null;   // a gate may square it up a little: that is the new heading
     if (guardScale(g0.pts, 0, 0, w, { pad: g0.pad || 0 }).kw === 0) w = 0;
     const g = guarded(t, o.vx, o.vy, w), vx = o.vx * g.k, vy = o.vy * g.k; w *= g.kw;
     if (t - lastFollowSay > 1) { lastFollowSay = t; say(`Follow: ${o.phase}.`); }
@@ -430,6 +441,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     const d = detour(t, b), a = d === null ? b : d, v = !sees(a) ? 0 : d === null ? want : 0.7 * want;
     let vx = v * Math.cos(a), vy = v * Math.sin(a);
     if (v < 1e-6) { const u = slideInstead(t, b, want, true); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
+    if (slides()) w = keepFacing(Math.hypot(vx, vy));
     const g = guarded(t, vx, vy, w);
     ({ x: vx, y: vy, w } = ease(t, { x: vx * g.k, y: vy * g.k, w: w * g.kw }, g.k === 0, g.kw === 0));
     const moving = Math.hypot(vx, vy) > 0.02 || Math.abs(w) > 0.05;
@@ -682,7 +694,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         say(`=== Enabled: ${MODES[mode]} ===`);
         holdAngle = 0;
         if (MODES[mode] === 'Self test') startTests(t);
-        if (MODES[mode] === 'Follow' && followReset) { followReset(); through.reset(); round = null; noWayUntil = -1e9; swaps = []; followAngles = null; say('Follow: looking for someone (walk past within 3 m).'); }
+        if (MODES[mode] === 'Follow' && followReset) { followReset(); through.reset(); round = null; faceH = null; noWayUntil = -1e9; swaps = []; followAngles = null; say('Follow: looking for someone (walk past within 3 m).'); }
       } else if (!want && enabled) {
         enabled = false;
         for (const m of mods) { bus.setVelocity(m.driveId, 0); }
@@ -728,15 +740,15 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
           if (f && f.target && Array.isArray(f.wheels)) followAngles = f.wheels.map(w => w.angle);
           if (summon && followRoll) driveSummon(t, f);
           else if (followRoll) {
-            // Rolling: TURN to face the person, drive forward only when roughly facing them (2026-12-23: sliding
-            // sideways at an angle looked wrong). Speed from bench_follow (0 within 1.5 m). The wall stop applies.
+            // Rolling: two LiDARs = slide straight at the person, no turning (slides() above). One = TURN to face them, drive
+            // forward only when roughly facing them (it is blind behind). Speed from bench_follow (0 within 1.5 m). The wall stop applies.
             const goOn = through.committed && (guard ? guard() : null);
-            if (goOn && goOn.ageS <= GUARD.staleS && !(f && f.target)) driveThrough(t, through.step({ pts: goOn.pts, person: null, pose: curPose(), want: 0 }), goOn);   // half-way through a gate: finish it
+            if (goOn && goOn.ageS <= GUARD.staleS && !(f && f.target)) driveThrough(t, through.step({ pts: goOn.pts, person: null, pose: curPose(), want: 0, quarter: slides() }), goOn);   // half-way through a gate: finish it
             else if (round && !(f && f.target) && blindRound(t, f)) { /* still going round, they are hidden for a moment */ }
             else if (!(f && f.target) && f && f.state === 'lost' && Number.isFinite(f.lostBearingDeg)) {
               // Lost you for a moment: turn on the spot toward where you went (no driving), to see you again.
               const b = f.lostBearingDeg * Math.PI / 180;
-              let w = Math.abs(b) < 0.1 ? 0 : Math.max(-1, Math.min(1, 1.5 * b)) * L.cartTurnScale * maxOmega;
+              let w = Math.abs(b) < 0.1 || slides() ? 0 : Math.max(-1, Math.min(1, 1.5 * b)) * L.cartTurnScale * maxOmega;   // sees all round: just wait
               w *= guarded(t, 0, 0, w).kw;
               const cur = mods.map(angle);
               const states = kin.toModuleStates(0, 0, w, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
@@ -745,13 +757,14 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
             else {
               const b = f.bearingDeg * Math.PI / 180;
               let w = Math.max(-1, Math.min(1, 1.5 * b)) * L.cartTurnScale * maxOmega;
-              if (Math.abs(b) < 0.05) w = 0;                       // close enough: don't wobble
+              const slide = slides();
+              if (Math.abs(b) < 0.05 || slide) w = 0;              // close enough: don't wobble
               const want = Number.isFinite(f.speed) ? Math.min(f.speed, maxSpeed) : 0;
-              let vx = Math.abs(b) < 0.6 ? want * Math.cos(b) : 0, vy = 0;
+              let vx = slide || Math.abs(b) < 0.6 ? want * Math.cos(b) : 0, vy = slide ? want * Math.sin(b) : 0;
               // Going AROUND things (2026-12-23 floor test: it sat stuck with room to drive round). If the way to the
               // person is blocked but another way is clear, slide that way (swerve: no need to turn) while still
               // facing them, until the straight way is clear again.
-              const g0 = guard ? guard() : null, o = g0 && g0.ageS <= GUARD.staleS ? through.step({ pts: g0.pts, person: f.target, pose: curPose(), want }) : null;
+              const g0 = guard ? guard() : null, o = g0 && g0.ageS <= GUARD.staleS ? through.step({ pts: g0.pts, person: f.target, pose: curPose(), want, quarter: slides() }) : null;
               if (o) { driveThrough(t, o, g0); return { enabled, mode: MODES[mode] }; }
               const gR = g0 && g0.ageS <= GUARD.staleS ? g0 : null;
               const d = want > 0 && !round ? detour(t, b) : null;
@@ -760,6 +773,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
               else if (d !== null && boxed) vx = vy = 0;   // no way round: stand still, don't rock
               else if (d !== null) { vx = 0.7 * want * Math.cos(d); vy = 0.7 * want * Math.sin(d); }
               if (Math.hypot(vx, vy) < 1e-6 && Math.abs(w) > 0) { const u = slideInstead(t, b, want, false); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
+              if (slide) w = keepFacing(Math.hypot(vx, vy));
               const g = guarded(t, vx, vy, w);
               vx *= g.k; vy *= g.k; w *= g.kw;
               if (!stallCheck(t, vx, vy)) {

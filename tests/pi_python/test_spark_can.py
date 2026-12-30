@@ -224,10 +224,22 @@ class TestLoops(unittest.TestCase):
         r.cfg(2, 'turn')
         step = r.sim.step
         def jammed(dt):
-            step(dt); r.sim.devs[2]['angle'] = 0.0
+            step(dt); r.sim.devs[2]['angle'] = 0.0; r.sim.devs[2]['rot'] = 0.0
         r.sim.step = jammed
         r.run(2.0, every=lambda: (r.h.command({'op': 'hb', 'on': True}), r.h.command({'op': 'pos', 'id': 2, 'v': 0.3})))
         self.assertIn('jammed', r.h.devs[2].fault)
+
+    def test_encoder_adapter_off_is_named_and_stops_the_motor(self):   # 2026-12-30: it came off SPARK 2 on the floor
+        for v in (0.3, 0.05, -0.45):   # also a small error, where 'jammed' never tripped and the motor spun on
+            r = Rig(ids=(2,), angles={2: 0.0})
+            r.cfg(2, 'turn')
+            step = r.sim.step
+            def loose(dt):
+                step(dt); r.sim.devs[2]['angle'] = 0.0
+            r.sim.step = loose
+            r.run(1.0, every=lambda: (r.h.command({'op': 'hb', 'on': True}), r.h.command({'op': 'pos', 'id': 2, 'v': v % 1})))
+            self.assertIn('adapter on top of SPARK 2', r.h.devs[2].fault or 'none', v)
+            self.assertEqual(r.sim.devs[2]['duty'], 0.0)
 
     def test_duty_mode_for_the_direction_check(self):
         r = Rig(ids=(2,))

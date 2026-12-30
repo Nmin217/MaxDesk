@@ -7,6 +7,10 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 - **First ramp by itself (Follow, 13:48): over it in ~8 s**, 33 A at most, 11.1 V lowest. Before that it stood ~30 s with its front-left corner 10 cm from the rail's end; the owner slid it over by hand. Bench frame only: says nothing about the full desk's weight.
   Right after it the back-right LiDAR's USB dropped out (loose plug, off and on several times): it stopped as it should. Plugged in again.
 - **13:57: through the other gate, lined up by itself; but it stopped on the ridge for ~20 s** because it lost the owner there. Now: lined up and within 60 cm = it finishes the crossing at 0.25 m/s, seen or not, wall stop on. Not tried on the floor yet.
+- **It no longer turns to follow (owner: a desk can't turn in tight spaces).** With two LiDARs Follow and tap-to-go slide any way and keep the heading; left/right arrow keys slide too, only Q/E turn. At a gate it may square up
+  by an eighth of a turn at most. One LiDAR = as before. Pretend room, led round a square: turned 7 deg at most. Not tried on the floor yet.
+- **14:10-14:18: front-left wheel: the encoder adapter had come off SPARK 2.** Motor spun, angle frozen, all wheels only crept. Back on = fine, no new zero needed. New check in `spark_can.py`: motor turned 4 turns and the angle < 5 deg = stop, names
+  the SPARK. On today's CAN logs it flags only that wheel, within a second. TODO: secure the four adapters; check the new SPARK holder leaves room for them.
 - **14:04-14:06: rocked left and right on the spot for 25 s**: a bump mark (too low to see) ahead, things ~1 m to each side, so each side ran out in turn. Now two swaps in 8 s = boxed in: it plans a route on the map round walls,
   live LiDAR points and bump marks, carries on up to 25 s without seeing the person, or stands still and says so. Pretend pocket: 54 swaps before, at most 2 now, and it gets out (`tests/pi/test_boxed_in.js`).
 - **14:00: a tote and a wall fooled it too.** With a floor plan it now lines up ONLY at the plan's gates.
