@@ -69,6 +69,13 @@ test('by hand: forward only, one side rolling a little faster: the wheels stay s
   assert.ok(Math.abs(r.bench.pose().h) > 0.1, 'the wheels say it turned: ' + r.bench.pose().h);
   for (const a of r.bench.angles()) assert.ok(Math.abs(Math.sin(a)) < 0.03, 'wheel off straight: ' + a * 57.3);
 });
+// 30 Dec: sliding sideways it slowly turned (front wheels roll further) and so drifted backwards.
+test('by hand: sideways with uneven wheels: the LiDARs keep it facing the same way', () => {
+  const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room: { w: 9, h: 9, rects: [{ x0: 0, x1: 1.2, y0: -9, y1: -7.5 }], circs: [] }, start: { x: 4, y: -3, heading: 0 }, roll: { 1: 1.08, 3: 1.08 } });
+  r.pad.pressed = n => n === 'start'; for (let k = 0; k < 3; k++) r.run(0.02); r.pad.pressed = () => false; r.pad.buttons.rb = true; r.pad.axes = { lx: 0.5 }; const p = r.world.pose; r.run(9);
+  const q = r.world.pose; assert.ok(p.y - q.y > 2, 'slid ' + (p.y - q.y));
+  assert.ok(Math.abs(q.heading) < 0.07, 'turned ' + q.heading * 57.3); assert.ok(Math.abs(q.x - p.x) < 0.12, 'drifted ' + (q.x - p.x));
+});
 test("by hand with 'steer like a car' ticked: curves", () => { assert.ok(byHand(true).off > 1.5); });
 for (const [n, units, still] of [['one', [sim.FIRST], 1.5], ['two', [sim.FIRST, sim.SECOND], 0.4]]) test(`tap-to-go to a spot behind, ${n} LiDAR(s): turns while driving`, () => {
   const r = sim.rig({ units, room: { w: 12, h: 9, rects: [], circs: [] }, start: { x: 8, y: -4.5, heading: 0 }, follow: true }); r.speed(0.4);

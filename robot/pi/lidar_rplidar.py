@@ -119,6 +119,14 @@ def thin(pts):
 
 def open_port(path, baud):
     fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    try:
+        return set_port(fd, baud)
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def set_port(fd, baud):
     attrs = termios.tcgetattr(fd)
     attrs[0] = 0                                   # iflag: raw
     attrs[1] = 0                                   # oflag: raw
@@ -155,10 +163,10 @@ class Unit:
             os.write(self.fd, CMD_SCAN)
             self.asm, self.header, self.last_data, self.measuring = None, bytearray(), now, False
             return None
-        except OSError as e:
-            self.close()
+        except (OSError, termios.error) as e:   # termios.error is NOT an OSError: the USB hub dropping out while a port was
+            self.close()                        # being opened ended this whole program, and the robot stood still (2026-12-30)
             self.retry_at = now + 1.0
-            return f'cannot open {self.path}: {e.strerror or e}'
+            return f'cannot open {self.path}: {getattr(e, "strerror", None) or e}'
 
     def close(self):
         if self.fd is not None:

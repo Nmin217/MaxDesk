@@ -138,6 +138,22 @@ class TestSerialPort(unittest.TestCase):
         self.assertIsNone(u.fd, 'closed')
         self.assertGreater(u.retry_at, now)
 
+    def test_port_that_vanishes_while_being_opened_is_tried_again(self):
+        # 2026-12-30: the hub dropped out in the middle of start(); termios.error (not an OSError) ended the reader.
+        from unittest import mock
+        for call in ('tcgetattr', 'tcflush'):
+            master, slave = os.openpty()
+            path = os.ttyname(slave)
+            before = len(os.listdir('/proc/self/fd'))
+            u = lr.Unit('x', path, 460800)
+            with mock.patch.object(lr.termios, call, side_effect=lr.termios.error(5, 'Input/output error')):
+                self.assertIn('cannot open', u.start(10.0))
+            self.assertIsNone(u.fd)
+            self.assertEqual(len(os.listdir('/proc/self/fd')), before, 'the port is not left open')
+            self.assertEqual(u.retry_at, 11.0)
+            self.assertIsNone(u.start(11.0), 'the next try works')
+            u.close(); os.close(master); os.close(slave)
+
     def test_missing_port_reports_a_plain_error(self):
         u = lr.Unit('low_br', '/dev/does-not-exist', 460800)
         err = u.start(time.monotonic())

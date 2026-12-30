@@ -229,6 +229,8 @@ TURN_KP = 0.6               # duty per radian of steering error
 TURN_MAX = 0.5              # steering duty cap (the roboRIO bench program used the same)
 TURN_DEADBAND_RAD = math.radians(0.5)
 DRIVE_KP = 0.3              # extra duty per (rpm error / free rpm)
+DRIVE_KI = 3.0              # ... and per second of it: every wheel settles at exactly its speed, however much drag it has (on the
+DRIVE_I_MAX = 0.04          # floor the back wheels rolled 6 % slower than the front ones, 2026-12-30). Most it may add (duty).
 RUNAWAY_ERR_RAD = math.radians(20)
 RUNAWAY_S = 0.12            # error growing (fresh readings) while pushing towards the target this long -> fault
 STUCK_S = 1.0               # error still over RUNAWAY_ERR at full steering power this long -> fault
@@ -256,6 +258,9 @@ class Device:
         self.used_seq = 0
         self.configured_at = None
         self.duty_out = 0.0
+        self.trim = 0.0             # drive: the learned extra duty
+        self.trim_at = None
+        self.trim_want = 0.0
 
 
 class Helper:
@@ -467,8 +472,17 @@ class Helper:
         comp = NOMINAL_V / max(8.0, volts)
         out = want / NEO_FREE_RPM * comp
         vel = d.fields.get('vel')
+        t = self.now()
+        dt, d.trim_at = 0.0 if d.trim_at is None else t - d.trim_at, t
+        if want == 0 or dt > 0.1 or d.trim_want * want <= 0:
+            d.trim = 0.0            # stopped, was off, or reversed: learn it afresh
+        d.trim_want = want
         if vel is not None and math.isfinite(vel) and want != 0:
-            out += DRIVE_KP * (want - vel) / NEO_FREE_RPM
+            err = (want - vel) / NEO_FREE_RPM
+            out += DRIVE_KP * err
+            if abs(want - vel) < 0.3 * abs(want):   # only near its speed: a blocked wheel must not push harder and harder
+                d.trim = max(-DRIVE_I_MAX, min(DRIVE_I_MAX, d.trim + DRIVE_KI * err * min(dt, 0.05)))
+            out += d.trim
         cap = float(d.cfg.get('maxDuty', 1.0))
         return max(-cap, min(cap, out))
 

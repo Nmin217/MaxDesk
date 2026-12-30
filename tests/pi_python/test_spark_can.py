@@ -169,6 +169,25 @@ class TestLoops(unittest.TestCase):
         r.run(1.0, every=lambda: (r.h.command({'op': 'hb', 'on': True}), r.h.command({'op': 'vel', 'id': 1, 'v': 2000})))
         self.assertAlmostEqual(r.sim.devs[1]['rpm'], 2000, delta=150)
 
+    def test_drive_wheel_with_drag_still_gets_its_speed(self):
+        # 2026-12-30: the back wheels rolled 6 % slower than the front ones at the same command, so the robot turned.
+        def go(drag, secs=2.0, want=360, tamper=None):
+            r = Rig(ids=(1,))
+            r.cfg(1, 'drive')
+            step = r.sim.step
+            def dragged(dt):
+                d = r.sim.devs[1]; duty = d['duty']; d['duty'] = duty - math.copysign(min(abs(duty), drag), duty); step(dt); d['duty'] = duty
+            r.sim.step = dragged
+            r.run(secs, every=lambda: (r.h.command({'op': 'hb', 'on': True}), r.h.command({'op': 'vel', 'id': 1, 'v': want})))
+            return r
+        for drag in (0.0, 0.004, 0.012):
+            self.assertAlmostEqual(go(drag).sim.devs[1]['rpm'], 360, delta=4, msg=str(drag))
+            self.assertAlmostEqual(go(drag, want=-360).sim.devs[1]['rpm'], -360, delta=4, msg=str(drag))
+        r = go(1.0)      # blocked: it must not wind up
+        self.assertEqual(r.h.devs[1].trim, 0.0)
+        r = go(0.012); r.run(0.5, every=lambda: (r.h.command({'op': 'hb', 'on': True}), r.h.command({'op': 'vel', 'id': 1, 'v': 0})))
+        self.assertEqual((r.h.devs[1].trim, r.h.devs[1].duty_out), (0.0, 0.0))
+
     def test_max_duty_caps_the_bench(self):
         r = Rig(ids=(1,))
         r.cfg(1, 'drive', maxDuty=0.15)

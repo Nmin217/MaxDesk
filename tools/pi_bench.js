@@ -213,7 +213,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   const mods = modules.map(m => ({ ...m, zero: (m.zeroPointsDeg || 0) * Math.PI / 180 }));
   const kin = S.createKinematics(mods.map(m => ({ x: m.x, y: m.y })));
   const maxSpeed = L.maxDrivePercent * S.WHEEL_FREE_SPEED;
-  let driveStep = 0, handOff = null, handH = 0, handTurnAt = -1e9;   // hand-driving top speed; how far the held direction is off the front (rad)
+  let driveStep = 0, handOff = null, handH = 0, handTurnAt = -1e9, holdH = null;   // hand-driving top speed; how far the held direction is off the front (rad)
   // The eased command (hand driving and tap-to-go): at most accelMS2 change a second, turning eased the same way. It is kept
   // as a direction across the ROOM, so it goes straight while the robot turns under it.
   let cartV = { x: 0, y: 0, w: 0 }, cartT = null, cartH = 0;
@@ -690,12 +690,21 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         if (Math.abs(w) > 0) handTurnAt = t;
         if (!mag || !k) handOff = null; else if (handOff === null || pad.car) handOff = 0; else if (t - handTurnAt < 0.5) handOff -= pose.h - handH;
         handH = pose.h;
+        // Not told to turn: keep facing the way it faces, by the LiDAR map (--map). The wheels can't feel a slow turn: sliding 2 m
+        // sideways it turned 19 deg and so drifted back 0.3 m, and the wheels saw 8 (2026-12-30). A jump over 20 deg = the map moved.
+        let hold = 0; const mapH = poseSource && poseSource();
+        if (!mapH || !k || t - handTurnAt < 0.5) holdH = null;
+        else {
+          let e = holdH === null ? 0 : S.wrapAngle(holdH - mapH.h);
+          if (holdH === null || Math.abs(e) > 0.35) { holdH = mapH.h; e = 0; }
+          hold = Math.max(-0.3, Math.min(0.3, 2 * e));
+        }
         if (handOff) { const c = Math.cos(handOff), s = Math.sin(handOff); [x, y] = [x * c - y * s, x * s + y * c]; }
         const cur = mods.map(angle);
         const top = driveTop(), omegaTop = Math.min(DRIVE_SPEED.turnMaxRadS, maxOmega * top / maxSpeed);
         const gk = guarded(t, x, y, w, top, Math.hypot(cartV.x, cartV.y));
         x *= gk.k; y *= gk.k; const wg = w * gk.kw;
-        ease(t, { x: x * top, y: y * top, w: wg * L.cartTurnScale * omegaTop }, gk.k === 0, gk.kw === 0);
+        ease(t, { x: x * top, y: y * top, w: wg * L.cartTurnScale * omegaTop + hold * gk.k }, gk.k === 0, gk.kw === 0);
         const states = kin.toModuleStates(cartV.x, cartV.y, cartV.w,
           { maxSpeed: top, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
         mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));

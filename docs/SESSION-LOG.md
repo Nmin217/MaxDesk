@@ -4,6 +4,9 @@ One entry per day worked. Every chat reads the newest entry at the start and add
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
 ## 2026-12-30
+- **Sliding sideways drifted backwards:** the front wheels rolled 6 % faster than the back ones, so over 2 m it turned 19 deg (LiDAR; the wheels saw 8). Now each drive wheel learns the extra power it needs (`DRIVE_KI` in `spark_can.py`), and with `--map`
+  the LiDARs hold the heading while it is not told to turn. First floor try: 0.6 m slide, 1.5 deg and 4 cm off. Longer slide still to do.
+- **USB hub dropped out again and again while driving (26 disconnects since power-up).** In one of them the LiDAR reader crashed (`termios.error` is not an `OSError`) and the robot stood still for good: fixed, it retries now. LiDARs 1 and 2 must go straight into the Pi.
 - **First floor drive of the swerve code: holding forward, the wheels crept 22 deg to the right.** The room direction was held against the heading the wheels report, and that creeps when one side rolls a little faster. Now the robot's own turning only counts while it is told
   to turn (bench program and desk app). Owner on the floor afterwards: drives straight. The USB hub dropped out once more while driving (both LiDARs gone 1-2 s): 1 and 2 belong straight in the Pi.
 - **All four LiDARs tested on the Pi through the USB hub** (20 s together: 10.1 turns/s each, no errors). USB serials: 1 front-left 6ccbe6, 2 back-right 145cfd, 3 back-left 349ee7, 4 front-right bae0be. The hub dropped out several times while plugging: tape its cable.
