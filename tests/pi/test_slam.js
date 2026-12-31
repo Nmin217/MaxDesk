@@ -195,6 +195,19 @@ test('a locked map where half has moved: a turn the wheels read 11 % short is pu
   const a = run(true), b = run(false); assert.ok(a.deg < 3 && a.m < 0.15, `off ${a.deg.toFixed(1)} deg, ${a.m.toFixed(2)} m`); assert.ok(b.deg > 10, 'the old way: ' + b.deg.toFixed(1));
 });
 
+// 31 Dec, "the area it thinks it's at is different to where it is": posts every 1.9 m, and one more thing that fits better a bay back
+test('a locked walkway where every bay looks alike: it stays in its own bay, also when the one behind fits a little better', () => {
+  const walls = (x, y, h, ex) => { const out = []; for (let i = 0; i < 360; i += 2) { const a = i * Math.PI / 180, c = Math.cos(a + h), s = Math.sin(a + h); let d = 7;
+    const hit = (cx, cy, r) => { const u = (cx - x) * c + (cy - y) * s, v = (cx - x) * s - (cy - y) * c; if (u > 0 && Math.abs(v) < r) d = Math.min(d, u - Math.sqrt(r * r - v * v)); };
+    if (s > 1e-6) d = Math.min(d, (1 - y) / s); if (s < -1e-6) d = Math.min(d, (-1 - y) / s); for (let k = -6; k < 9; k++) { hit(k * 1.9, 0.9, 0.12); hit(k * 1.9 + 0.5, -0.9, 0.1); } for (const e of ex) hit(...e);
+    if (d < 6.5) out.push({ x: d * Math.cos(a), y: d * Math.sin(a) }); } return out; };
+  const boxes = [[3.1, 0.6, 0.25], [3.1, -0.6, 0.25]], moved = boxes.map(([x, y, r]) => [x + 1.9, y, r]), first = createSlam();   // the boxes stand a bay further on than on the map
+  first.setPose({ x: 0, y: 0, h: 0 }); for (let k = 0; k <= 130; k++) { const o = { x: k * 0.05, y: 0, h: 0 }; first.update(walls(o.x, 0, 0, boxes), o, k * 0.1); }
+  const m = createSlam({ saved: JSON.parse(JSON.stringify(first.toJSON())) }); m.lock(true); m.setPose({ x: 0.5, y: 0, h: 0 }, { x: 0, y: 0, h: 0 }); let worst = 0;
+  for (let k = 1; k <= 110; k++) { const x = 0.5 + k * 0.05, r = m.update(walls(x, 0, 0, moved), { x: k * 0.05 * 1.03, y: 0, h: 0 }, k * 0.1); worst = Math.max(worst, Math.abs(r.pose.x - x)); }
+  assert.ok(worst < 0.3, 'off by ' + worst.toFixed(2) + ' m');
+});
+
 // 31 Dec: the right gate opens on a walkway 1.1 m wide, so trips went 25 m round by the other gate
 test('a gate ramp that opens on a narrow walkway: through it, and off the ramp before going sideways', () => {
   const W = 200, H = 120, cell = 0.05, g = new Uint8Array(W * H).fill(49), x0 = -5, y0 = -4;   // 10 x 6 m, all floor

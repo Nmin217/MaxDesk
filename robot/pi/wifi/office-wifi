@@ -1,0 +1,11 @@
+#!/bin/bash
+# The office WiFi for the robot. The password is typed here, never shown, and only root can read it afterwards.
+#   ~/office-wifi        type the password, save it. Joins nothing yet
+F=/etc/NetworkManager/system-connections/mieweb-corp.nmconnection; KM=wpa-psk
+echo "WiFi: mieweb-corp. Type its password and press Enter. Nothing shows while you type."
+IFS= read -rs P; echo; echo "Once more:"; IFS= read -rs Q; echo
+[ "$P" = "$Q" ] || { echo "The two were not the same. Nothing saved: run it again."; exit 1; }
+[ ${#P} -ge 8 ] || { echo "Too short for a WiFi password. Nothing saved: run it again."; exit 1; }
+E=${P//\\/\\\\}; [ "${E:0:1}" = " " ] && E="\\s${E:1}"
+printf '%s\n' '[connection]' 'id=mieweb-corp' "uuid=$(cat /proc/sys/kernel/random/uuid)" 'type=wifi' 'interface-name=wlan0' 'autoconnect=false' '' '[wifi]' 'mode=infrastructure' 'ssid=mieweb-corp' '' '[wifi-security]' "key-mgmt=$KM" "psk=$E" '' '[ipv4]' 'method=auto' '' '[ipv6]' 'method=auto' | sudo sh -c "umask 077; cat > '$F'"
+unset P Q E; sudo chmod 600 "$F"; sudo nmcli con reload; sudo nmcli -t -f NAME con show | grep -qx mieweb-corp && echo "Saved. The robot has not switched yet. Tell Claude it is saved." || echo "Could not save it. Tell Claude."

@@ -97,9 +97,9 @@ def cut():
     py = y + 6.5
     ax.add_patch(FancyBboxPatch((40.5 + .2, py - 1.5 + .2), leg_plate.L - .4, 2.6, boxstyle="round,pad=0.2", fc="#d5dae1", ec="#222"))
     cx = 40.5 + leg_plate.L / 2
-    for a, b in leg_plate.m8():
-        ax.add_patch(Circle((cx + b, py + a), leg_plate.M8_HEAD / 2, fc="none", ec="#8e44ad"))
-        ax.add_patch(Circle((cx + b, py + a), leg_plate.M8_CLEAR / 2, fc="white", ec="#222"))
+    for a, b in leg_plate.leg_holes():
+        ax.add_patch(Circle((cx + b, py + a), leg_plate.LEG_HEAD / 2, fc="none", ec="#8e44ad"))
+        ax.add_patch(Circle((cx + b, py + a), leg_plate.LEG_CLEAR / 2, fc="white", ec="#222"))
     for s in (-1, 1):
         ax.add_patch(Rectangle((cx + s * leg_plate.SLOT_Y - .375, py - .1), .75, .2, fc="white", ec="#222"))
     ax.text(cx, py + 2.2, "Leg plate   x 2", ha="center", fontsize=14, weight="bold")

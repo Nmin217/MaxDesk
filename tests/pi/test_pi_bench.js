@@ -459,6 +459,22 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     step(10); const orig = pad.takeGoto; pad.takeGoto = () => { const v = orig(); return v ? { ...v, frame: 'map' } : v; }; pad.goto(4, 0); step(Math.round(30 / DT));
     assert.ok(lines.some(l => l.startsWith('Summon: here')), lines.slice(-3).join(' | ')); assert.ok(!early, 'waits for the first route'); assert.ok(asked >= 4, 're-planned: ' + asked); assert.equal(stops, 0, 'stopped on the way');
   });
+  // 31 Dec, the place "desk" is under a desk: it stopped 46 cm short, in front of it, and went on following people
+  for (const [name, extra] of [['between the legs of a desk', []], ['something stands on the spot', [[3.35, 0.1], [3.35, -0.1], [3.35, 0]]]]) test('a saved place: slowly onto the spot itself, turned as saved, then parked (' + name + ')', () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad'); let t = 0, bench, close = 9, fast = 0;
+    const pad = createRemotePad({ listen: false, now: () => t * 1000 }), bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] }), lines = [], picked = [];
+    pad.setPlaces({ list: () => [{ name: 'desk', x: 3, y: 0, h: 0.3 }], save: () => true, remove: () => true });
+    const legs = [[3, 0.52], [3, -0.52], [3.05, 0.52], [3.05, -0.52]].concat(extra);
+    const guard = () => { const P = bench ? bench.pose() : { x: 0, y: 0, h: 0 }, c = Math.cos(P.h), s = Math.sin(P.h); return { ageS: 0, allRound: true, pts: legs.map(q => { const x = q[0] - P.x, y = q[1] - P.y; return { x: x * c + y * s, y: -x * s + y * c }; }) }; };
+    bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [{ id: 9, x: 1, y: 0.4 }] }), followPick: id => picked.push(id), followRoll: true, autoFollow: true, needPage: true,
+      guard, planner: (from, to) => ({ ok: true, path: [from, to], note: '' }), poseSource: () => bench && bench.pose(), followSpeed: { get: () => 0.4, set: () => {} } });
+    let last = 0; const step = n => { for (let i = 0; i < n; i++) { t += DT; pad.pageSeen(); bus.step && bus.step(DT); bench.step(); const P = bench.pose(); if (P.x > 2.7) fast = Math.max(fast, (P.x - last) / DT); last = P.x; for (const g of guard().pts) close = Math.min(close, Math.max(Math.abs(g.x), Math.abs(g.y))); } };
+    step(10); pad.gotoPlace ? pad.gotoPlace('desk') : pad.takeGoto && (pad.takeGoto = (o => { let g = { x: 3, y: 0, h: 0.3, frame: 'map', place: 'desk' }; return () => { const r = g; g = null; return r || o(); }; })(pad.takeGoto)); step(Math.round(40 / DT));
+    const P = bench.pose(), off = Math.hypot(P.x - 3, P.y), said = lines.filter(l => /desk/.test(l)).pop();
+    assert.equal(pad.stopped, true, 'parked: ' + lines.slice(-3).join(' | ')); assert.deepEqual(picked, [], 'follows nobody'); assert.ok(close > 0.3, 'touched something: ' + close.toFixed(2)); assert.ok(fast < 0.3, 'too fast at the end: ' + fast.toFixed(2));
+    if (!extra.length) { assert.ok(off < 0.06, 'on the spot, not ' + off.toFixed(2) + ' m off'); near(P.h, 0.3, 0.06, 'turned as saved'); assert.match(said, /^Parked at "desk"\./); } else assert.match(said, /can't get nearer, \d+ cm/);
+    [1, 3, 5, 7].forEach(id => near(bus.status(id).velocityRpm || 0, 0, 1, 'stopped ' + id));
+  });
   test('summon: never swings into a stay-out area; the spot out of reach = it arrives beside it', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');
     for (const [stayOut, near] of [[(x, y) => x > 1 ? 'Office' : null, false], [null, true]]) {
@@ -535,6 +551,24 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     ways.slow = x => x > 1 && x < 3; assert.ok(trip(4) < 0.34, 'not on a ramp'); ways.slow = null;
     ways.bad(2, 0); assert.ok(trip(0) < 0.5 && ways.runs([{ x: 2, y: 0 }]) <= 1, 'counts from none again after a bump'); day += 8; assert.equal(ways.runs([{ x: 1, y: 0 }]), 0, 'a week later it is new again');
     assert.equal(ways.speed(0.6, [{ x: 50, y: 50 }]), 0.6);
+  });
+  // 31 Dec: "what bump is in front of it", "placing more bumps": the wheels turned freely, only its place on the map hung behind
+  test('summon: the place on the map hangs for 2 s while the wheels turn freely: no red mark, drives on', () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad'); let t = 0, bench, held = null, hang = false; const lines = [], pad = createRemotePad({ listen: false, now: () => t * 1000 }), bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] }); const st = bus.status; bus.status = id => { const q = st.call(bus, id); return q && id % 2 ? { ...q, currentA: 0.5 } : q; };
+    bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [] }), followRoll: true, autoFollow: true, needPage: true, guard: () => ({ pts: [], ageS: 0, allRound: true }), planner: (a, b) => ({ ok: true, path: [a, b], note: '' }), poseSource: () => { const p = bench && bench.pose(); if (!hang) held = null; else if (!held) held = { ...p }; return held || p; }, followSpeed: { get: () => 0.4, set: () => {} } });
+    const orig = pad.takeGoto; pad.takeGoto = () => { const v = orig(); return v ? { ...v, frame: 'map' } : v; };
+    const go = s => { for (let i = 0; i < s / DT; i++) { t += DT; pad.pageSeen(); bus.step(DT); bench.step(); } };
+    go(0.4); pad.goto(6, 0); go(5); hang = true; go(2); hang = false; go(14);
+    assert.ok(!lines.some(l => /can't see is in the way/.test(l)), 'marked'); assert.equal(bench.bumps().length, 0); assert.ok(lines.some(l => l.startsWith('Summon: here')), lines.slice(-3).join(' | '));
+  });
+  for (const off of [0.6, 0.9, 1.3]) test(`summon: the page drops for ${off} s: standing still then is not a bump`, () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad'); let t = 0, bench, page = true; const lines = [], pad = createRemotePad({ listen: false, now: () => t * 1000 }), bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [] }), followRoll: true, autoFollow: true, needPage: true, guard: () => ({ pts: [], ageS: 0, allRound: true }), planner: (a, b) => ({ ok: true, path: [a, b], note: '' }), poseSource: () => bench && bench.pose(), followSpeed: { get: () => 0.4, set: () => {} } });
+    const orig = pad.takeGoto; pad.takeGoto = () => { const v = orig(); return v ? { ...v, frame: 'map' } : v; };
+    Object.defineProperty(pad, 'pageAlive', { get: () => page });
+    const go = s => { for (let i = 0; i < s / DT; i++) { t += DT; if (page) pad.pageSeen(); bus.step(DT); bench.step(); } };
+    go(0.4); pad.goto(6, 0); go(5); page = false; go(off); page = true; go(3); assert.ok(lines.some(l => /page NOT connected/.test(l)));
+    assert.ok(!lines.some(l => /can't see is in the way/.test(l)), 'marked'); assert.equal(bench.bumps().length, 0);
   });
   // 31 Dec: "pool noodle got stuck in wheels and kept going"
   for (const [what, amps, stops] of [['caught in three wheels', [14, 11, 1, 11], true], ['a gate ramp (23 A)', [8, 5, 6, 4], false], ['nothing', [0, 0, 0, 0], false]]) test(`summon, ${what}: ${stops ? 'stops within 1.3 s and stays stopped' : 'drives on'}`, () => {
@@ -826,6 +860,22 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     assert.equal(st.mode, 'Cart'); assert.match(st.help, /Right stick/);
     assert.ok(st.messages.some(m => m.startsWith('Mode 4/5: Cart')));
     assert.equal(st.wheels.length, 4);
+  });
+  // 31 Dec: "the bot just hit the leg of the desk and was caught on it": it cleared the corner by 1-2 cm, so it counted as a free way
+  test('wall stop: a desk leg that would clear the side by 2 cm is in the way; right beside the frame it may go on along it or away', () => {
+    const leg = (x, y) => [{ x, y }];
+    near(guardScale(leg(0.5, 0.306), 1, 0, 0).k, 0, 1e-9, 'would brush it'); near(guardScale(leg(0.5, 0.40), 1, 0, 0).k, 1, 1e-9, '11 cm beside it: free');
+    near(guardScale(leg(0.1, 0.306), 1, 0, 0).k, 1, 1e-9, 'along it'); near(guardScale(leg(0.1, 0.306), 0, -1, 0).k, 1, 1e-9, 'away'); near(guardScale(leg(0.1, 0.306), 1, 0.3, 0).k, 0, 1e-9, 'into it');
+    assert.ok(guardScale(leg(0.1, 0.306), 1, 0, 0).close); assert.equal(guardScale(leg(0.1, 0.5), 1, 0, 0).close, null);
+  });
+  // the same leg on a real trip: never nearer than 3 cm, and it gets there. dy = how far beside the line it stands
+  for (const dy of [0.29, 0.31, 0.33, -0.3, 0.1]) test(`summon past a desk leg ${dy} m beside the line: keeps off it and arrives`, () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad'); let t = 0, bench, least = 9; const lines = [], pad = createRemotePad({ listen: false, now: () => t * 1000 }), bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const pts = () => { const P = bench.pose(), c = Math.cos(P.h), s = Math.sin(P.h), o = []; for (const a of [0, 1, 2, 3, 4, 5, 6, 7]) { const X = 2 + 0.02 * Math.cos(a * 0.785) - P.x, Y = dy + 0.02 * Math.sin(a * 0.785) - P.y; o.push({ x: X * c + Y * s, y: -X * s + Y * c }); } return o; };
+    bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [] }), followRoll: true, autoFollow: true, needPage: true, guard: () => ({ pts: pts(), ageS: 0, allRound: true }), planner: (a, b) => ({ ok: true, path: [a, b], note: '' }), poseSource: () => bench && bench.pose(), followSpeed: { get: () => 0.4, set: () => {} } });
+    const orig = pad.takeGoto; pad.takeGoto = () => { const v = orig(); return v ? { ...v, frame: 'map' } : v; };
+    const go = s => { for (let i = 0; i < s / DT; i++) { t += DT; pad.pageSeen(); bus.step(DT); bench.step(); for (const q of pts()) least = Math.min(least, Math.hypot(Math.max(0, Math.abs(q.x) - 0.286), Math.max(0, Math.abs(q.y) - 0.286))); } };
+    go(0.4); pad.goto(4, 0); go(40); assert.ok(lines.some(l => l.startsWith('Summon: here')), lines.slice(-4).join(' | ')); assert.ok(least > 0.03, `came to ${(least * 100).toFixed(1)} cm`);
   });
   test('wall stop in Joystick: drives toward a wall, stops before it; no LiDAR data = no driving', () => {
     let t = 0, pts = wall(0.286 + 0.2, -2, 0.286 + 0.2, 2), age = 0;

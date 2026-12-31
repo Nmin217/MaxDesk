@@ -82,14 +82,14 @@ function startFinder({ maps, onFound, log = () => {} }) {
 /** A slam whose map can be changed for another one while everything keeps using it. */
 function swapSlam(core) {
   const call = n => (...a) => core[n](...a);
-  return { ...Object.fromEntries(['update', 'image', 'occupied', 'known', 'setPose', 'kindAt', 'takeChanges', 'toJSON', 'lock'].map(n => [n, call(n)])),
-    get pose() { return core.pose; }, get turns() { return core.turns; }, get id() { return core.id; }, get n() { return core.n; }, get locked() { return core.locked; }, swap(c) { core = c; } };
+  return { ...Object.fromEntries(['update', 'image', 'occupied', 'known', 'setPose', 'kindAt', 'takeChanges', 'toJSON', 'lock', 'setLayer', 'baseWall'].map(n => [n, call(n)])),
+    get pose() { return core.pose; }, get turns() { return core.turns; }, get id() { return core.id; }, get n() { return core.n; }, get locked() { return core.locked; }, get layer() { return core.layer; }, swap(c) { core = c; } };
 }
 
 /** Found: carry on with the saved map from here. slam = a swapSlam; ramps, barriers = that place's floor plan. -> the pose on it */
-function arrive({ slam, eyes, bench, saved, shift, slamOpts = {}, ramps = [], barriers = [] }) {
+function arrive({ slam, eyes, bench, saved, shift, slamOpts = {}, ramps = [], barriers = [], solids = [] }) {
   const odom = bench.pose(), pose = applyShift(shift, eyes.mapPose() || slam.pose), core = createSlam({ ...slamOpts, saved });
-  core.setPose(pose, odom); slam.swap(core); eyes.moved({ pose, odom, ramps, barriers }); bench.mapMoved();
+  core.setPose(pose, odom); slam.swap(core); eyes.moved({ pose, odom, ramps, barriers, solids }); bench.mapMoved();
   return pose;
 }
 

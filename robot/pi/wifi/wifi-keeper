@@ -1,0 +1,22 @@
+#!/bin/bash
+# The robot drives from one WiFi box to the next. The Pi's WiFi chip sometimes keeps a dead link and still says
+# "connected" (31 Dec at MIE: 5 minutes). So ask the router itself: no answer 3 times running = connect afresh, which
+# takes about 3 s. Weak for a while and a much stronger box of the same network near = change over while it still works.
+# Never while the robot runs its own WiFi "MaxDesk". Runs as root (wifi-keeper.service); own-wifi-watch does the rest.
+bad=0; weak=0; last=0
+say() { echo "$*"; }
+again() { nmcli --wait 12 con up "$1" >/dev/null 2>&1 && say "connected: $(iw dev wlan0 link | grep -oE 'Connected to [0-9a-f:]+|freq: [0-9]+|signal: -[0-9]+' | tr '\n' ' ')" || say "no luck, NetworkManager goes on trying"; last=$SECONDS; bad=0; weak=0; }
+while sleep 1; do
+  con=$(nmcli -g GENERAL.CONNECTION dev show wlan0 2>/dev/null)
+  case "$con" in ''|--|MaxDesk) bad=0; weak=0; continue;; esac
+  gw=$(ip -4 route show default dev wlan0 | awk '{print $3; exit}'); [ -n "$gw" ] || { bad=0; continue; }
+  if ping -c 1 -W 1 -I wlan0 "$gw" >/dev/null 2>&1; then bad=0; ok=1; else bad=$((bad+1)); fi
+  # only once this router has answered (some never do), and not over and over
+  if [ $bad -ge 3 ] && [ "${ok:-0}" = 1 ] && [ $((SECONDS-last)) -ge 10 ]; then say "dead link on $con: connecting afresh"; again "$con"; continue; fi
+  s=$(iw dev wlan0 link | awk '/signal:/{print -$2}'); [ -n "$s" ] && [ "$s" -ge 69 ] && weak=$((weak+1)) || weak=0
+  if [ $weak -ge 3 ] && [ $((SECONDS-last)) -ge 30 ]; then
+    ssid=$(iw dev wlan0 link | sed -n 's/^[[:space:]]*SSID: //p')
+    best=$(iw dev wlan0 scan 2>/dev/null | awk -v w="$ssid" '/signal:/{g=$2} /SSID: /{sub(/^[[:space:]]*SSID: /,""); if($0==w&&(b==""||g>b))b=g} END{if(b!="")printf "%d",-b}')
+    if [ -n "$best" ] && [ $((s-best)) -ge 12 ]; then say "weak (-$s), a box at -$best is near: changing over"; again "$con"; else last=$SECONDS; weak=0; fi
+  fi
+done

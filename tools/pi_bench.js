@@ -103,16 +103,19 @@ function phoneCode() {
 // Summon (tap a spot on the map): at most 5 m away, 'here' within 0.45 m, then follow whoever is within 1.2 m of the
 // spot; gives up after 6 s unable to move.
 const SUMMON = { maxM: 5, maxMapM: 25, arriveM: 0.45, pickM: 1.2, giveUpS: 6, nowhereM: 0.6, liveS: 5, nowhereS: 20, seesRad: 1.75 };   // seesRad: one LiDAR facing forward sees this far to each side; two see all round
+// A saved place ('desk') is a spot to stand ON, not a person to come to: the last bit slowly onto it, turned the way it was saved, then it stays there (31 Dec: it
+// stopped 46 cm short and went on following people). It stood there before, so it may come as close to things as at a gate. Can't get nearer for stuckS = parks where it is.
+const PARK = { topMS: 0.15, minMS: 0.06, nearM: 0.04, nearRad: 0.04, restS: 0.4, stuckS: 4, maxS: 25, by: { sideM: 0.02, stopM: 0.15, slowM: 0.4 } };
 const FOLLOW_SPEED = { min: 0.1, max: 0.6, step: 0.05 };
 // Driving by hand (Cart: controller, arrow keys, page buttons): top speed from the page's Drive slower / faster.
 // Steps in m/s; the last is the wheels' full speed. It speeds up and slows down at most accelMS2 (no jolts with a desk
 // on top), and the wall stop starts braking far enough ahead for that: stop distance = v^2 / (2 a) + v * lagS.
 const DRIVE_SPEED = { steps: [0.67, 1.0, 1.5, 2.0, 3.0, 4.46], accelMS2: 2.0, lagS: 0.2, turnMaxRadS: 3.0 };
-const GATE = { stopM: 0.15, slowM: 0.6, topMS: 0.25 };   // Summon at a gate ramp: posts and boxes close by on both sides, so slower, and up to 15 cm from things (the frame's own 7 cm margin comes on top)
-const GUARD = { stopM: 0.3, slowM: 1.0, staleS: 0.5, turnClearM: 0.12 };
+const GATE = { sideM: 0.02, stopM: 0.15, slowM: 0.6, topMS: 0.25 };   // Summon at a gate ramp: posts and boxes close by on both sides, so slower, and up to 15 cm from things (the frame's own 7 cm margin comes on top)
+const GUARD = { sideM: 0.06, closeK: 0.35, stopM: 0.3, slowM: 1.0, staleS: 0.5, turnClearM: 0.12 };
 // Stuck on something the LiDAR can't see: told to move >= minCmdMS for windowS but moved < movedFrac of that.
 const { createDragStop } = require(path.join(__dirname, '..', 'robot', 'pi', 'drag_stop.js'));
-const STALL = { windowS: 1.2, minCmdMS: 0.1, movedFrac: 0.25, backS: 1.4, rememberS: 900 };
+const STALL = { windowS: 1.2, minCmdMS: 0.1, movedFrac: 0.25, backS: 1.4, rememberS: 900, freeA: 8 };
 const MODE_HELP = {
   'Readout': 'Never moves. Shows each wheel\'s angle.',
   'Self test': 'Hold RB: checks every wheel (steers, then drives slowly).',
@@ -129,13 +132,13 @@ const SIDE = (x, y) => {   // which way a point is from the frame centre, in wor
 // { k: 0..1 for driving (vx, vy), kw: 0 or 1 for turning, gap: nearest thing in the way (m) or null }.
 // half = half the frame's width (square), pad = extra on every side (uncertainty where the LiDAR sits).
 function guardScale(pts, vx, vy, w, { half = HALF + 0.07, pad = 0, stopM = GUARD.stopM, slowM = GUARD.slowM,
-  turnClearM = GUARD.turnClearM } = {}) {
+  turnClearM = GUARD.turnClearM, sideM = GUARD.sideM } = {}) {
   const h = half + pad;
-  let gap = null, k = 1, kw = 1, hit = null, turnHit = null;
+  let gap = null, k = 1, kw = 1, hit = null, turnHit = null, close = null, bySide = false;
   const v = Math.hypot(vx, vy);
   const ux = v > 1e-6 ? vx / v : 0, uy = v > 1e-6 ? vy / v : 0;
   // How far the square frame [-h, h]^2 can slide along u before it touches p (null = never).
-  const slide = p => {
+  const slide = (p, h) => {
     let lo = -Infinity, hi = Infinity;
     for (const [c, u] of [[p.x, ux], [p.y, uy]]) {
       if (Math.abs(u) < 1e-9) { if (Math.abs(c) > h) return null; continue; }
@@ -146,11 +149,18 @@ function guardScale(pts, vx, vy, w, { half = HALF + 0.07, pad = 0, stopM = GUARD
   };
   for (const p of pts) {
     if (Math.abs(p.x) <= h && Math.abs(p.y) <= h) continue;   // on the robot itself
-    if (v > 1e-6) { const g = slide(p); if (g !== null && (gap === null || g < gap)) { gap = g; hit = p; } }
+    // Room at the sides too: a desk leg that cleared the corner by 1-2 cm counted as a free way, and it caught on it (31 Dec). Already beside
+    // it (inside that room): it may go on along it or away, slowly (guarded), else it would stand there for good.
+    // A remembered bump mark is a rough metre-wide guess already: no extra room for that.
+    const by = !p.mark && Math.max(Math.abs(p.x), Math.abs(p.y)) <= h + sideM; if (by && !close) close = p;
+    if (v > 1e-6) {
+      let g = slide(p, h); const side = g === null && !by && !p.mark; if (side) { g = slide(p, h + sideM); if (g !== null) g += sideM; }
+      if (g !== null && (gap === null || g < gap - 1e-9 || (bySide && !side && g < gap + 1e-9))) { gap = g; hit = p; bySide = side; }
+    }
     if (Math.abs(w) > 1e-6 && Math.hypot(p.x, p.y) < h * Math.SQRT2 + turnClearM) { kw = 0; if (!turnHit) turnHit = p; }
   }
   if (gap !== null) k = Math.max(0, Math.min(1, (gap - stopM) / (slowM - stopM)));
-  return { k, kw, gap, where: hit ? SIDE(hit.x, hit.y) : null, turnPt: turnHit,
+  return { k, kw, gap, close, where: hit ? SIDE(hit.x, hit.y) : null, turnPt: turnHit,
     turnWhere: turnHit ? `${SIDE(turnHit.x, turnHit.y)}, ${Math.hypot(turnHit.x, turnHit.y).toFixed(2)} m from the centre` : null };
 }   // desk.js names, same order as BENCH_MODULES (BL = RL, BR = RR)
 
@@ -215,6 +225,8 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   const hidden = [];   // { x, y, until } in the pose frame
   // On the office map a mark stays, also after switching off (31 Dec: it hit something low, backed off, and nothing showed on the map).
   // bumps: { load() -> [{ x, y, a }], save(list), keep(x, y) }: kept with the map. Gone when removed on the page, or when it is driven over.
+  let parked = null;      // the saved place it parked itself at, until Resume
+  let goneSince = null;   // when the device that pressed Resume was lost
   let bumped = []; const MAX_BUMPS = 25;
   const markBump = (b, until) => { for (let k = -7; k <= 7; k++) hidden.push({ x: b.x - k * 0.07 * Math.sin(b.a), y: b.y + k * 0.07 * Math.cos(b.a), until, b }); };
   const dropBumps = gone => { const n = bumped.length; bumped = bumped.filter(b => !gone(b)); if (bumped.length === n) return 0; for (let i = hidden.length - 1; i >= 0; i--) if (gone(hidden[i].b)) hidden.splice(i, 1); bumps.save(bumped); return n - bumped.length; };
@@ -224,7 +236,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     const g = guardRaw(); if (!g || !hidden.length) return g;
     const tt = now(); for (let i = hidden.length - 1; i >= 0; i--) if (hidden[i].until < tt) hidden.splice(i, 1);
     const P = curPose(), c = Math.cos(P.h), sn = Math.sin(P.h);
-    return { ...g, pts: g.pts.concat(hidden.map(h => { const X = h.x - P.x, Y = h.y - P.y; return { x: X * c + Y * sn, y: -X * sn + Y * c }; })) };
+    return { ...g, pts: g.pts.concat(hidden.map(h => { const X = h.x - P.x, Y = h.y - P.y; return { x: X * c + Y * sn, y: -X * sn + Y * c, mark: true }; })) };
   };
   let moveLog = [], backoff = null, stalls = [];
   const through = createThrough({ now, gates });   // Follow: an opening with a wall on each side = line up with its middle first
@@ -359,7 +371,10 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
       return true;
     }
-    moveLog.push({ t, x: P.x, y: P.y, h: P.h, v: Math.hypot(vx, vy), a: Math.atan2(vy, vx) });
+    if (moveLog.length && t - moveLog[moveLog.length - 1].t > 0.3) moveLog = [];   // it was off in between (the page dropped): not stuck
+    const st = mods.map(m => bus.status(m.driveId) || {});
+    moveLog.push({ t, x: P.x, y: P.y, h: P.h, v: Math.hypot(vx, vy), a: Math.atan2(vy, vx),
+      amps: st.reduce((s, q) => s + Math.abs(q.currentA || 0), 0), rolled: st.reduce((s, q) => s + Math.abs(q.velocityRpm || 0), 0) / st.length * S.DRIVE_VELOCITY_FACTOR });
     while (moveLog.length && moveLog[0].t < t - STALL.windowS) moveLog.shift();
     if (moveLog.length < 5 || t - moveLog[0].t < STALL.windowS * 0.9) return false;
     const vMean = moveLog.reduce((a, e) => a + e.v, 0) / moveLog.length;
@@ -369,6 +384,10 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     if (moveLog.some(e => Math.abs(Math.atan2(Math.sin(e.a - a0), Math.cos(e.a - a0))) > 0.35)) return false;
     const moved = Math.hypot(P.x - moveLog[0].x, P.y - moveLog[0].y), expect = vMean * (t - moveLog[0].t);
     if (moved > STALL.movedFrac * expect) return false;
+    // The wheels turn as fast as asked and without effort: it does move, only its place on the map hangs behind (31 Dec: a red mark where nothing was).
+    const mean = k => moveLog.reduce((s, e) => s + e[k], 0) / moveLog.length;
+    // No amps at all = the motors were off (the page dropped, 14:46): not pushing against anything either.
+    if ((mean('rolled') > 0.7 * vMean && mean('amps') < STALL.freeA) || mean('amps') < 2) { moveLog = []; return false; }
     // stuck: mark a short wall just ahead in the direction it was pushing (room frame), back off the other way
     const a = moveLog[moveLog.length - 1].a, ga = P.h + a, ex = HALF + 0.12;
     const cx = P.x + ex * Math.cos(ga), cy = P.y + ex * Math.sin(ga);
@@ -491,7 +510,23 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   // Summon (tap on the map): slide straight toward the spot and turn to face it on the way (swerve), go round things in the
   // way, stop there. Only the way the LiDAR can't see (behind, with one) is turned to first.
   // Then follow whoever is standing at the spot (the person who tapped). Gives up if blocked for SUMMON.giveUpS.
+  function parkOn(t) {
+    const P = curPose(), K = summon.park, G = K.at, c = Math.cos(P.h), sn = Math.sin(P.h), dx = G.x - P.x, dy = G.y - P.y, d = Math.hypot(dx, dy), e = Number.isFinite(G.h) ? S.wrapAngle(G.h - P.h) : 0;
+    const end = why => { for (const m of mods) bus.setVelocity(m.driveId, 0); cartT = null; const off = Math.round(d * 100), deg = Math.round(Math.abs(e) * 180 / Math.PI), text = `Parked at "${summon.place}"${why ? `: ${why}, ${off} cm${deg > 3 ? ` and ${deg} degrees` : ''} off` : ''}. Press Resume to move it again.`;
+      parked = summon.place; summon = null; say(text); if (pad.stop) pad.stop(text); };
+    if (d < PARK.nearM && Math.abs(e) < PARK.nearRad) { for (const m of mods) bus.setVelocity(m.driveId, 0); if (K.there === null) K.there = t; if (t - K.there >= PARK.restS) end(''); return; }
+    K.there = null;
+    const left = d + 0.3 * Math.abs(e); if (left < K.best - 0.015) { K.best = left; K.bestAt = t; }
+    if (t - K.bestAt > PARK.stuckS || t - K.since > PARK.maxS) return end("I can't get nearer");
+    const v = d < PARK.nearM / 2 ? 0 : Math.max(PARK.minMS, Math.min(PARK.topMS, 0.8 * d)); let w = Math.abs(e) < PARK.nearRad / 2 ? 0 : Math.sign(e) * Math.max(0.12, Math.min(0.4, 1.2 * Math.abs(e)));
+    let vx = v * (dx * c + dy * sn) / (d || 1), vy = v * (-dx * sn + dy * c) / (d || 1);
+    const g = guarded(t, vx, vy, w, undefined, 0, PARK.by); ({ x: vx, y: vy, w } = ease(t, { x: vx * g.k, y: vy * g.k, w: w * g.kw }, g.k === 0, g.kw === 0));
+    if (stallCheck(t, vx, vy)) { backoff = null; return end('something I can\'t see is in the way'); }
+    const cur = mods.map(angle), st = kin.toModuleStates(vx, vy, w, { maxSpeed, currentAngles: cur.map(a => (Number.isFinite(a) ? a : 0)) });
+    mods.forEach((m, i) => setState(m, st[i].speed, st[i].angle));
+  }
   function driveSummon(t, f) {
+    if (summon.park) return parkOn(t);
     const P = curPose(), c = Math.cos(P.h), sn = Math.sin(P.h), dx = summon.x - P.x, dy = summon.y - P.y;
     const rx = dx * c + dy * sn, ry = -dx * sn + dy * c, dist = Math.hypot(rx, ry);
     const stopAll = () => { for (const m of mods) bus.setVelocity(m.driveId, 0); };
@@ -523,12 +558,16 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       aim = lookahead(summon.path, P, ways && ways.slow && ways.slow(P.x, P.y) ? 0.35 : 0.8) || aim;   // at a gate: no cutting corners
     }
     const ax = aim.x - P.x, ay = aim.y - P.y, b = Math.atan2(-ax * sn + ay * c, ax * c + ay * sn);
+    if (dist < SUMMON.arriveM && summon.place) {   // near enough to the saved spot: onto it. The route ended beside it (can't be reached) = park there
+      const far = Math.hypot(summon.goal.x - P.x, summon.goal.y - P.y); if (far > 1) say(`Summon: can't get onto "${summon.place}", ${far.toFixed(1)} m short.`);
+      summon.park = { at: far > 1 ? { x: summon.x, y: summon.y, h: summon.goal.h } : summon.goal, since: t, best: Infinity, bestAt: t, there: null }; faceH = null; lead.reset(); return parkOn(t);
+    }
     if (dist < SUMMON.arriveM) {
       stopAll();
       let near = null;
       if (f && Array.isArray(f.people)) for (const p of f.people) {
         const d = Math.hypot(p.x - rx, p.y - ry);
-        if (d < SUMMON.pickM && (!near || d < near.d)) near = { id: p.id, d };
+        if (d < SUMMON.pickM && Math.hypot(p.x, p.y) > 0.55 && (!near || d < near.d)) near = { id: p.id, d };
       }
       if (near && followPick) { followPick(near.id); say(`Summon: here. Following #${near.id} (the person at the spot).`); }
       else say('Summon: here. Nobody at the spot: looking for someone to follow.');
@@ -544,7 +583,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     let w = Math.abs(b) < 0.05 ? 0 : Math.max(-1, Math.min(1, 1.5 * b)) * L.cartTurnScale * maxOmega;
     const G = guard && guard(), sees = a => (G && G.allRound) || Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) <= SUMMON.seesRad;
     // straight for the line would touch a corner of what stands there: first beside it (the nearest way that is open), then through
-    const beside = () => { const g0 = guard(); let a = b, k = 0; for (const off of [0, 20, -20, 40, -40, 60, -60, 80, -80]) { const q = b + off * Math.PI / 180, kk = guardScale(g0.pts, Math.cos(q), Math.sin(q), 0, { pad: g0.pad || 0, stopM: GATE.stopM, slowM: GATE.slowM }).k; if (kk > k + 0.15) { a = q; k = kk; } if (k >= 0.3) break; } return a; };
+    const beside = () => { const g0 = guard(); let a = b, k = 0; for (const off of [0, 20, -20, 40, -40, 60, -60, 80, -80]) { const q = b + off * Math.PI / 180, kk = guardScale(g0.pts, Math.cos(q), Math.sin(q), 0, { pad: g0.pad || 0, stopM: GATE.stopM, slowM: GATE.slowM, sideM: GATE.sideM }).k; if (kk > k + 0.15) { a = q; k = kk; } if (k >= 0.3) break; } return a; };
     const d = gate ? null : detour(t, b), a = gate ? beside() : d === null ? b : d, v = !sees(a) ? 0 : d === null ? want : 0.7 * want;
     // Square to the gate before it goes in (31 Dec: 22 deg askew it was 17 cm wider and its corner stuck half way through a 1.05 m gate). The gates
     // on the map run along x or y, and the frame is square: the nearest quarter turn. No room to turn = on as it is.
@@ -598,11 +637,13 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     // faster = start braking further ahead (the same 0.3 m / 1 m at the normal 0.67 m/s)
     // braking distance for how fast it is going NOW (it eases, so it can't be faster than that soon)
     const v = Math.min(Math.hypot(vx, vy) * top, vNow + DRIVE_SPEED.accelMS2 * DRIVE_SPEED.lagS), extra = v > maxSpeed ? (v * v - maxSpeed * maxSpeed) / (2 * DRIVE_SPEED.accelMS2) + (v - maxSpeed) * DRIVE_SPEED.lagS : 0;
-    const r = guardScale(g.pts, vx, vy, w, { pad: g.pad || 0, stopM: by.stopM + extra, slowM: by.slowM + 2 * extra });
+    const r = guardScale(g.pts, vx, vy, w, { pad: g.pad || 0, stopM: by.stopM + extra, slowM: by.slowM + 2 * extra, sideM: by.sideM });
+    if (r.close && by === GUARD && r.k > GUARD.closeK) r.k = GUARD.closeK;   // something right beside the frame: slowly past it
     if ((r.k < 1 && Math.hypot(vx, vy) > 1e-6) || (r.kw === 0 && Math.abs(w) > 1e-6)) {
       if (t - lastGuardSay > 1) {
         lastGuardSay = t;
         say(r.kw === 0 && Math.abs(w) > 1e-6 && (r.k >= 1 || Math.hypot(vx, vy) < 1e-6) ? `Wall stop: can't turn, something too close (${r.turnWhere}).`
+          : r.gap === null || (r.close && r.k === GUARD.closeK) ? `Wall stop: something right beside me (${SIDE(r.close.x, r.close.y)}), slowly past it.`
           : `Wall stop: something ${r.gap.toFixed(2)} m in the way (${r.where})${r.k === 0 ? ', stopped' : ', slowing'}.`);
       }
     }
@@ -771,7 +812,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
           if (!planner) say('Summon on the office map needs --map.');
           else {
             const P = curPose();
-            summon = { x: gt.x, y: gt.y, since: t, blockedSince: null, map: true, path: null, planAt: -1e9 };
+            summon = { x: gt.x, y: gt.y, since: t, blockedSince: null, map: true, path: null, planAt: -1e9, ...(gt.place ? { place: gt.place, goal: { x: gt.x, y: gt.y, h: gt.h } } : {}) };
             say(`Summon: going to ${gt.place ? '"' + gt.place + '"' : 'the spot on the office map'}, ${Math.hypot(gt.x - P.x, gt.y - P.y).toFixed(1)} m away. STOP or Find me again cancels.`);
           }
         } else {
@@ -811,8 +852,11 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         say(`Mode ${mode + 1}/${MODES.length}: ${MODES[mode]}. ${autoFollow && MODES[mode] === 'Follow' ? 'Runs by itself (hands-free).' : 'Hold RB to run it.'} (Start or Tab = next, Back or Shift+Tab = previous)`);
       } else if ((nextP || prevP) && rb) say('Let go of RB first to change the mode.');
 
+      if (parked && !pad.stopped) parked = null;
       const pageOk = !needPage || pad.pageAlive;
-      if (needPage && pageOk !== lastPageOk) { lastPageOk = pageOk; say(pageOk ? 'Laptop page connected: hands-free Follow running.' : 'Laptop page NOT connected: stopped (open http://localhost:8792 to run).'); }
+      // gone for long: it must not set off by itself when the phone turns up again (31 Dec: 5 minutes without WiFi)
+      if (!pad.driverGone || pad.stopped) goneSince = null; else if (goneSince === null) goneSince = t; else if (t - goneSince > 20 && needPage) { goneSince = null; pad.stop('No phone or laptop for 20 s: STOPPED. Press Resume to go on.'); say('No phone or laptop for 20 s: STOPPED. Press Resume to go on.'); }
+      if (needPage && pageOk !== lastPageOk) { lastPageOk = pageOk; say(pageOk ? 'Laptop page connected: hands-free Follow running.' : pad.driverGone ? 'The phone or laptop that pressed Resume lost the connection: stopped. It goes on when that is back, or press Resume here.' : 'Laptop page NOT connected: stopped (open http://localhost:8792 to run).'); }
       // Hands-free = Follow runs by itself; every other mode still needs RB (or arrow keys).
       const want = (rb || (autoFollow && pageOk && MODES[mode] === 'Follow')) && !pad.stopped && MODES[mode] !== 'Readout' && bus.alive !== false;
       if (want && !enabled) {
@@ -1016,7 +1060,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         people: (() => { const f = follow ? follow() : null; return f && f.people ? f.people : []; })(),
         targetId: (() => { const f = follow ? follow() : null; return f && f.target ? f.target.id : null; })(),
         uwb: uwb ? uwb.status() : null,
-        messages: recent.slice(), wallStop: !!guard, override: overriding, handsFree: autoFollow, stopped: !!pad.stopped,
+        messages: recent.slice(), wallStop: !!guard, override: overriding, handsFree: autoFollow, stopped: !!pad.stopped, parked,
         wheels: mods.map(m => ({ name: m.name, deg: Number.isFinite(angle(m)) ? Math.round(((angle(m) * 180 / Math.PI) % 360 + 360) % 360) : null })) };
     },
     get enabled() { return enabled; },
@@ -1063,6 +1107,7 @@ function main() {
   // Where is it? (--space-guess): where = the place's name, null while it works it out
   const find = require(path.join(__dirname, '..', 'robot', 'pi', 'find_self.js')), gateList = []; let guessing = false, where = null, finder = null, guessM = 0, guessFrom = null, toldLost = false, benchRef = () => null, say0 = m => console.log(m);
   let mapPic = { key: 0, at: -1e9, image: null };
+  const solidPts = () => (zoneList ? zoneList.areas.filter(a => a.solid).map(a => a.pts) : []);   // for the wall stop: Follow and the arrow keys stay out too
   let odomFn = () => null, slam = null, rampList = [], wallList = [], zoneList = null, zonesBad = '', planShapes = null, eyes = null, plannerFn = null, laterFn = null, saveMap = () => {}, savedTurns = -1, mapFile = null;
   const mapPoseNow = () => (eyes ? eyes.mapPose() : null);
   const lidarPort = opt('--follow-lidar', '') || opt('--lidar', '');
@@ -1117,7 +1162,7 @@ function main() {
         rampList = ramps(plan.shapes).map(([x0, y0, x1, y1, axis]) => ({ x0, y0, x1, y1, axis }));
         const Z = zones(plan); planShapes = plan.shapes.map(s => ({ kind: s.kind, pts: s.pts, name: s.name, seen: s.seen, closed: s.closed }));   // for the page's map
         wallList = shortWalls(plan.shapes); zoneList = Z.areas.length || Z.doors.length || Z.floors ? Z : null;
-        if (zoneList) console.log(`Floor plan: trips stay out of ${Z.areas.length} areas and go through none of the ${Z.doors.length} closed doors${Z.floors ? ', and stay inside the floor plan' : ''}. Hand driving and Follow are not held back.`);
+        if (zoneList) console.log(`Floor plan: trips stay out of ${Z.areas.length} areas and go through none of the ${Z.doors.length} closed doors${Z.floors ? ', and stay inside the floor plan' : ''}. Hand driving and Follow only stay out of the solid areas (wall stop).`);
         console.log(`Floor plan: ${wallList.length} short walls (clear panels, rails) that trips go round; the wall stop holds at the measured ones.`);
         console.log(`Floor plan: ${rampList.length} ramps that the wall stop lets it drive over. Check that the gates are OPEN and nobody stands on them.`);
       } catch (e) { console.log('Floor plan not used (' + e.message + '): ramps count as walls.');
@@ -1125,8 +1170,15 @@ function main() {
       gateList.splice(0, Infinity, ...rampList.map(r => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 })));
       };
       // a map with its floor plan is finished: find the way on it, don't draw on it (31 Dec: redrawn 0.4 m off, no route left). --map-learn = draw on it anyway
-      const lockMap = () => { slam.lock(!!planShapes && !argv.includes('--map-learn')); if (slam.locked) console.log('Office map: finished (it has a floor plan), so it is used but not changed.'); };
-      if (mapFile) { loadPlan(path.dirname(mapFile), saved); lockMap(); }
+      const lockMap = () => { slam.lock(!!planShapes && !argv.includes('--map-learn')); if (slam.locked) console.log('Office map: finished (it has a floor plan), so it is used but not changed. New and gone things are kept on top of it.'); };
+      // what changed since the map was finished (robot/pi/map_changes.js): changes.json next to it
+      const { createMapChanges } = require(path.join(__dirname, '..', 'robot', 'pi', 'map_changes.js')); let chFile = '', chSaved = 0;
+      const loadChanges = () => { slam.setLayer(null); chFile = ''; if (!slam.locked || !mapFile) return; const file = path.join(path.dirname(mapFile), 'changes.json'); let was = null;
+        try { if (fs.existsSync(file)) { was = JSON.parse(fs.readFileSync(file, 'utf8')); if (was.id !== slam.id) was = null; } } catch (e) { console.log('Map changes: not read (' + e.message + '), starting with none.'); }
+        slam.setLayer(createMapChanges({ slam, plan: planShapes, ramps: rampList, saved: was, log: m => say0(m) })); chFile = file; chSaved = 0; };
+      const saveChanges = () => { const l = slam && slam.layer; if (!l || !chFile || l.version === chSaved) return; const v = l.version;
+        try { fs.writeFileSync(chFile + '.tmp', JSON.stringify({ id: slam.id, ...l.toJSON() })); fs.renameSync(chFile + '.tmp', chFile); chSaved = v; } catch (e) { console.log('Map changes: save failed: ' + e.message); } };
+      if (mapFile) { loadPlan(path.dirname(mapFile), saved); lockMap(); loadChanges(); }
       const startGuess = () => {
         const { createSpaces } = require(path.join(__dirname, '..', 'robot', 'pi', 'spaces.js')), S0 = createSpaces(deskDir), only = opt('--space-guess', '');
         const skip = opt('--space-skip', '').split(','), names = only && !only.startsWith('--') ? only.split(',').filter(n => S0.list().includes(n)) : S0.list().filter(n => !skip.includes(n)), maps = [];
@@ -1134,15 +1186,15 @@ function main() {
         console.log('Office map: places it knows: ' + (maps.map(m => m.name).join(', ') || 'none'));
         finder = find.startFinder({ maps, log: m => console.log(m), onFound: r => {
           const m = maps.find(q => q.name === r.name), dir = S0.dir(r.name); loadPlan(dir, m.saved);
-          const p = find.arrive({ slam, eyes, bench: benchRef(), saved: m.saved, shift: r.shift, slamOpts, ramps: rampList, barriers: wallList.filter(w => w[4]) });
-          lockMap(); mapFile = path.join(dir, 'office-map.json'); savedTurns = slam.turns; where = r.name; guessing = false; mapPic.at = -1e9; benchRef().loadBumps();
+          const p = find.arrive({ slam, eyes, bench: benchRef(), saved: m.saved, shift: r.shift, slamOpts, ramps: rampList, barriers: wallList.filter(w => w[4]), solids: solidPts() });
+          lockMap(); mapFile = path.join(dir, 'office-map.json'); loadChanges(); savedTurns = slam.turns; where = r.name; guessing = false; mapPic.at = -1e9; benchRef().loadBumps();
           say0(`Found myself: ${r.name}, at ${p.x.toFixed(1)}, ${p.y.toFixed(1)} m (fit ${Math.round(r.fit * 100)} %${r.still ? ', where I was left' : ''}). Follow starts again: walk past me.`);
         } });
       };
       if (guessing) startGuess();
       // The page's "Where it is" buttons. Only while stopped: everything it knows about the room changes.
       const emptyMap = () => {
-        saveMap(); if (finder) finder.stop(); finder = null; mapFile = null; guessM = 0; guessFrom = null; toldLost = false; rampList = []; wallList = []; zoneList = null; zonesBad = ''; planShapes = null; gateList.length = 0; mapPic.at = -1e9;
+        saveChanges(); slam.setLayer(null); chFile = ''; saveMap(); if (finder) finder.stop(); finder = null; mapFile = null; guessM = 0; guessFrom = null; toldLost = false; rampList = []; wallList = []; zoneList = null; zonesBad = ''; planShapes = null; gateList.length = 0; mapPic.at = -1e9;
         const core = createSlam(slamOpts), odom = benchRef().pose(); core.setPose({ x: 0, y: 0, h: 0 }, odom); slam.swap(core); eyes.moved({ pose: { x: 0, y: 0, h: 0 }, odom }); benchRef().mapMoved();
       };
       if (pad.setWhere) pad.setWhere((act, name) => {
@@ -1164,6 +1216,7 @@ function main() {
       laterFn = (from, to, extra, follow, done) => (zonesBad && !follow ? done(plannerFn(from, to, extra, follow)) : routes(slam, from, to, planOpts(extra, follow), done));
       let saveNo = 0;
       saveMap = () => {
+        saveChanges();
         if (!slam || !mapFile || slam.turns === savedTurns) return;
         savedTurns = slam.turns; saveNo++;
         fs.mkdirSync(path.dirname(mapFile), { recursive: true });
@@ -1179,7 +1232,7 @@ function main() {
           if (no === saveNo) await fs.promises.rename(file + '.tmp2', file);   // a newer save is in already: leave that one
         } catch (e) { if (no === saveNo) savedTurns = was; throw e; }
       };
-      setInterval(() => { saveSoon().catch(e => console.log('Office map: save failed: ' + e.message)); }, 30000);
+      setInterval(() => { saveChanges(); saveSoon().catch(e => console.log('Office map: save failed: ' + e.message)); }, 30000);
     }
     // --record: every scan + pose + what Follow decided, one JSON line each, to replay a bad run on the laptop.
     const recPath = argv.includes('--record') ? opt('--record', '') || path.join(require('os').homedir(), 'maxdesk-follow', `follow-${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`) : null;
@@ -1187,9 +1240,11 @@ function main() {
     if (recPath) { require('fs').mkdirSync(path.dirname(recPath), { recursive: true }); rec = require('fs').createWriteStream(recPath); console.log('Recording Follow scans to ' + recPath); }
     // Wall stop: the LiDAR's place on THIS frame (--lidar-at); unknown = the centre plus 0.3 m all round.
     const { createBenchEyes } = require(path.join(__dirname, '..', 'robot', 'pi', 'bench_eyes.js'));
-    eyes = createBenchEyes({ units, rays: n => lidar.unitRays(n), now, odom: () => odomFn(), pose: () => poseFn(), bf, slam, ramps: rampList, barriers: wallList.filter(w => w[4]),
+    let scanNow = []; if (pad.setScan) pad.setScan(() => scanNow);   // for the app's live dots
+    eyes = createBenchEyes({ units, rays: n => lidar.unitRays(n), now, odom: () => odomFn(), pose: () => poseFn(), bf, slam, ramps: rampList, barriers: wallList.filter(w => w[4]), solids: solidPts(),
       wallAt: at ? null : { x: 0, y: 0 }, wallPad: at ? 0 : 0.3, half: HALF + 0.07,
       onScan: ({ t, pose: P, pts, last }) => {
+        const every = Math.max(1, Math.ceil(pts.length / 240)); scanNow = pts.filter((_, i) => i % every === 0).map(q => [+q.x.toFixed(2), +q.y.toFixed(2)]);
         if (guessing && finder && P) {
           const g = guessFrom ? Math.hypot(P.x - guessFrom.x, P.y - guessFrom.y) : 0; if (!guessFrom || g > 0.2) { guessM += Math.min(0.5, g); guessFrom = { x: P.x, y: P.y }; }   // standing still it jitters: that is not driving
           finder.look(pts, P); if (guessM > 15 && !toldLost) { toldLost = true; say0("I don't know this place yet: 15 m driven and nothing I saved fits. I keep trying. A new place? Press STOP, then \"This is a new place\"."); }

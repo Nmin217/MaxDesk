@@ -39,11 +39,11 @@ W, D, MOD, WHEEL = 43.5, 30.0, 3.96, 1.75
 RAIL_AT, TAB_END, TAB_HOLES = 3.5, 5.24, (4.0, 4.5, 5.0)     # in from a frame corner: the tube starts, the module's tabs end, their bolts
 BACK_LEN, SIDE_LEN, BRACE_LEN = W - 2 * RAIL_AT, D - 2 * RAIL_AT, W - 2
 SPARK_Y = 7.0                                    # middle of a SPARK holder, in from the frame's back (front) edge
-LEG_CC = 42.375                                  # the desk's legs, measured; the side rails are 42.5 apart
+LEG_CC = 41.875                                  # the desk's legs, measured; the side rails are 42.5 apart
 Z0, Z1 = 2.75 * IN, 4.75 * IN                    # the rails
 TOP_W, TOP_D, TOP_T = 48.0, 30.0, 1.0
 TOP_Z = 29.0                                     # desk top's surface in this picture
-COL_Y = 12.0                                     # leg column from the back edge: a GUESS until measured
+COL_Y = 12.0                                     # leg column from the FRAME's back edge. On the desk it is ~11-7/16 from the top's back edge (owner, 31 Dec, not sure): at 11-7/16 the plate hits the side bumper bolt at 9.0, so the top sits ~9/16 forward
 UNDER = (TOP_Z - TOP_T) * IN
 CX = W / 2
 ESTOP_X = CX + 15.5
@@ -211,7 +211,7 @@ def legs():
     plate = leg_plate.build()
     for n, x, a in (("left", CX - LEG_CC / 2, 180), ("right", CX + LEG_CC / 2, 0)):
         add(f"{n} leg plate (draft)", at(turn(plate, a), x, COL_Y, Z1), "#7f8c9a")
-        add(f"{n} desk leg", box(x - 1, x + 1, COL_Y - 1.25, COL_Y + 1.25, Z1 + 0.25 * IN, UNDER), "#8d99a6")
+        add(f"{n} desk leg", box(x - 1, x + 1, COL_Y - leg_plate.COL_DEEP / 2, COL_Y + leg_plate.COL_DEEP / 2, Z1 + 0.25 * IN, UNDER), "#8d99a6")
     add("desk top", box(CX - TOP_W / 2, CX + TOP_W / 2, 0, TOP_D, UNDER, TOP_Z * IN), "#d9b98c")
 
 

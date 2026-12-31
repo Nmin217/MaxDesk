@@ -32,6 +32,8 @@ function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2,
   const world = createFakeWorld({ bus, modules, room, start, units, rays: 500, maxRange: 10, noise: 0.03, seed, scanHz: 10 * units.length, outline: [EDGE, EDGE], sensors: [] });
   if (skew) { const real = bus.status; bus.status = id => { const s = real(id); return s && skew[id] ? { ...s, velocityRpm: s.velocityRpm * skew[id] } : s; }; }   // drive SPARK id -> its speed reads this much off
   if (roll) { const real = bus.truth; bus.truth = id => { const s = real(id); return s && roll[id] ? { ...s, rpm: s.rpm * roll[id] } : s; }; }   // drive SPARK id -> it really rolls this much further
+  // Held up by something: the drive motors pull (31 Dec, real pushes: 18 and 32 A for the four; free rolling 0-2 A)
+  let held = false; { const real = bus.status; bus.status = id => { const s = real(id); return s && id % 2 ? { ...s, currentA: held ? 6 : 0.3 } : s; }; }
   let turn = 0; const scans = {}, queue = [], silent = new Set(), lines = [];
   const now = () => bus.time;
   const pad = { connected: true, axes: {}, buttons: {}, goto: null, pageAlive: true, axis: n => pad.axes[n] || 0, button: n => !!pad.buttons[n], pressed: () => false,
@@ -54,7 +56,8 @@ function rig({ units = [FIRST], believed = units, room = ROOM, start = { x: 1.2,
     run(sec, each) {
       for (let i = 0; i < Math.round(sec / DT); i++) {
         if (each && each(i * DT) === false) return false;
-        world.step(DT);
+        const p0 = world.pose; world.step(DT); const p1 = world.pose, roll1 = Math.abs((bus.status(1) || {}).velocityRpm || 0) * 7.55e-4;
+        held = roll1 > 0.06 && Math.hypot(p1.x - p0.x, p1.y - p0.y) / DT < 0.3 * roll1 && Math.abs(p1.heading - p0.heading) / DT < 0.05;
         const got = world.takeUnitScans();
         if (got) { const k = turn++ % units.length, g = got[k]; queue.push({ at: now() + lateS[k], name: g.unit, rays: toDeskRays(believed[k], g.pts, pi('lidar_bus').parseIgnore(g.unit, units[k].ignore)) }); queue.sort((a, b) => a.at - b.at); }
         while (queue.length && queue[0].at <= now() + 1e-9) { const q = queue.shift(); if (!silent.has(q.name)) scans[q.name] = q.rays; }

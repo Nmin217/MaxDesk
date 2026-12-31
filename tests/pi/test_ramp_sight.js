@@ -55,4 +55,30 @@ test('wall stop: a drawn clear panel counts though the laser sees through it, fr
   assert.deepEqual(eyes.guard().pts, [], 'nothing before it knows where it is'); eyes.step();
   const front = eyes.guard().pts.filter(q => Math.abs(q.y) < 0.03); assert.equal(front.length, 2); assert.ok(front.some(q => Math.abs(q.x - 1) < 1e-6), 'the panel is 1 m ahead'); assert.ok(front.some(q => q.x === 3), 'what the LiDAR sees stays');
 });
+// 31 Dec, MIE: Follow drove after the owner into boxes too low for the LiDARs, though the floor plan had the area marked
+test('wall stop: an area marked solid is a wall from outside; standing in it, it can leave, and then it is a wall again', () => {
+  let at = { x: 0, y: 0, h: 0 }, n = 0; const slam = { update: () => ({ pose: { ...at }, score: 1 }) }, S = [[2, -1], [4, -1], [4, 1], [2, 1]];
+  const mk = () => createBenchEyes({ units: [{ name: 'u', x: 0, y: 0 }], rays: () => [[0, 0, 9, 0, true]].concat(n++ ? [] : []), now: () => 0, odom: () => ({ ...at }), bf: { step: () => null, reset() {} }, slam, solids: [S] });
+  let eyes = mk(); const go = x => { at = { x, y: 0, h: 0 }; eyes.step(); return eyes.guard().pts.filter(q => Math.abs(q.x) < 3); };
+  assert.ok(Math.abs(Math.min(...go(1).map(q => q.x)) - 1) < 0.01, 'its edge is 1 m ahead'); assert.ok(go(1.68).length > 5, 'still a wall close by');
+  assert.equal(go(2.5).length, 0, 'inside (moved there by hand): free to leave'); assert.equal(go(1.8).length, 0, 'the frame is still over the edge'); assert.ok(go(1.5).length > 5, 'clear of it: a wall again');
+  eyes = mk(); assert.equal(go(1.8).length, 0, 'started half over the edge: free to leave'); eyes.moved({ pose: at, odom: at }); at = { x: 1, y: 0, h: 0 }; eyes.step(); assert.equal(eyes.guard().pts.filter(q => Math.abs(q.x) < 3).length, 0, 'another map: other areas');
+});
+// 31 Dec, MIE: 97 m trip, its edge got 25 cm over the drawn 'Carpet' block: 'something 0.00 m in the way (front)' though nothing real was within 0.9 m
+test('over the edge of a solid area with its middle outside: goes on along it and out of it, never deeper, at every depth and heading; the trip arrives', () => {
+  const { guardScale, createBench } = require('../../tools/pi_bench.js'), { createFakeSparkBus } = require('../../robot/pi/fake_spark_bus.js'), { createRemotePad } = require('../../robot/pi/remote_pad.js');
+  let at = { x: 0, y: 0, h: 0 }, seen = 0; const slam = { update: () => ({ pose: { ...at }, score: 1 }) }, S = [[-1, -3], [9, -3], [9, 0], [-1, 0]];   // the area is everything below y = 0
+  const mk = () => createBenchEyes({ units: [{ name: 'u', x: 0, y: 0 }], rays: () => [[0, 0, 0, 9, true]], now: () => 0, odom: () => ({ ...at }), bf: { step: () => null, reset() {} }, slam, solids: [S] });
+  for (const h of [0, 0.4, Math.PI / 4, 3.1]) for (const y of [0.03, 0.1, 0.2, 0.28, 0.4]) {
+    at = { x: 4, y: 0.6, h }; const eyes = mk(); eyes.step(); eyes.guard(); at = { x: 4, y, h }; eyes.step(); const g = eyes.guard(), k = a => guardScale(g.pts, Math.cos(a - h), Math.sin(a - h), 0, { pad: g.pad || 0 }).k, tag = `h ${h.toFixed(1)}, ${y} m from the edge: `;
+    assert.ok(k(0) > 0.3 && k(Math.PI) > 0.3, tag + 'along it'); assert.ok(k(Math.PI / 2) > 0.3, tag + 'away'); assert.equal(k(-Math.PI / 2), 0, tag + 'not deeper'); assert.equal(k(-0.5), 0, tag + 'not slanting in');
+  }
+  let t = 0, bench; at = { x: 0, y: 0.6, h: 0 }; const eyes = mk(); eyes.step(); eyes.guard(); const pad = createRemotePad({ listen: false, now: () => t * 1000 }), bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] }), lines = [], off = { x: 0, y: 0.6 }; let low = 9;
+  const P = () => { const p = bench ? bench.pose() : { x: 0, y: 0, h: 0 }; return { x: p.x + off.x, y: p.y + off.y, h: p.h }; };
+  bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [] }), followRoll: true, autoFollow: true, needPage: true, guard: () => ({ ...eyes.guard(), ageS: 0, allRound: true }), planner: (a, b) => ({ ok: true, path: [a, { x: a.x + 0.6, y: 0.6 }, b], note: '' }), poseSource: P, followSpeed: { get: () => 0.4, set: () => {} } });
+  const run = s => { for (let i = 0; i < s * 50; i++) { t += 0.02; pad.pageSeen(); if (bus.step) bus.step(0.02); at = P(); eyes.step(); bench.step(); low = Math.min(low, at.y); } };
+  run(0.3); let one = { x: 7, y: 0.6, frame: 'map' }; const take = pad.takeGoto; pad.takeGoto = () => { const r = one; one = null; return r || take(); };
+  run(5); off.y -= 0.42; low = 9; run(25);   // its place on the map jumps 0.42 m, over the edge
+  assert.ok(lines.some(l => /Summon: here/.test(l)), lines.slice(-4).join(' | ')); assert.ok(low > 0.1, 'never deeper: ' + low.toFixed(2));
+});
 console.log(`\n${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

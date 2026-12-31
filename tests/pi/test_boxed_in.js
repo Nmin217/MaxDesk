@@ -15,7 +15,8 @@ function pocket({ side = 0.95, seed = 1, back = false, low = true, longer = 0 } 
   const r = sim.rig({ units: [sim.FIRST, sim.SECOND], room, start: { x: back ? 2.5 : 2.9, y: Y, heading: 0 }, follow: true, seed }); r.speed(0.4); r.Y = Y; r.rects = room.rects; return r;
 }
 const at = r => `at ${r.world.pose.x.toFixed(2)},${r.world.pose.y.toFixed(2)}, swapped sides ${turns(r)} times, ${r.world.contacts} contacts: ${r.lines.filter(l => !/Following #|Wall stop|Angles/.test(l)).slice(-5).join(' / ')}`;
-const goodGo = (r, sec) => { let t0 = 0; r.run(sec, t => { t0 = t; r.world.setPerson({ x: 5 + Math.min(1.4, 0.4 * Math.max(0, t - 3)), y: r.Y - 0.6 + Math.min(0.6, 0.4 * t) }); return Math.hypot(r.world.pose.x - 6.4, r.world.pose.y - r.Y) > 1.9 || t < 3; }); return t0; };
+// They shift their feet every 8 s, as people do: somebody dead still for 30 s is let go as a thing (bench_follow.js stillS), and that is not what is tested here.
+const goodGo = (r, sec) => { let t0 = 0; r.run(sec, t => { t0 = t; r.world.setPerson({ x: 5 + Math.min(1.4, 0.4 * Math.max(0, t - 3)), y: r.Y - 0.6 + Math.min(0.6, 0.4 * t) + (t > 8 ? 0.35 * Math.max(0, Math.sin(t * Math.PI / 8)) : 0) }); return Math.hypot(r.world.pose.x - 6.4, r.world.pose.y - r.Y) > 1.9 || t < 3; }); return t0; };
 
 for (const [side, seed] of [[0.95, 1], [0.8, 2], [1.05, 3]]) test(`low bar ahead, walls ${side} m to each side: finds the way round, no rocking`, () => {
   const r = pocket({ side, seed }); const t = goodGo(r, 75);

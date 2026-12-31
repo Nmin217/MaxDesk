@@ -85,6 +85,11 @@ const gap = (r, q) => Math.hypot(r.world.pose.x - q.x, r.world.pose.y - q.y);
       assert.equal(await post('/uwb', '{"A":2.5}'), 204); assert.deepEqual(got, { A: 2.5 }); assert.equal(await post('/uwb', 'x'), 400); assert.equal(pad.pageAlive, false, 'only the app is there');
       await post('/follow?who=phone'); assert.equal(pad.takeUwb(), 'phone'); await post('/follow?who=evil'); assert.equal(pad.takeUwb(), null);
       await post('/come'); assert.deepEqual(pad.takeGoto(), { tag: true }); assert.equal(pad.pageAlive, true);
+      // 31 Dec: the page open on the laptop too, and the phone that drives drops out: that has to stop it
+      const from = (a, p, method = 'GET') => new Promise((ok, no) => { const q = http.request({ port, host: '127.0.0.1', path: p, method, localAddress: a }, r => { r.resume(); r.on('end', () => ok(r.statusCode)); }); q.on('error', no); q.end(); });
+      await from('127.0.0.2', '/resume', 'POST'); assert.equal(pad.pageAlive, true); clock += 1500; await from('127.0.0.1', '/status'); assert.equal(pad.pageAlive, true, 'the phone was there 1.5 s ago');
+      clock += 1000; await from('127.0.0.1', '/status'); assert.equal(pad.pageAlive, false, 'the laptop does not stand in for the phone'); assert.equal(pad.driverGone, true);
+      await from('127.0.0.2', '/status'); assert.equal(pad.pageAlive, true, 'the phone is back'); clock += 3000; await from('127.0.0.1', '/resume', 'POST'); assert.equal(pad.pageAlive, true, 'the laptop took over'); assert.equal(pad.driverGone, false);
     } finally { pad.close(); }
   });
   console.log(`${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

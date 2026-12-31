@@ -93,7 +93,7 @@ parallel). 120 Ω = one terminator off; 0 = a short; nothing = a break. Then pow
 ## 3. The frame
 
 **Sizes (changed 2026-12-28):** the frame is **43-1/2 x 30 in**, the desk top stays 48 x 30 in. The side rails run
-right under the desk's two leg columns (42-3/8 in apart, centre to centre, measured), so the legs bolt straight
+right under the desk's two leg columns (41-7/8 in apart, centre to centre, measured 31 Dec; the rails are 42-1/2), so the legs bolt
 onto the frame: no leg rails, no tie plates. The top overhangs the frame about 2-1/4 in at each end, hiding the
 frame and the corner caps. Wheels: 40 in apart side to side, 26-1/2 in front to back.
 
@@ -102,7 +102,7 @@ outside edge (REV drawing REV-21-3005-DR). So a rail between two modules is the 
 at 4, 4-1/2 and 5 in: 1/2, 1 and 1-1/2 in from the tube's end.
 
 **Parts:** 3 tubes (+1 spare), printed tube plugs (2) + 4 x #10-32 x 1-1/2 in bolts, 2 gussets, #10-32 x 2-1/2 in bolts,
-nylock nuts, printed crush supports (`hardware/cad/tube_inserts/`), the desk legs' M8 bolts, belly pan sheet, rivets (or bolts), grommets.
+nylock nuts, printed crush supports (`hardware/cad/tube_inserts/`), the desk legs' M6 countersunk bolts, belly pan sheet, rivets (or bolts), grommets.
 
 ### Cut list (47 in tubes)
 > **Changed 28 Dec.** Older copies said 35-7/16, 22 and 41-3/8: too short, they left out the modules' tabs.
@@ -143,14 +143,14 @@ See it built in 3D, step by step with the sizes labelled: https://claude.ai/arti
    through each hole, **nylock nut** on the other side.
 4. **Tightening:** snug the nylocks until the tube just starts to resist, then a quarter turn. Don't crank: the tube
    wall is thin and squashes.
-5. **Desk legs.** Unbolt the T-feet (4 x M8 x 30 mm screws per leg, 5 mm hex). Stand each leg column on its side rail,
+5. **Desk legs.** Unbolt the T-feet (4 x M6 x 16 mm button heads per leg, 4 mm hex). Stand each leg column on its side rail,
    centred on it, where the desk top's front and back edges line up with the frame's. The column is 2 in wide
-   and the rail only 1 in: **how it bolts depends on the column's 4 M8 holes** (measure their spacing first):
-   - holes within the rail's width: M8 bolts up through the whole rail into the column (about M8 x 70 mm), a washer
+   and the rail only 1 in: **how it bolts depends on the column's 4 M6 holes** (about 1-3/8 in across, 2-1/4 in front to back: wider than the rail, so the leg plate):
+   - holes within the rail's width: M6 bolts up through the whole rail into the column (about M6 x 65 mm), a washer
      under each head;
    - holes wider than the rail (most likely): a **leg plate** (1/4 in aluminium, about 3 x 4 in) on top of the rail,
      bolted down through the rail with 2 x #10-32 x 2-1/2 in + nylocks, and the column bolted to the plate's
-     overhanging holes with 4 x M8 from underneath. Draft: `hardware/cad/leg_plate/` (its `FIT.md` lists what to measure;
+     overhanging holes with 4 x M6 from underneath. Draft: `hardware/cad/leg_plate/` (its `FIT.md` lists what to measure;
      don't cut before that). It lies on top of the cross brace joint, so no gusset goes there.
 6. **Belly pan:** `hardware/cad/belly_pan/` (CNC file, drawing, layout; read its `FIT.md` before cutting). 35 x 11 in, under
    the back rail and the cross brace, between the two back modules (not under them: the wheels are there). Fix it through the slots along

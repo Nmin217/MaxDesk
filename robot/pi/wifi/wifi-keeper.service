@@ -1,0 +1,11 @@
+[Unit]
+Description=MaxDesk: notice a dead WiFi link and connect afresh
+After=NetworkManager.service
+
+[Service]
+ExecStart=/usr/local/bin/wifi-keeper
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

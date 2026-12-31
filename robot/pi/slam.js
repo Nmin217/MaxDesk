@@ -54,7 +54,7 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
   let lo = new Float32Array(N * N);    // log-odds
   let lik = new Float32Array(N * N);   // how wall-like each cell is, blurred: the matcher's score field
   let pose = { x: 0, y: 0, h: 0 }, lastOdom = null, turns = 0;
-  let locked = false, weak = 0;
+  let locked = false, weak = 0, layer = null;   // layer: what changed since the map was finished (map_changes.js)
   let axis = saved ? (Number.isFinite(saved.axis) ? saved.axis : null) : null, ac = 0, as = 0;   // the walls' direction on the map; an older map has none: not squared
   let bx0 = N, by0 = N, bx1 = -1, by1 = -1;   // touched area, for image()
   const id = saved && saved.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7);   // which map this is
@@ -111,7 +111,9 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
     return sum / pts.length;
   }
 
-  function match(pts, guess, searchDeg = turnDeg) {
+  // pull: what a metre away from the wheels' guess costs. In a walkway where every bit looks alike a slightly better fit further back drew it
+  // along until it was 1.9 m off (31 Dec, on the locked map).
+  function match(pts, guess, searchDeg = turnDeg, pull = 0) {
     let best = guess, bestS = score(pts, guess);
     // coarse grid, then two finer rounds around the best
     for (const [dm, dd, steps] of [[searchM / 4, searchDeg / 4, 4], [searchM / 16, searchDeg / 16, 3], [searchM / 48, searchDeg / 48, 2]]) {
@@ -120,12 +122,12 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
         const h = c0.h + a * dd * Math.PI / 180;
         for (let u = -steps; u <= steps; u++) for (let v = -steps; v <= steps; v++) {
           const p = { x: c0.x + u * dm, y: c0.y + v * dm, h };
-          const sc = score(pts, p);
+          const sc = score(pts, p) - (pull ? pull * Math.hypot(p.x - guess.x, p.y - guess.y) : 0);
           if (sc > bestS + 1e-9) { bestS = sc; best = p; }
         }
       }
     }
-    return { pose: best, score: bestS };
+    return { pose: best, score: pull ? score(pts, best) : bestS };
   }
 
   function wide(pts, c0) {   // +-0.8 m, +-24 deg, on 150 points, then fine
@@ -188,15 +190,17 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
     const few = pts.length > matchPoints ? pts.filter((_, k) => k * matchPoints % pts.length < matchPoints) : pts;   // evenly thinned
     const wall = square && (axis !== null || !saved) ? wallAngle(pts) : null, clear = wall && wall.share > 0.6 && wall.len > 4;
     if (turns >= 3) {
+      const pull = locked ? 0.4 : 0;
       const e = clear && axis !== null ? quarter(axis - guess.h - wall.a) : 1;
-      if (Math.abs(e) < 6 * Math.PI / 180) r = match(few, { ...guess, h: guess.h + e }, 0.6);
-      if (r.score < Math.max(minScore, 0.6)) { const q = match(few, guess); if (q.score > r.score + 0.1 || !(r.score >= minScore)) r = q; }
+      if (Math.abs(e) < 6 * Math.PI / 180) r = match(few, { ...guess, h: guess.h + e }, 0.6, pull);
+      if (r.score < Math.max(minScore, 0.6)) { const q = match(few, guess, turnDeg, pull); if (q.score > r.score + 0.1 || !(r.score >= minScore)) r = q; }
     }
     // A locked map can't be smeared, so a weak fit (things moved, little in sight) is still better than wheels alone: those were 20 deg and 1 m
-    // off after one full turn on the spot (31 Dec). Weak for a second: look wider round, and go there if that fits clearly better.
+    // off after one full turn on the spot (31 Dec). Really weak for a second: look wider round, and go there if that
+    // fits much better. Not sooner: with half the things moved 0.45 is normal, and another bit of the walkway may fit a little better.
     if (locked) {
-      weak = r.score < 0.5 ? weak + 1 : 0;
-      if (weak && weak % 10 === 0) { const q = wide(few, r.pose); if (q.score > r.score + 0.08) r = q; }
+      weak = r.score < 0.3 ? weak + 1 : 0;
+      if (weak && weak % 10 === 0) { const q = wide(few, r.pose); if (q.score > r.score + 0.15) r = q; }
     }
     const ok = turns < youngTurns || r.score >= (locked ? 0.25 : minScore);
     pose = ok ? r.pose : guess;
@@ -212,11 +216,12 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
     const w = a1 - a0 + 1, h = b1 - b0 + 1;
     const out = Buffer.alloc(w * h); let o = 0;
     for (let j = b0; j <= b1; j++) for (let i = a0; i <= a1; i++) out[o++] = 48 + kind(lo[j * N + i]);
+    if (layer) layer.each((a, b, v) => { const i = a + HALF - a0, j = b + HALF - b0; if (i >= 0 && j >= 0 && i < w && j < h) out[j * w + i] = 48 + v; });
     return { cell, x0: (a0 - HALF) * cell, y0: (b0 - HALF) * cell, w, h, cells: out.toString('latin1') };
   }
 
   // Is the map cell at (x, y) a wall (for planning)? unknown counts as not-a-wall.
-  const occupied = (x, y) => { const i = ix(x), j = iy(y); return inside(i, j) && lo[j * N + i] > OCC; };
+  const occupied = (x, y) => { const i = ix(x), j = iy(y); if (layer) { if (layer.added(i - HALF, j - HALF)) return true; if (layer.gone(i - HALF, j - HALF)) return false; } return inside(i, j) && lo[j * N + i] > OCC; };
   const known = (x, y) => { const i = ix(x), j = iy(y); return inside(i, j) && lo[j * N + i] !== 0; };
 
   return {
@@ -228,6 +233,10 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
     /** odom: the wheel reading that goes with p (left out = keep following from the last one). */
     setPose(p, odom) { pose = { ...p }; if (odom) lastOdom = { ...odom }; },
     lock(on) { locked = !!on; },
+    /** Changes on top of the finished map: for image(), occupied() and the routes, never for finding the place. null = none. */
+    setLayer(l) { layer = l; },
+    get layer() { return layer; },
+    baseWall(a, b) { const i = a + HALF, j = b + HALF; return inside(i, j) && lo[j * N + i] > OCC; },   // a, b: cells from the map's middle
     get locked() { return locked; },
     kindAt: k => kind(lo[k]),
     takeChanges() { const a = [...changed]; changed.clear(); return a; },

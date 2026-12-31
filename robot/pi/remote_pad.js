@@ -12,7 +12,11 @@
  * DEADMAN: no update for `timeoutMs` (300 ms; Wi-Fi drop, tab hidden, laptop asleep, controller unplugged) = not
  * connected = every button released, every axis 0, so RB lets go by itself and the motors stop.
  */
-const http = require('http');
+const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib');
+
+// The phone app (mobile/), with its translator for this robot. Read once at the start; missing = the old page at / as before.
+const APP = (() => { try { const d = path.join(__dirname, '..', '..', 'mobile'), html = fs.readFileSync(path.join(d, 'index.html'), 'utf8'), link = fs.readFileSync(path.join(d, 'bench_link.js'), 'utf8');
+  return { html: zlib.gzipSync(html.replace('<script>', () => '<script src="/bench_link.js"></script>\n<script>')), link: zlib.gzipSync(link), manifest: zlib.gzipSync(fs.readFileSync(path.join(d, 'manifest.webmanifest'))) }; } catch (_) { return null; } })();
 
 const BUTTONS = ['a', 'b', 'x', 'y', 'lb', 'rb', 'lt', 'rt', 'back', 'start', 'ls', 'rs'];   // browser "standard" order
 const AXES = ['lx', 'ly', 'rx', 'ry'];
@@ -23,7 +27,10 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
   // nothing; anything else needs the 6-digit code shown on the laptop page, once (a cookie). STOP never needs it.
   const lanCode = lan ? (code || String(require('crypto').randomInt(0, 1e6)).padStart(6, '0')) : null;
   let badTries = 0, lockedUntil = 0;
-  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null, speedStep = 0, driveStep = 0, fullReq = null, gotoReq = null, mapProvider = null, whereFn = null, bumpFn = null, places = null, uwbReq = null, uwbSink = null;
+  // driver: the device (its address) that pressed Resume last. Only that one counts as somebody at the STOP button: with the page open on the laptop
+  // too, the robot drove on when the phone in the owner's hand lost it (31 Dec). null = nobody yet: any page.
+  let driver = null; const seenAt = new Map(), whoIs = req => (req.socket && req.socket.remoteAddress) || '?';
+  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null, speedStep = 0, driveStep = 0, fullReq = null, gotoReq = null, mapProvider = null, scanFn = null, whereFn = null, bumpFn = null, places = null, uwbReq = null, uwbSink = null;
   const edges = new Set();
   let wasConnected = false;
 
@@ -64,6 +71,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     driveKey(d) { driveStep += d; },
     speedKey(d) { speedStep += d; },
     setMapProvider(fn) { mapProvider = fn; },
+    setScan(fn) { scanFn = fn; },   // the last LiDAR turn, metres from the robot's centre: [[x, y], ...] (the app draws it)
     setWhere(fn) { whereFn = fn; },   // (act, name) -> { ok, why }: 'guess' = work out where it is, 'new' = call this place <name>, 'free' = just driving, keep nothing
     setPlaces(p) { places = p; },   // { list() -> [{name,x,y}], save(name), remove(name) }: named spots on the office map
     setBumps(fn) { bumpFn = fn; },   // (x, y) or (): take away the bump mark there, or all
@@ -76,9 +84,10 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     takeLook() { const v = lookReq; lookReq = false; return v; },   // the page's 'Find me again' button (once)
     look() { lookReq = true; },
     pageSeen() { pageAt = now(); },                               // (tests) as if the page asked
-    get pageAlive() { return now() - pageAt <= 2000; },           // the page polls every 0.5 s   // the page's STOP button: nothing moves until Resume
+    get pageAlive() { return now() - (driver === null ? pageAt : seenAt.has(driver) ? seenAt.get(driver) : -Infinity) <= 2000; },
+    get driverGone() { return driver !== null && !pad.pageAlive; },           // the page polls every 0.5 s   // the page's STOP button: nothing moves until Resume
     stop(why) { stopped = true; log(typeof why === 'string' ? why : 'STOP pressed on the laptop page.'); },
-    resume() { stopped = false; log('Resumed from the laptop page.'); },   // shown on the laptop page (pi_bench: mode, enabled, messages)
+    resume(by = null) { driver = by; stopped = false; log('Resumed from the laptop page.'); },   // shown on the laptop page (pi_bench: mode, enabled, messages)
     close() { if (server) server.close(); }
   };
 
@@ -118,7 +127,8 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
         req.on('end', () => { let n = 0; try { n = uwbSink ? uwbSink(JSON.parse(body)) : 0; } catch (_) { n = 0; } res.writeHead(n ? 204 : 400); res.end(); });
         return;
       }
-      pageAt = now();   // any other request = the laptop page is open and the link works
+      pageAt = now(); seenAt.set(whoIs(req), pageAt); if (seenAt.size > 50) for (const [k, t] of seenAt) if (pageAt - t > 60000) seenAt.delete(k);   // any other request = the laptop page is open and the link works
+      if (req.url === '/alive') { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return; }   // the phone app: 'I am here', nothing else, so a slow map answer never looks like a lost phone (31 Dec: 35 stops in 5 minutes)
       if (req.method === 'GET' && req.url === '/status') {   // the page asks this even with no controller
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         const st = { ...(status || {}) };
@@ -129,10 +139,13 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
       } else if (req.method === 'GET' && (req.url === '/map' || req.url.startsWith('/map?'))) {   // the office map (--map)
         // ?have=<imageKey>: the page already has that picture, so send only the robot/people/route (small: the big
         // picture on every poll held up the arrow-key messages enough to trip the 0.3 s dead-man, 2026-12-23)
-        res.writeHead(mapProvider ? 200 : 404, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-        const have = +new URL(req.url, 'http://x').searchParams.get('have') || 0;
+        const ask = new URL(req.url, 'http://x').searchParams, have = +ask.get('have') || 0;
         let m = null; try { m = mapProvider ? mapProvider({ have }) : null; } catch (_) { m = null; }
-        res.end(JSON.stringify(m || {}));
+        if (m && ask.has('app') && !m.image) { m = { ...m }; delete m.zones; }   // it got those with the picture
+        if (m && ask.has('scan') && scanFn) try { m = { ...m, scan: scanFn() }; } catch (_) { /* no scan yet */ }
+        const s = JSON.stringify(m || {}), head = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+        if (s.length > 9000 && /gzip/.test(req.headers['accept-encoding'] || '')) zlib.gzip(s, { level: 4 }, (e, z) => { res.writeHead(mapProvider ? 200 : 404, e ? head : { ...head, 'content-encoding': 'gzip' }); res.end(e ? s : z); });   // the picture: ~170 KB -> ~40; packed on another thread
+        else { res.writeHead(mapProvider ? 200 : 404, head); res.end(s); }
       } else if (req.method === 'POST' && req.url.startsWith('/where/')) {
         const q = new URL(req.url, 'http://x'); let out = { ok: false, why: 'no office map' };
         try { if (whereFn) out = whereFn(q.pathname.slice(7), (q.searchParams.get('name') || '').trim()); } catch (e) { out = { ok: false, why: e.message }; }
@@ -143,7 +156,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
         if (places && name) {
           if (act === 'save') out = { ok: !!places.save(name) };
           else if (act === 'del') out = { ok: !!places.remove(name) };
-          else if (act === 'go') { const p = places.list().find(v => v.name === name); if (p) { gotoReq = { x: p.x, y: p.y, frame: 'map', place: p.name }; out = { ok: true }; } }
+          else if (act === 'go') { const p = places.list().find(v => v.name === name); if (p) { gotoReq = { x: p.x, y: p.y, h: p.h, frame: 'map', place: p.name }; out = { ok: true }; } }
         }
         res.writeHead(out.ok ? 200 : 400, { 'content-type': 'application/json' }); res.end(JSON.stringify(out));
       } else if (req.method === 'POST' && (req.url === '/bumps/clear' || req.url.startsWith('/bumps/clear?'))) {   // ?x=&y= = that one only
@@ -172,7 +185,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
       } else if (req.method === 'POST' && req.url === '/look') {
         lookReq = true; res.writeHead(204); res.end();
       } else if (req.method === 'POST' && (req.url === '/stop' || req.url === '/resume')) {
-        if (req.url === '/stop') pad.stop(); else pad.resume();
+        if (req.url === '/stop') pad.stop(); else pad.resume(whoIs(req));
         res.writeHead(204); res.end();
       } else if (req.method === 'POST' && req.url === '/pad') {
         let body = '';
@@ -185,9 +198,24 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
           res.end(JSON.stringify(status || {}));
         });
       } else {
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        const p = req.url.split('?')[0], a = APP && req.method === 'GET' && (p === '/' ? [APP.html, 'text/html'] : p === '/bench_link.js' ? [APP.link, 'text/javascript'] : p === '/manifest.webmanifest' ? [APP.manifest, 'application/manifest+json'] : null);
+        if (a) { res.writeHead(200, { 'content-type': a[1] + '; charset=utf-8', 'content-encoding': 'gzip', 'cache-control': 'no-store' }); res.end(a[0]); return; }
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });   // /old (and anything unknown): the page from before the app
         res.end(PAGE);
       }
+    });
+    // The phone's 'I am here' line (WebSocket /here): one connection that stays open, so a busy page, a late map answer or a new connection's
+    // handshake can't hold it up (31 Dec). Only 'here' counts; anything else said on it is ignored. Same code as the page, same site only.
+    server.on('upgrade', (req, sock) => {
+      sock.on('error', () => {}); const key = req.headers['sec-websocket-key'];
+      if (req.url !== '/here' || !key || (lanCode && !isLocal(req) && cookieCode(req) !== lanCode) || (req.headers.origin && req.headers.origin.replace(/^https?:\/\//, '') !== req.headers.host)) { sock.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
+      sock.setNoDelay(true); sock.setTimeout(15000, () => sock.destroy());
+      sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + require('crypto').createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64') + '\r\n\r\n');
+      const who = whoIs(req); let b = Buffer.alloc(0);
+      sock.on('data', d => { b = Buffer.concat([b, d]); let told = false;
+        while (b.length >= 6) { const n = b[1] & 127, op = b[0] & 15; if (!(b[1] & 128) || n > 100 || op === 8) { sock.destroy(); return; } if (b.length < 6 + n) break;   // the page only ever sends one short word
+          if (op === 1 && n === 4 && 'here'.split('').every((c, i) => (b[6 + i] ^ b[2 + i]) === c.charCodeAt(0))) told = true; b = b.subarray(6 + n); }
+        if (told) { pageAt = now(); seenAt.set(who, pageAt); sock.write(Buffer.from([0x81, 2, 111, 107])); } });   // 'ok' back: the page knows the line works
     });
     server.listen(port, lan ? '0.0.0.0' : host, () => {
       log(`Laptop controller page on the Pi's ${lan ? '0.0.0.0' : host}:${port}. On the laptop: ` +
@@ -297,7 +325,7 @@ $('pdel').onclick=()=>{const n=prompt('Name of the place to remove:');if(n&&n.tr
 const whereTo=async(a,n)=>{const r=await fetch('/where/'+a+(n?'?name='+encodeURIComponent(n):''),{method:'POST'}),o=await r.json().catch(()=>({}));$('wmsg').textContent=o.ok?'':(o.why||'Did not work');mapKey='';pollMap()};
 $('wguess').onclick=()=>whereTo('guess');$('wfree').onclick=()=>whereTo('free');$('wnew').onclick=()=>{const n=prompt('Name of this place (e.g. MIE):');if(n&&n.trim())whereTo('new',n.trim())};
 $('view').onclick=()=>{office=!office;$('dots').style.display=office&&PLAN?'':'none';$('view').textContent=office?'Near me':'Office map';drawMap()};
-let IM=null,FAST=[],PLAN=null,dots=false,shown=false;   // shown: it knows where it is = the drawn map comes up by itself, once
+let FUR=null,IM=null,FAST=[],PLAN=null,dots=false,shown=false;   // shown: it knows where it is = the drawn map comes up by itself, once
 $('dots').onclick=()=>{dots=!dots;$('dots').textContent=dots?'Hide LiDAR dots':'Show LiDAR dots';drawMap()};
 $('nobump').onclick=()=>{if(confirm('Remove all red bump marks? The robot will drive there again.'))fetch('/bumps/clear',{method:'POST'})};
 // red bar = it bumped into something there that the LiDAR can't see
@@ -309,7 +337,8 @@ async function pollMap(){try{const r=await fetch('/map?have='+(mapKey||0),{cache
   if(m.image&&k!==mapKey){mapKey=k;const c=document.createElement('canvas');c.width=M.image.w;c.height=M.image.h;const g=c.getContext('2d'),d=g.createImageData(M.image.w,M.image.h);
    for(let j=0;j<M.image.h;j++)for(let i=0;i<M.image.w;i++){const v=M.image.cells[j*M.image.w+i],o=((M.image.h-1-j)*M.image.w+i)*4;
     const col=v==='2'?[230,230,230]:v==='1'?[60,60,60]:[27,27,27];d.data[o]=col[0];d.data[o+1]=col[1];d.data[o+2]=col[2];d.data[o+3]=255}
-   g.putImageData(d,0,0);mapImg=c}}
+   g.putImageData(d,0,0);mapImg=c;
+   for(let k=0;k<d.data.length;k+=4)if(d.data[k]===230){d.data[k]=176;d.data[k+1]=148;d.data[k+2]=112}else d.data[k+3]=0;FUR=document.createElement('canvas');FUR.width=c.width;FUR.height=c.height;FUR.getContext('2d').putImageData(d,0,0)}}
  if(office)drawMap()}catch(e){}}
 setInterval(pollMap,1500);pollMap();
 // office view: map coords -> canvas (fit the map, +y up)
@@ -319,8 +348,10 @@ function mapSize(){const im=office&&M&&M.image&&M.image.w?M.image:null,w=im?1000
 const PL={wall:['#f2f2f2',4],clear:['#6cc6ff',3],rail:['#c9a26b',3],door:['#8bd17c',3]};
 function drawPlan(F){const path=(s,shut)=>{MX.beginPath();s.pts.forEach((q,k)=>{const [x,y]=oPx({x:q[0],y:q[1]},F);k?MX.lineTo(x,y):MX.moveTo(x,y)});if(shut)MX.closePath()},of=k=>PLAN.filter(s=>k.includes(s.kind));
  MX.lineCap='round';if(!dots)for(const s of of(['floor'])){path(s,1);MX.fillStyle='#39424f';MX.fill()}
+ // what the LiDARs see standing on the floor, new things too: brown, inside the drawn floor only
+ if(!dots&&FUR){const im=M.image,[ax,ay]=oPx({x:im.x0,y:im.y0+im.h*im.cell},F);MX.save();MX.beginPath();for(const s of of(['floor']))s.pts.forEach((q,k)=>{const [x,y]=oPx({x:q[0],y:q[1]},F);k?MX.lineTo(x,y):MX.moveTo(x,y)});MX.clip();MX.drawImage(FUR,ax,ay,im.w*im.cell*F.s,im.h*im.cell*F.s);MX.restore()}
  for(const s of of(['item','low','ramp'])){path(s,1);MX.fillStyle=s.kind==='ramp'?'#3f7d4a':s.kind==='low'?'#6a5a3a':'#6d7684';MX.globalAlpha=dots?0.45:1;MX.fill();MX.globalAlpha=1}
- for(const s of of(['door','rail','clear','wall'])){path(s);MX.strokeStyle=PL[s.kind][0];MX.lineWidth=PL[s.kind][1];MX.stroke()}
+ for(const s of of(['door','rail','wall','clear'])){path(s);MX.strokeStyle=PL[s.kind][0];MX.lineWidth=PL[s.kind][1];MX.stroke()}
  MX.lineWidth=1;MX.lineCap='butt'}
 function planNames(F){MX.font='12px system-ui';MX.textAlign='center';for(const s of PLAN){if(!s.name||s.kind==='wall'||s.kind==='door'&&!s.closed)continue;const xs=s.pts.map(q=>q[0]),ys=s.pts.map(q=>q[1]),a=Math.min(...xs),b=Math.max(...xs),[x,y]=oPx({x:(a+b)/2,y:(Math.min(...ys)+Math.max(...ys))/2},F),w=MX.measureText(s.name).width;if(s.kind!=='note'&&s.kind!=='keep'&&w>(b-a)*F.s+30)continue;MX.fillStyle='#fff';MX.fillText(s.name,x,y+4)}MX.textAlign='start'}
 const oPx=(p,F)=>[F.ox+p.x*F.s,F.oy-p.y*F.s];
