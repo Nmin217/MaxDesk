@@ -186,5 +186,17 @@ test('a locked (finished) map: it still finds itself, but someone standing in th
   assert.ok(a.same, 'the map is as it was'); assert.ok(a.off < 0.1, 'off by ' + a.off.toFixed(2)); assert.ok(!b.same, 'without the lock it is drawn on');
 });
 
+// 31 Dec: the right gate opens on a walkway 1.1 m wide, so trips went 25 m round by the other gate
+test('a gate ramp that opens on a narrow walkway: through it, and off the ramp before going sideways', () => {
+  const W = 200, H = 120, cell = 0.05, g = new Uint8Array(W * H).fill(49), x0 = -5, y0 = -4;   // 10 x 6 m, all floor
+  const line = (ax, ay, bx, by) => { const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 0.02); for (let k = 0; k <= n; k++) g[Math.floor((ay + (by - ay) * k / n - y0) / cell) * W + Math.floor((ax + (bx - ax) * k / n - x0) / cell)] = 50; };
+  line(-4.9, 1.1, 4.9, 1.1); line(-4.9, 0, -0.53, 0); line(0.53, 0, 4.9, 0); line(-4.9, -3.9, -4.9, 1.1); line(4.9, -3.9, 4.9, 1.1); line(-4.9, -3.9, 4.9, -3.9);
+  const im = { cell, x0, y0, w: W, h: H, cells: Buffer.from(g).toString('latin1') }, slam = { image: () => im, known: () => true };
+  const r = planRoute(slam, { x: -2, y: -2 }, { x: 3, y: 0.55 }, { ramps: [{ x0: -0.53, x1: 0.53, y0: -0.44, y1: 0.14, axis: 'y' }] });
+  assert.ok(r.ok, r.note);
+  for (let k = 1; k < r.path.length; k++) for (let m = 0; m <= 40; m++) { const p = r.path[k - 1], q = r.path[k], x = p.x + (q.x - p.x) * m / 40, y = p.y + (q.y - p.y) * m / 40;
+    if (y > -0.8 && y < 0.45) assert.ok(Math.abs(x) < 0.15, `straight over the ramp, at ${x.toFixed(2)}, ${y.toFixed(2)}`); }
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

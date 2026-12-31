@@ -24,6 +24,10 @@ function planRoute(slam, from, to, o = {}) {
   // 31 Dec, "first summon worked, now not anymore": the 10 cm grid rounds walls up, so a 0.9 m walkway the robot had just driven through was
   // closed. No way at the full margin = once more with 4 cm less (the bench frame's half-diagonal is 0.31 m: it fits at any heading).
   if (!r.ok && r.note === NO_WAY && (o.radius || RADIUS) === RADIUS) { const q = bestRoute(slam, from, to, { ...o, radius: TIGHT }); if (q.ok) r = { ...q, tight: true }; }
+  // 31 Dec: outside the right gate is a walkway 1.1 m wide: no room for the whole straight piece, so every trip took the other gate, 25 m round.
+  // 0.4 m is enough to have the whole frame off the ramp before it goes sideways. Only when it opens a way or saves over 2 m.
+  if ((o.ramps || []).length && !o.run && (r.ok ? r.cost > 1.5 * Math.hypot(to.x - from.x, to.y - from.y) + 3 : r.note === NO_WAY)) {
+    const q = planRoute(slam, from, to, { ...o, run: 0.4 }); if (q.ok && (!r.ok || q.cost + 2 < r.cost)) r = q; }
   if (!r.ok && z && z.floors && r.note === NO_WAY) { const d = shutDoors(z, from, to); if (d) r.note = `closed on the map: ${d}`; }
   return r;
 }
@@ -67,7 +71,7 @@ function bestRoute(slam, from, to, o) {
   return best;
 }
 
-function routeOnce(slam, from, to, { radius = RADIUS, cell = 0.1, unknownCost = 3, maxCells = 1500000, extra = null, barriers = [], ramps = [], past = [], off = [], zones = null } = {}) {
+function routeOnce(slam, from, to, { radius = RADIUS, cell = 0.1, unknownCost = 3, maxCells = 1500000, extra = null, barriers = [], ramps = [], past = [], off = [], zones = null, run: RUN = 0.6 } = {}) {
   // barriers: [[x0, y0, x1, y1]] short walls drawn in the floor plan (office_plan.js): the laser goes through a clear panel, so the map
   // has a hole there. ramps: [{ x0, y0, x1, y1, axis }] drawn openings: not walls, and driven along their middle only.
   // extra: [{x, y}] more walls (things the LiDAR can't see that the robot bumped into)
@@ -92,7 +96,7 @@ function routeOnce(slam, from, to, { radius = RADIUS, cell = 0.1, unknownCost = 
     const a = Math.floor((p.x - x0) / cell), b = Math.floor((p.y - y0) / cell);
     if (a >= 0 && b >= 0 && a < W && b < H) wall[b * W + a] = 1;
   }
-  const RUN = 0.6, MID = 0.08;   // m: straight from this far before a ramp to this far after; how near its middle
+  const MID = 0.08;   // m: how near a ramp's middle; RUN: straight from this far before it to this far after
   const onRamp = (r, x, y, run = 0) => { const a = r.axis === 'x' ? [run, 0] : [0, run]; return x > r.x0 - a[0] && x < r.x1 + a[0] && y > r.y0 - a[1] && y < r.y1 + a[1]; };
   const offMid = (r, x, y) => Math.abs(r.axis === 'x' ? y - (r.y0 + r.y1) / 2 : x - (r.x0 + r.x1) / 2);
   if (ramps.length) for (let k = 0; k < W * H; k++) if (wall[k] && ramps.some(r => onRamp(r, cx(k % W), cy(Math.floor(k / W))) && offMid(r, cx(k % W), cy(Math.floor(k / W))) < 0.45)) wall[k] = 0;   // the slope, learnt as a wall
