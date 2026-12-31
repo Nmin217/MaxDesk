@@ -173,5 +173,18 @@ test('a long building: the map grows by itself, keeps its place and what it drew
   assert.ok(Number.isFinite(createSlam({ saved: JSON.parse(JSON.stringify(sq.toJSON())), square: true }).toJSON().axis), 'the direction is kept with the map');
 });
 
+// 31 Dec, "why is the bot not going": the finished map was redrawn 0.4 m off while driving, passers-by stayed in it as walls, and no route was left
+test('a locked (finished) map: it still finds itself, but someone standing in the way is not drawn in', () => {
+  const at = k => ({ x: 1 + 0.04 * k, y: 0.8, h: 0 }), first = createSlam(); first.setPose(at(0));
+  for (let k = 0; k <= 60; k++) first.update(scan(at(k)), at(k), k * 0.1);
+  const saved = JSON.parse(JSON.stringify(first.toJSON())), run = lock => {
+    const m = createSlam({ saved }); m.lock(lock); assert.equal(m.locked, lock); m.setPose(at(60), at(60)); let off = 0;
+    for (let k = 60; k >= 0; k--) { const p = at(k), who = [-0.1, -0.05, 0, 0.05, 0.1].map(d => ({ x: 6 - p.x, y: 0.8 + d - p.y }));   // a person at (6, 0.8)
+      const r = m.update(scan(p).filter(q => !(q.x > 6 - p.x && Math.abs(q.y / q.x) < 0.12 / (6 - p.x))).concat(who), { x: p.x * 1.03, y: p.y, h: 0 }, k * 0.1); off = Math.max(off, Math.hypot(r.pose.x - p.x, r.pose.y - p.y)); }
+    return { off, same: m.toJSON().lo8 === saved.lo8 }; };
+  const a = run(true), b = run(false);
+  assert.ok(a.same, 'the map is as it was'); assert.ok(a.off < 0.1, 'off by ' + a.off.toFixed(2)); assert.ok(!b.same, 'without the lock it is drawn on');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

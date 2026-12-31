@@ -25,6 +25,8 @@
  *   - square (2026-12-30): walls in a building stand at right angles. The heading creeps a little every metre (12 deg
  *     after 100 m: the owner's hall bent, and came out twice on the way back), so each turn's own wall direction is held
  *     to the direction the walls had at the start. Turns without clear straight walls, or that fit badly that way, go on as before.
+ *   - lock(true) (2026-12-31): a finished map (it has its drawn floor plan) is only used to find the pose, never drawn on. Along a plain hallway
+ *     the pose slid 0.4 m, was drawn in there, and the map then held it there: walls came out twice, passers-by stayed as walls, and no route was left.
  *   - mapRange (2026-12-24): points further away than this still help to find the pose, but are not drawn. Past ~6 m the
  *     C1's rays are over 7 cm apart, so far things come out as loose dots and thin fans of floor.
  */
@@ -52,6 +54,7 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
   let lo = new Float32Array(N * N);    // log-odds
   let lik = new Float32Array(N * N);   // how wall-like each cell is, blurred: the matcher's score field
   let pose = { x: 0, y: 0, h: 0 }, lastOdom = null, turns = 0;
+  let locked = false;
   let axis = saved ? (Number.isFinite(saved.axis) ? saved.axis : null) : null, ac = 0, as = 0;   // the walls' direction on the map; an older map has none: not squared
   let bx0 = N, by0 = N, bx1 = -1, by1 = -1;   // touched area, for image()
   const id = saved && saved.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7);   // which map this is
@@ -185,7 +188,7 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
     const ok = turns < youngTurns || r.score >= minScore;
     pose = ok ? r.pose : guess;
     if (clear && !saved && ok && turns < 60) { const g = 4 * (pose.h + wall.a); ac += wall.len * Math.cos(g); as += wall.len * Math.sin(g); if (turns >= youngTurns) axis = Math.atan2(as, ac) / 4; }
-    if (ok) integrate(pts, pose, origin);
+    if (ok && !locked) integrate(pts, pose, origin);
     turns++;
     return { pose: { ...pose }, score: r.score, matched: ok };
   }
@@ -211,6 +214,8 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
     get n() { return N; },
     /** odom: the wheel reading that goes with p (left out = keep following from the last one). */
     setPose(p, odom) { pose = { ...p }; if (odom) lastOdom = { ...odom }; },
+    lock(on) { locked = !!on; },
+    get locked() { return locked; },
     kindAt: k => kind(lo[k]),
     takeChanges() { const a = [...changed]; changed.clear(); return a; },
     toJSON() {

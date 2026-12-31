@@ -1081,7 +1081,9 @@ function main() {
         if (/"(keep|solid|closed|stayInside)"/.test(fs.readFileSync(planF, 'utf8'))) zonesBad = e.message; }   // it named places to stay out of: no trips without them
       gateList.splice(0, Infinity, ...rampList.map(r => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 })));
       };
-      if (mapFile) loadPlan(path.dirname(mapFile), saved);
+      // a map with its floor plan is finished: find the way on it, don't draw on it (31 Dec: redrawn 0.4 m off, no route left). --map-learn = draw on it anyway
+      const lockMap = () => { slam.lock(!!planShapes && !argv.includes('--map-learn')); if (slam.locked) console.log('Office map: finished (it has a floor plan), so it is used but not changed.'); };
+      if (mapFile) { loadPlan(path.dirname(mapFile), saved); lockMap(); }
       const startGuess = () => {
         const { createSpaces } = require(path.join(__dirname, '..', 'robot', 'pi', 'spaces.js')), S0 = createSpaces(deskDir), only = opt('--space-guess', '');
         const skip = opt('--space-skip', '').split(','), names = only && !only.startsWith('--') ? only.split(',').filter(n => S0.list().includes(n)) : S0.list().filter(n => !skip.includes(n)), maps = [];
@@ -1090,7 +1092,7 @@ function main() {
         finder = find.startFinder({ maps, log: m => console.log(m), onFound: r => {
           const m = maps.find(q => q.name === r.name), dir = S0.dir(r.name); loadPlan(dir, m.saved);
           const p = find.arrive({ slam, eyes, bench: benchRef(), saved: m.saved, shift: r.shift, slamOpts, ramps: rampList, barriers: wallList.filter(w => w[4]) });
-          mapFile = path.join(dir, 'office-map.json'); savedTurns = slam.turns; where = r.name; guessing = false; mapPic.at = -1e9; benchRef().loadBumps();
+          lockMap(); mapFile = path.join(dir, 'office-map.json'); savedTurns = slam.turns; where = r.name; guessing = false; mapPic.at = -1e9; benchRef().loadBumps();
           say0(`Found myself: ${r.name}, at ${p.x.toFixed(1)}, ${p.y.toFixed(1)} m (fit ${Math.round(r.fit * 100)} %${r.still ? ', where I was left' : ''}). Follow starts again: walk past me.`);
         } });
       };
