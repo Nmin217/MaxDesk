@@ -11,7 +11,7 @@
  *         | keep | solid
  *   keep:  a closed outline trips never enter (stairs, private offices). A tap inside one is refused.
  *   solid: a closed outline of something the LiDAR sees too little of (tables, boxes on the floor). Trips go round it; a tap on it = as near as fits.
- *   door with closed: true = normally shut: no trip goes through it. "stayInside": true next to shapes = trips stay inside the floor outlines.
+ *   door with closed: true = normally shut: no trip goes through it. "stayInside": true next to shapes = trips stay inside the floor outlines, and pass from one to the next only at a door that is not closed.
  *   These four are for tools/pi_bench.js (zones() below); they hold back trips only, never hand driving or Follow.
  *   ramp: four corners, the first two = the edge you drive up. The desk crosses it straight, in the middle, and never parks on it.
  *   floor, item and low are closed outlines; wall, door, clear and rail are lines; note is one point with a name.
@@ -71,7 +71,7 @@ function ramps(plan) {
 /** What trips must stay out of, in the plan's own metres: { areas: [{ name, pts, solid }], doors: [{ name, pts }], floors: [pts] or null }. */
 function zones(plan) {
   const S = plan.shapes, num = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite), named = (s, d) => String(s.name || d).slice(0, 32);
-  const z = { areas: [], doors: [], floors: null };
+  const z = { areas: [], doors: [], floors: null, open: S.filter(s => s.kind === 'door' && !s.closed && Array.isArray(s.pts) && s.pts.length > 1 && s.pts.every(num)).map(s => s.pts) };
   for (const s of S) if (s.kind === 'keep' || s.kind === 'solid' || (s.kind === 'door' && s.closed) || (plan.stayInside && s.kind === 'floor')) {
     const least = s.kind === 'door' ? 2 : 3;
     if (!Array.isArray(s.pts) || s.pts.length < least || !s.pts.every(num)) throw new Error(`bad points in ${named(s, s.kind)}`);   // never drive on with a stay-out area missing

@@ -971,7 +971,7 @@ function main() {
   // Where is it? (--space-guess): where = the place's name, null while it works it out
   const find = require(path.join(__dirname, '..', 'robot', 'pi', 'find_self.js')), gateList = []; let guessing = false, where = null, finder = null, guessM = 0, guessFrom = null, toldLost = false, benchRef = () => null, say0 = m => console.log(m);
   let mapPic = { key: 0, at: -1e9, image: null };
-  let odomFn = () => null, slam = null, rampList = [], wallList = [], zoneList = null, zonesBad = '', eyes = null, plannerFn = null, saveMap = () => {}, savedTurns = -1, mapFile = null;
+  let odomFn = () => null, slam = null, rampList = [], wallList = [], zoneList = null, zonesBad = '', planShapes = null, eyes = null, plannerFn = null, saveMap = () => {}, savedTurns = -1, mapFile = null;
   const mapPoseNow = () => (eyes ? eyes.mapPose() : null);
   const lidarPort = opt('--follow-lidar', '') || opt('--lidar', '');
   if (lidarPort) {
@@ -1018,12 +1018,12 @@ function main() {
       if (pf && !saved && fs.existsSync(pf)) { fs.renameSync(pf, pf + '.old'); console.log('Places: the old places are kept as ' + pf + '.old'); }
       // The drawn floor plan next to the map, if there is one: its ramps are not walls (robot/pi/ramp_sight.js).
       const loadPlan = (dir, saved) => {
-      const planF = path.join(dir, 'office-plan.json'); rampList = []; wallList = []; zoneList = null; zonesBad = '';
+      const planF = path.join(dir, 'office-plan.json'); rampList = []; wallList = []; zoneList = null; zonesBad = ''; planShapes = null;
       if (saved && fs.existsSync(planF)) try {
         const { planFit, ramps, shortWalls, zones } = require(path.join(__dirname, '..', 'robot', 'pi', 'office_plan.js')), plan = JSON.parse(fs.readFileSync(planF, 'utf8'));
         if (planFit(plan, saved) < 0.6) throw new Error('it was drawn for another map');
         rampList = ramps(plan.shapes).map(([x0, y0, x1, y1, axis]) => ({ x0, y0, x1, y1, axis }));
-        const Z = zones(plan);
+        const Z = zones(plan); planShapes = plan.shapes.map(s => ({ kind: s.kind, pts: s.pts, name: s.name, seen: s.seen, closed: s.closed }));   // for the page's map
         wallList = shortWalls(plan.shapes); zoneList = Z.areas.length || Z.doors.length || Z.floors ? Z : null;
         if (zoneList) console.log(`Floor plan: trips stay out of ${Z.areas.length} areas and go through none of the ${Z.doors.length} closed doors${Z.floors ? ', and stay inside the floor plan' : ''}. Hand driving and Follow are not held back.`);
         console.log(`Floor plan: ${wallList.length} short walls (clear panels, rails) that trips go round; the wall stop holds at the measured ones.`);
@@ -1048,7 +1048,7 @@ function main() {
       if (guessing) startGuess();
       // The page's "Where it is" buttons. Only while stopped: everything it knows about the room changes.
       const emptyMap = () => {
-        saveMap(); if (finder) finder.stop(); finder = null; mapFile = null; guessM = 0; guessFrom = null; toldLost = false; rampList = []; wallList = []; zoneList = null; zonesBad = ''; gateList.length = 0; mapPic.at = -1e9;
+        saveMap(); if (finder) finder.stop(); finder = null; mapFile = null; guessM = 0; guessFrom = null; toldLost = false; rampList = []; wallList = []; zoneList = null; zonesBad = ''; planShapes = null; gateList.length = 0; mapPic.at = -1e9;
         const core = createSlam(slamOpts), odom = benchRef().pose(); core.setPose({ x: 0, y: 0, h: 0 }, odom); slam.swap(core); eyes.moved({ pose: { x: 0, y: 0, h: 0 }, odom }); benchRef().mapMoved();
       };
       if (pad.setWhere) pad.setWhere((act, name) => {
@@ -1139,7 +1139,7 @@ function main() {
   };
   if (slam && pad.setMapProvider) pad.setMapProvider(({ have = 0 } = {}) => {
     const st = bench.status(), P = bench.mapPose(), f = follow ? follow() : null, pic = mapPicture();
-    return { imageKey: pic.key, image: have === pic.key ? null : pic.image, pose: P, summon: st.summonMap, targetId: st.targetId,
+    return { imageKey: pic.key, image: have === pic.key ? null : pic.image, plan: have === pic.key ? undefined : planShapes, pose: P, summon: st.summonMap, targetId: st.targetId,
       // people come robot-relative; put them on the map
       people: (st.people || []).map(p => ({ id: p.id, x: +(P.x + p.x * Math.cos(P.h) - p.y * Math.sin(P.h)).toFixed(2), y: +(P.y + p.x * Math.sin(P.h) + p.y * Math.cos(P.h)).toFixed(2) })),
       fit: eyes && eyes.fit ? +eyes.fit.score.toFixed(2) : null, following: !!(f && f.target), where, looking: guessing ? +guessM.toFixed(1) : null, stopped: !!pad.stopped, places: placeList(), zones: zoneList && { areas: zoneList.areas, doors: zoneList.doors } };

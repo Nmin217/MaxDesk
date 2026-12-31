@@ -216,6 +216,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
 <div id="help" style="font-size:20px;color:#9ecbff;margin:8px 0"></div><div id="rb" class="rb">RB (hold to drive)</div>
  <div style="margin-top:12px"><button id="summon" style="font-size:26px;font-weight:700;padding:12px 34px;background:#ff8a2a;color:#000;border:0;border-radius:12px;cursor:pointer">SUMMON</button>
  <button id="view" style="font-size:18px;padding:10px 16px;margin-left:8px;border-radius:10px;display:none">Office map</button>
+ <button id="dots" style="font-size:18px;padding:10px 16px;margin-left:8px;border-radius:10px;display:none">Show LiDAR dots</button>
  <div id="uwb" style="margin-top:10px;display:none;font-size:18px"><button id="come" style="font-size:24px;font-weight:700;padding:12px 28px;background:#3ddc84;color:#000;border:0;border-radius:12px">COME TO ME</button>
  <span style="color:#9ecbff;margin-left:10px">Follow:</span> <button data-w="tracker" style="font-size:18px;padding:10px 14px;border-radius:10px">Tracker</button>
  <button data-w="phone" style="font-size:18px;padding:10px 14px;border-radius:10px">iPhone</button> <button data-w="off" style="font-size:18px;padding:10px 14px;border-radius:10px">Anyone</button>
@@ -267,7 +268,7 @@ function show(st){if(!st||!st.mode)return;goal=st.summon||null;showUwb(st.uwb);s
  $('wh').textContent='Wheels: '+(st.wheels||[]).map(w=>w.name+' '+(w.deg===null?'--':w.deg+'°')).join('   ')}
 const MAP=$('map'),MX=MAP.getContext('2d'),SC=70;let people=[],tid=null;
 const toPx=p=>[210-p.y*SC,210-p.x*SC];
-function drawMap(){if(office)return drawOffice();MX.clearRect(0,0,420,420);MX.strokeStyle='#333';for(let r=1;r<=3;r++){MX.beginPath();MX.arc(210,210,r*SC,0,7);MX.stroke()}
+function drawMap(){if(office)return drawOffice();mapSize();MX.clearRect(0,0,420,420);MX.strokeStyle='#333';for(let r=1;r<=3;r++){MX.beginPath();MX.arc(210,210,r*SC,0,7);MX.stroke()}
  MX.fillStyle='#666';MX.font='12px system-ui';for(let r=1;r<=3;r++)MX.fillText(r+' m',214,210-r*SC-3);
  MX.fillStyle='#ff8a2a';MX.fillRect(210-15,210-15,30,30);MX.fillStyle='#000';MX.fillRect(210-4,210-15,8,6);
  if(goal){const [gx,gy]=toPx(goal);MX.strokeStyle='#ff8a2a';MX.lineWidth=4;MX.beginPath();MX.moveTo(gx-10,gy-10);MX.lineTo(gx+10,gy+10);MX.moveTo(gx+10,gy-10);MX.lineTo(gx-10,gy+10);MX.stroke();MX.lineWidth=1}
@@ -283,11 +284,12 @@ $('psave').onclick=()=>{const n=prompt('Name for the spot where the robot is now
 $('pdel').onclick=()=>{const n=prompt('Name of the place to remove:');if(n&&n.trim())fetch('/place/del?name='+encodeURIComponent(n.trim()),{method:'POST'}).then(()=>{plKey='';pollMap()})};
 const whereTo=async(a,n)=>{const r=await fetch('/where/'+a+(n?'?name='+encodeURIComponent(n):''),{method:'POST'}),o=await r.json().catch(()=>({}));$('wmsg').textContent=o.ok?'':(o.why||'Did not work');mapKey='';pollMap()};
 $('wguess').onclick=()=>whereTo('guess');$('wfree').onclick=()=>whereTo('free');$('wnew').onclick=()=>{const n=prompt('Name of this place (e.g. MIE):');if(n&&n.trim())whereTo('new',n.trim())};
-$('view').onclick=()=>{office=!office;$('view').textContent=office?'Near me':'Office map';drawMap()};
-let IM=null;
+$('view').onclick=()=>{office=!office;$('dots').style.display=office&&PLAN?'':'none';$('view').textContent=office?'Near me':'Office map';drawMap()};
+let IM=null,PLAN=null,dots=false,shown=false;   // shown: it knows where it is = the drawn map comes up by itself, once
+$('dots').onclick=()=>{dots=!dots;$('dots').textContent=dots?'Hide LiDAR dots':'Show LiDAR dots';drawMap()};
 async function pollMap(){try{const r=await fetch('/map?have='+(mapKey||0),{cache:'no-store'});if(!r.ok)return;const m=await r.json();
  if(m.image&&m.image.rle!==undefined){let cells='';for(const run of m.image.rle.split(',')){if(run)cells+=run[0].repeat(+run.slice(1))}m.image.cells=cells}
- if(m.image)IM=m.image;M=m;M.image=IM;$('view').style.display='';$('where').style.display='';$('wname').textContent=m.where?m.where:m.looking!==null&&m.looking!==undefined?(m.stopped?'not known yet. Press Resume, then drive it around: it has to move to find out':'working it out, drive or lead it around')+' ('+m.looking+' m so far)':'just driving, no map saved';drawPlaces();
+ if(m.image){IM=m.image;PLAN=m.plan||null;if(!PLAN)shown=false;else if(!shown){shown=true;if(!office)$('view').click()}}$('dots').style.display=office&&PLAN?'':'none';M=m;M.image=IM;$('view').style.display='';$('where').style.display='';$('wname').textContent=m.where?m.where:m.looking!==null&&m.looking!==undefined?(m.stopped?'not known yet. Press Resume, then drive it around: it has to move to find out':'working it out, drive or lead it around')+' ('+m.looking+' m so far)':'just driving, no map saved';drawPlaces();
  if(M.image&&M.image.w){const k=m.imageKey;
   if(m.image&&k!==mapKey){mapKey=k;const c=document.createElement('canvas');c.width=M.image.w;c.height=M.image.h;const g=c.getContext('2d'),d=g.createImageData(M.image.w,M.image.h);
    for(let j=0;j<M.image.h;j++)for(let i=0;i<M.image.w;i++){const v=M.image.cells[j*M.image.w+i],o=((M.image.h-1-j)*M.image.w+i)*4;
@@ -296,21 +298,32 @@ async function pollMap(){try{const r=await fetch('/map?have='+(mapKey||0),{cache
  if(office)drawMap()}catch(e){}}
 setInterval(pollMap,1500);pollMap();
 // office view: map coords -> canvas (fit the map, +y up)
-function ofit(){const im=M.image,w=im.w*im.cell,h=im.h*im.cell,s=Math.min(400/w,400/h);return {s,ox:210-(im.x0+w/2)*s,oy:210+(im.y0+h/2)*s}}
+function ofit(){const im=M.image,w=im.w*im.cell,h=im.h*im.cell,s=Math.min((MAP.width-20)/w,(MAP.height-20)/h);return {s,ox:MAP.width/2-(im.x0+w/2)*s,oy:MAP.height/2+(im.y0+h/2)*s}}
+// near me: 420 x 420. The whole building needs more room: 1000 wide, as high as its shape asks
+function mapSize(){const im=office&&M&&M.image&&M.image.w?M.image:null,w=im?1000:420,h=im?Math.max(300,Math.min(1000,Math.round(980*im.h/im.w)+40)):420;if(MAP.width!==w||MAP.height!==h){MAP.width=w;MAP.height=h}}
+const PL={wall:['#f2f2f2',4],clear:['#6cc6ff',3],rail:['#c9a26b',3],door:['#8bd17c',3]};
+function drawPlan(F){const path=(s,shut)=>{MX.beginPath();s.pts.forEach((q,k)=>{const [x,y]=oPx({x:q[0],y:q[1]},F);k?MX.lineTo(x,y):MX.moveTo(x,y)});if(shut)MX.closePath()},of=k=>PLAN.filter(s=>k.includes(s.kind));
+ MX.lineCap='round';if(!dots)for(const s of of(['floor'])){path(s,1);MX.fillStyle='#39424f';MX.fill()}
+ for(const s of of(['item','low','ramp'])){path(s,1);MX.fillStyle=s.kind==='ramp'?'#3f7d4a':s.kind==='low'?'#6a5a3a':'#6d7684';MX.globalAlpha=dots?0.45:1;MX.fill();MX.globalAlpha=1}
+ for(const s of of(['door','rail','clear','wall'])){path(s);MX.strokeStyle=PL[s.kind][0];MX.lineWidth=PL[s.kind][1];MX.stroke()}
+ MX.lineWidth=1;MX.lineCap='butt'}
+function planNames(F){MX.font='12px system-ui';MX.textAlign='center';for(const s of PLAN){if(!s.name||s.kind==='wall'||s.kind==='door'&&!s.closed)continue;const xs=s.pts.map(q=>q[0]),ys=s.pts.map(q=>q[1]),a=Math.min(...xs),b=Math.max(...xs),[x,y]=oPx({x:(a+b)/2,y:(Math.min(...ys)+Math.max(...ys))/2},F),w=MX.measureText(s.name).width;if(s.kind!=='note'&&s.kind!=='keep'&&w>(b-a)*F.s+30)continue;MX.fillStyle='#fff';MX.fillText(s.name,x,y+4)}MX.textAlign='start'}
 const oPx=(p,F)=>[F.ox+p.x*F.s,F.oy-p.y*F.s];
-function drawOffice(){MX.clearRect(0,0,420,420);if(!M||!M.image||!M.image.w){MX.fillStyle='#aaa';MX.fillText('No office map yet: drive around a bit.',20,200);return}
+function drawOffice(){mapSize();MX.clearRect(0,0,MAP.width,MAP.height);if(!M||!M.image||!M.image.w){MX.fillStyle='#aaa';MX.fillText('No office map yet: drive around a bit.',20,200);return}
  const F=ofit(),im=M.image;MX.imageSmoothingEnabled=false;
  const [ax,ay]=oPx({x:im.x0,y:im.y0+im.h*im.cell},F);MX.drawImage(mapImg,ax,ay,im.w*im.cell*F.s,im.h*im.cell*F.s);
+ if(PLAN)drawPlan(F);
  if(M.zones){for(const a of M.zones.areas){MX.beginPath();a.pts.forEach((q,k)=>{const [x,y]=oPx({x:q[0],y:q[1]},F);k?MX.lineTo(x,y):MX.moveTo(x,y)});MX.closePath();MX.fillStyle=a.solid?'rgba(255,150,40,.45)':'rgba(255,70,70,.45)';MX.fill()}
   MX.strokeStyle='#ff4646';MX.lineWidth=3;for(const d of M.zones.doors){MX.beginPath();d.pts.forEach((q,k)=>{const [x,y]=oPx({x:q[0],y:q[1]},F);k?MX.lineTo(x,y):MX.moveTo(x,y)});MX.stroke()}MX.lineWidth=1}
+ if(PLAN)planNames(F);
  MX.font='bold 13px system-ui';for(const p of M.places||[]){const [x,y]=oPx(p,F);MX.fillStyle='#ffd34d';MX.beginPath();MX.arc(x,y,5,0,7);MX.fill();MX.fillText(p.name,x+7,y-6)}
  if(M.summon&&M.summon.path){MX.strokeStyle='#ff8a2a';MX.lineWidth=2;MX.beginPath();M.summon.path.forEach((p,k)=>{const [x,y]=oPx(p,F);k?MX.lineTo(x,y):MX.moveTo(x,y)});MX.stroke();MX.lineWidth=1}
  if(M.summon){const [gx,gy]=oPx(M.summon,F);MX.strokeStyle='#ff8a2a';MX.lineWidth=4;MX.beginPath();MX.moveTo(gx-9,gy-9);MX.lineTo(gx+9,gy+9);MX.moveTo(gx+9,gy-9);MX.lineTo(gx-9,gy+9);MX.stroke();MX.lineWidth=1}
  for(const p of M.people||[]){const [x,y]=oPx(p,F);MX.beginPath();MX.arc(x,y,p.id===M.targetId?8:6,0,7);MX.fillStyle=p.id===M.targetId?'#3ddc84':'#9ecbff';MX.fill()}
  const P=M.pose,[rx,ry]=oPx(P,F),r=Math.max(5,0.3*F.s);MX.save();MX.translate(rx,ry);MX.rotate(-P.h);MX.fillStyle='#ff8a2a';MX.fillRect(-r,-r,2*r,2*r);MX.fillStyle='#000';MX.fillRect(r-6,-3,6,6);MX.restore();
- MX.fillStyle='#aaa';MX.font='12px system-ui';MX.fillText((M.where?M.where:M.looking!==null&&M.looking!==undefined?'Working out where I am ('+M.looking+' m driven)':'Office map')+'. Fit '+(M.fit===null?'?':Math.round(M.fit*100)+'%')+'. Orange = the robot (black mark = its front).',8,414)}
+ MX.fillStyle='#aaa';MX.font='12px system-ui';MX.fillText((M.where?M.where:M.looking!==null&&M.looking!==undefined?'Working out where I am ('+M.looking+' m driven)':'Office map')+'. Fit '+(M.fit===null?'?':Math.round(M.fit*100)+'%')+'. Orange = the robot (black mark = its front).',8,MAP.height-6)}
 $('summon').onclick=()=>{armed=!armed;$('sumhint').textContent=armed?'Now tap the map where you want it to go (next to your dot).':'';$('summon').style.outline=armed?'4px solid #fff':''};
-MAP.onclick=e=>{const b=MAP.getBoundingClientRect(),cx=(e.clientX-b.left)*420/b.width,cy=(e.clientY-b.top)*420/b.height;
+MAP.onclick=e=>{const b=MAP.getBoundingClientRect(),cx=(e.clientX-b.left)*MAP.width/b.width,cy=(e.clientY-b.top)*MAP.height/b.height;
  let best=null,bd=30;if(!armed)for(const p of people){const [x,y]=toPx(p),dd=Math.hypot(x-cx,y-cy);if(dd<bd){bd=dd;best=p}}
  if(office){if(!armed||!M||!M.image||!M.image.w)return;const F=ofit(),mx=(cx-F.ox)/F.s,my=(F.oy-cy)/F.s;
   armed=false;$('sumhint').textContent='';$('summon').style.outline='';fetch('/goto?mx='+mx.toFixed(2)+'&my='+my.toFixed(2),{method:'POST'});return}

@@ -9,6 +9,10 @@ Never paste passwords or tokens into a chat; the owner types them only in a term
 
 ## 2026-12-31: Pi mount, Refinery tests
 
+- **Summon refused after the first trip ("no way through on the map"), fixed and installed 13:24.** The first trip (28 m) arrived. The walkway by the first gate is ~0.9 m wide on today's map; the planner's 10 cm grid rounded it shut at the 0.42 m margin. Now: no way = once more at 0.38 m (frame's half-diagonal 0.31). All of Refinery has a route again.
+  That smaller margin first let 46 of 120 MIE trips slip past shut doors through a hole in the LiDAR's wall, so trips now pass between two floor outlines only at a door that is not closed: 51 of 120 as before, 0 through a shut door. Not driven yet.
+- **The drive page shows the drawn floor plan** by itself once it knows where it is (owner's request), bigger, with "Show LiDAR dots". Refinery's workshop side is not drawn yet: still dots there.
+- Stay-out areas for MIE installed 13:01. Pi stack now: Pi, tall header, CAN HAT; the terminal HAT is left off (its pins only reached ~2 mm). SPARK 2 had no power, fixed by the owner; the front-left LiDAR's USB dropped out once (13:07). The robot is reached at maxdesk5.local from mieweb-corp too, no hotspot needed at Refinery.
 - **Pi stack roof redrawn:** the first print lost all four legs (round tubes with a 0.3 mm wall, thinner than a printed line). Each leg is now a corner with 2.8 mm walls, open on the inner side. Print the new `stack_roof.stl` with supports on, from the bed only. Not printed yet.
 - Owner's plan: robot is at **Refinery** (brought back 30 Dec evening), battery charged overnight; Refinery tests first, MIE another day. Prints go on the X1C (H2D busy): `test_block` + `nut_slot_test`, saddle x3 once the first fits, `under_desk_lidar` x2, `corner_cap_lidar` x1, `lidar_tower` x1 once the nut fits.
 - Pi on its printed mount, in progress: standoffs with the long body and short thread between Pi and terminal HAT, the other kit's four between terminal HAT and CAN HAT.

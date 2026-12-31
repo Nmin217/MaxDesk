@@ -20,12 +20,15 @@ function planRoute(slam, from, to, o = {}) {
     const a = z.areas.find(q => !q.solid && inside(q.pts, to.x, to.y)); if (a) return { ok: false, path: [], note: `that spot is in a stay-out area: ${a.name}` };
     if (z.floors && !z.floors.some(f => inside(f, to.x, to.y)) && !z.floors.some(f => inside(f, from.x, from.y) && nearEdge(f, to))) return { ok: false, path: [], note: 'that spot is outside the floor plan' };
   }
-  const r = bestRoute(slam, from, to, o);
+  let r = bestRoute(slam, from, to, o);
+  // 31 Dec, "first summon worked, now not anymore": the 10 cm grid rounds walls up, so a 0.9 m walkway the robot had just driven through was
+  // closed. No way at the full margin = once more with 4 cm less (the bench frame's half-diagonal is 0.31 m: it fits at any heading).
+  if (!r.ok && r.note === NO_WAY && (o.radius || RADIUS) === RADIUS) { const q = bestRoute(slam, from, to, { ...o, radius: TIGHT }); if (q.ok) r = { ...q, tight: true }; }
   if (!r.ok && z && z.floors && r.note === NO_WAY) { const d = shutDoors(z, from, to); if (d) r.note = `closed on the map: ${d}`; }
   return r;
 }
 
-const NO_WAY = 'no way through on the map';
+const NO_WAY = 'no way through on the map', RADIUS = 0.42, TIGHT = 0.38;   // m, middle of the robot to a wall
 /** Within 0.5 m of the outline: the map and the drawing differ by a few cm, and a spot saved beside a wall is still a spot. */
 function nearEdge(f, p) {
   return f.some(([ax, ay], k) => { const [bx, by] = f[(k + 1) % f.length], dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / (dx * dx + dy * dy || 1e-9))); return Math.hypot(ax + t * dx - p.x, ay + t * dy - p.y) < 0.5; });
@@ -50,7 +53,7 @@ function bestRoute(slam, from, to, o) {
   return best;
 }
 
-function routeOnce(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3, maxCells = 1500000, extra = null, barriers = [], ramps = [], past = [], off = [], zones = null } = {}) {
+function routeOnce(slam, from, to, { radius = RADIUS, cell = 0.1, unknownCost = 3, maxCells = 1500000, extra = null, barriers = [], ramps = [], past = [], off = [], zones = null } = {}) {
   // barriers: [[x0, y0, x1, y1]] short walls drawn in the floor plan (office_plan.js): the laser goes through a clear panel, so the map
   // has a hole there. ramps: [{ x0, y0, x1, y1, axis }] drawn openings: not walls, and driven along their middle only.
   // extra: [{x, y}] more walls (things the LiDAR can't see that the robot bumped into)
@@ -93,8 +96,13 @@ function routeOnce(slam, from, to, { radius = 0.42, cell = 0.1, unknownCost = 3,
     for (const a of zones.areas) fill(a.pts, inside(a.pts, from.x, from.y) ? slow : wall);
     if (zones.floors) {
       const floor = new Uint8Array(W * H), out = zones.floors.some(f => inside(f, from.x, from.y)) ? wall : slow;
-      for (const f of zones.floors) fill(f, floor);
+      const nth = new Uint8Array(W * H), one = new Uint8Array(W * H);
+      zones.floors.forEach((f, n) => { one.fill(0); fill(f, one); for (let k = 0; k < W * H; k++) if (one[k]) { floor[k] = 1; nth[k] = n + 1; } });
       for (let k = 0; k < W * H; k++) if (!floor[k]) out[k] = 1;
+      // from one outline into the next only at a door that is not shut: the LiDAR's wall between them may have a hole (glass)
+      const open = zones.open || [], atDoor = (x, y) => open.some(d => nearEdge(d, { x, y }));
+      if (zones.floors.length > 1) for (let j = 0; j + 1 < H; j++) for (let i = 0; i + 1 < W; i++) { const k = j * W + i, a = nth[k];
+        for (const m of [k + 1, k + W, k + W + 1]) if (a && nth[m] && nth[m] !== a && !atDoor(cx(i), cy(j))) wall[k] = wall[m] = 1; }
     }
   }
   for (const [ax, ay, bx, by] of zones ? barriers.concat(zones.doors.flatMap(d => d.pts.slice(1).map((q, k) => [...d.pts[k], ...q]))) : barriers) {

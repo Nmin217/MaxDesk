@@ -110,6 +110,20 @@ test('a clear panel from the floor plan: the route goes through its gate, straig
   const o = planRoute(slam, { x: 1.2, y: wall + 0.1 }, b, { barriers: [...barriers, ...walk], ramps: on }); assert.ok(o.ok, 'from on the ramp: ' + o.note);
 });
 
+// 31 Dec, "first summon worked, now not anymore": a 0.9 m walkway it had just driven through was closed by the grid's rounding
+test('a 0.9 m walkway is a way through wherever it lies on the grid; 0.6 m is not', () => {
+  const slam = createSlam();
+  for (const p of [{ x: 1, y: 1, h: 0 }, { x: 1, y: 4, h: 0 }]) { slam.setPose({ x: p.x - 1, y: p.y - 1, h: 0 }); for (let k = 0; k < 15; k++) slam.update(scan(p), null, 0); }
+  const from = { x: 0, y: 0 }, to = { x: 0, y: 3 }, gap = (x, w) => ({ barriers: [[-3, 1.5, x - w / 2, 1.5], [x + w / 2, 1.5, 9, 1.5]] });
+  for (let k = 0; k < 10; k++) {
+    const x = 0.8 + k * 0.013, r = planRoute(slam, from, to, gap(x, 0.9)); assert.ok(r.ok, `0.9 m at ${x.toFixed(3)}: ${r.note}`);
+    for (let i = 1; i < r.path.length; i++) for (let m = 0; m <= 60; m++) { const p = r.path[i - 1], q = r.path[i], a = p.x + (q.x - p.x) * m / 60, b = p.y + (q.y - p.y) * m / 60;
+      for (const s of [-1, 1]) assert.ok(Math.hypot(a - (x + s * 0.45), b - 1.5) > 0.31, 'never nearer than the frame\'s corner'); }
+    assert.ok(!planRoute(slam, from, to, gap(x, 0.6)).ok, '0.6 m is too narrow');
+  }
+  assert.ok(!planRoute(slam, from, to, gap(1.2, 1.4)).tight, 'room enough: the full margin');
+});
+
 // 30 Dec, the owner on the MIE map: "the area i circle are all small room office and should be stay out", "doors are all normal close"
 test('stay-out areas, furniture, shut doors and the floor outline: no trip crosses them, and it can drive out of one', () => {
   const { zones, stayOut } = require('../../robot/pi/office_plan'), slam = createSlam();
@@ -125,6 +139,10 @@ test('stay-out areas, furniture, shut doors and the floor outline: no trip cross
   const door = [{ kind: 'floor', pts: box(-0.9, -0.9, 6.9, 1.5) }, { kind: 'floor', pts: box(-0.9, 1.5, 6.9, 3.9) }, { kind: 'door', name: 'door 2', closed: true, pts: [[-0.9, 1.5], [6.9, 1.5]] }];
   const shut = planRoute(slam, from, to, Z(door, true)); assert.ok(!shut.ok && /closed on the map: door 2/.test(shut.note), shut.note);
   assert.ok(planRoute(slam, from, to, Z([door[0], door[1], { ...door[2], closed: false }], true)).ok, 'a door not marked closed is only a picture');
+  // 31 Dec: a shut door drawn 1 m wide, and no wall beside it on the LiDAR's map (glass): still no way round it
+  const slim = pts => [door[0], door[1], { ...door[2], pts }], hole = planRoute(slam, from, to, Z(slim([[-0.5, 1.5], [0.5, 1.5]]), true)); assert.ok(!hole.ok && /closed on the map: door 2/.test(hole.note), 'slipped past the shut door: ' + hole.note);
+  const op = planRoute(slam, from, to, Z([door[0], door[1], { kind: 'door', pts: [[0.6, 1.5], [1.8, 1.5]] }], true)); assert.ok(op.ok, op.note);
+  for (let k = 1; k < op.path.length; k++) { const p = op.path[k - 1], q = op.path[k]; if ((p.y - 1.5) * (q.y - 1.5) < 0) { const x = p.x + (q.x - p.x) * (1.5 - p.y) / (q.y - p.y); assert.ok(x > 0.1 && x < 2.3, 'through the open door, not beside it: ' + x.toFixed(2)); } }
   const far = planRoute(slam, from, to, Z([door[0]], true)); assert.ok(!far.ok && /outside the floor plan/.test(far.note), far.note);
   assert.throws(() => zones({ shapes: [{ kind: 'keep', name: 'Office', pts: [[0, 0], [1, 1]] }] }), /Office/, 'a broken stay-out area is never skipped quietly');
 });
