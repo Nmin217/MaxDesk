@@ -54,7 +54,7 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
   let lo = new Float32Array(N * N);    // log-odds
   let lik = new Float32Array(N * N);   // how wall-like each cell is, blurred: the matcher's score field
   let pose = { x: 0, y: 0, h: 0 }, lastOdom = null, turns = 0;
-  let locked = false;
+  let locked = false, weak = 0;
   let axis = saved ? (Number.isFinite(saved.axis) ? saved.axis : null) : null, ac = 0, as = 0;   // the walls' direction on the map; an older map has none: not squared
   let bx0 = N, by0 = N, bx1 = -1, by1 = -1;   // touched area, for image()
   const id = saved && saved.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7);   // which map this is
@@ -128,6 +128,13 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
     return { pose: best, score: bestS };
   }
 
+  function wide(pts, c0) {   // +-0.8 m, +-24 deg, on 150 points, then fine
+    const thin = pts.length > 150 ? pts.filter((_, k) => k * 150 % pts.length < 150) : pts; let best = c0, bestS = score(thin, c0);
+    for (let a = -8; a <= 8; a++) for (let u = -8; u <= 8; u++) for (let v = -8; v <= 8; v++) {
+      const p = { x: c0.x + u * 0.1, y: c0.y + v * 0.1, h: c0.h + a * 3 * Math.PI / 180 }, sc = score(thin, p); if (sc > bestS) { bestS = sc; best = p; } }
+    return match(pts, best, 4);
+  }
+
   function integrate(pts, p, origin) {
     const c = Math.cos(p.h), s = Math.sin(p.h);
     const hit = new Set(), gone = new Set();
@@ -185,7 +192,13 @@ function createSlam({ cell = 0.05, size = 60, maxRange = 10, mapRange = maxRange
       if (Math.abs(e) < 6 * Math.PI / 180) r = match(few, { ...guess, h: guess.h + e }, 0.6);
       if (r.score < Math.max(minScore, 0.6)) { const q = match(few, guess); if (q.score > r.score + 0.1 || !(r.score >= minScore)) r = q; }
     }
-    const ok = turns < youngTurns || r.score >= minScore;
+    // A locked map can't be smeared, so a weak fit (things moved, little in sight) is still better than wheels alone: those were 20 deg and 1 m
+    // off after one full turn on the spot (31 Dec). Weak for a second: look wider round, and go there if that fits clearly better.
+    if (locked) {
+      weak = r.score < 0.5 ? weak + 1 : 0;
+      if (weak && weak % 10 === 0) { const q = wide(few, r.pose); if (q.score > r.score + 0.08) r = q; }
+    }
+    const ok = turns < youngTurns || r.score >= (locked ? 0.25 : minScore);
     pose = ok ? r.pose : guess;
     if (clear && !saved && ok && turns < 60) { const g = 4 * (pose.h + wall.a); ac += wall.len * Math.cos(g); as += wall.len * Math.sin(g); if (turns >= youngTurns) axis = Math.atan2(as, ac) / 4; }
     if (ok && !locked) integrate(pts, pose, origin);

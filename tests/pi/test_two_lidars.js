@@ -169,12 +169,12 @@ for (const [what, roll] of [['good wheels', null], ['one side rolls 4 % further'
   assert.ok(k >= way.length, `led all the way: only to ${who.x.toFixed(1)},${who.y.toFixed(1)}, robot ${JSON.stringify(r.world.pose)} ${r.lines.slice(-3).join(' / ')}`);
   assert.ok(turned < 0.14 && !r.world.contacts, `turned ${(turned * 57.3).toFixed(0)} deg, ${r.world.contacts} contacts`); console.log(`     turned at most ${(turned * 57.3).toFixed(1)} deg`);
 });
-for (const [n, units, still] of [['one', [sim.FIRST], 1.5], ['two', [sim.FIRST, sim.SECOND], 0.4]]) test(`tap-to-go to a spot behind, ${n} LiDAR(s): ${n === 'one' ? 'turns while driving' : 'open room: sets off at once and brings its front round on the way'}`, () => {
+for (const [n, units, still] of [['one', [sim.FIRST], 1.5], ['two', [sim.FIRST, sim.SECOND], 0.4]]) test(`tap-to-go to a spot behind, ${n} LiDAR(s): ${n === 'one' ? 'turns while driving' : 'sets off at once, back first: no half turn on the spot (31 Dec)'}`, () => {
   const r = sim.rig({ units, room: { w: 12, h: 9, rects: [], circs: [] }, start: { x: 8, y: -4.5, heading: 0 }, follow: true }); r.speed(0.4);
   r.pad.goto = { frame: 'map', ...r.toMap(2.5, -3) }; r.run(0.04); let stood = 0, both = 0, turned = 0, l = r.world.pose;
   r.run(40, () => { const p = r.world.pose, v = Math.hypot(p.x - l.x, p.y - l.y) / 0.02, w = Math.abs(p.heading - l.heading) / 0.02; if (v < 0.03) stood += 0.02; else if (w > 0.08) both += 0.02; turned = Math.max(turned, Math.abs(p.heading)); l = p; return !!r.bench.status().summonMap; });
   assert.ok(Math.hypot(r.world.pose.x - 2.5, r.world.pose.y + 3) < 0.6, 'arrived'); assert.equal(r.world.contacts, 0);
-  assert.ok(stood < still, `stood still ${stood.toFixed(1)} s`); if (n === 'one') assert.ok(both > 1, `both at once ${both.toFixed(1)} s`); else assert.ok(both > 1 && turned > 2.6 && turned < 3.4, 'turned ' + (turned * 57.3).toFixed(0) + ' deg');
+  assert.ok(stood < still, `stood still ${stood.toFixed(1)} s`); if (n === 'one') assert.ok(both > 1, `both at once ${both.toFixed(1)} s`); else assert.ok(turned < 1.7, 'turned ' + (turned * 57.3).toFixed(0) + ' deg');
 });
 test('backing up to a bin in the first one\'s blind wedge: one LiDAR hits it, two stop short', () => {
   const a = sim.backUp([sim.FIRST]), b = sim.backUp([sim.FIRST, sim.SECOND]);

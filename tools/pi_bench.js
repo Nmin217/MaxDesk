@@ -395,7 +395,9 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   }
 
   // With room to turn: its FRONT goes first (owner, 2026-12-30, lead_side.js), while it drives on. No room = it slides as it stands.
-  const lead = createLead(BENCH);
+  // Summon with LiDARs all round: front OR back first, whichever is nearer (31 Dec: a needless half turn on the spot before it set off). Follow: its front.
+  const leadF = createLead(BENCH), leadS = createLead({ ...BENCH, sides: [0, Math.PI] }), leadNow = () => (summon && guard && (guard() || {}).allRound ? leadS : leadF);
+  const lead = { step: (t, o) => leadNow().step(t, o), reset() { leadF.reset(); leadS.reset(); }, get turning() { return leadNow().turning; } };
   function leadFront(t, vx, vy, g, who) {   // -> turning speed, or null = just keep facing
     const h = curPose().h, was = lead.turning;
     if (t - handTurnAt < QE.keepS) { if (was) faceH = h; lead.reset(); return null; }
@@ -476,6 +478,14 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     return v;
   }
 
+  /** Metres still to go along a route, from the point on it nearest to p. */
+  function pathLeft(path, p) {
+    let best = Infinity, left = 0, out = 0;
+    for (let k = path.length - 1; k > 0; k--) { const a = path[k - 1], b = path[k], L = Math.hypot(b.x - a.x, b.y - a.y) || 1e-9, u = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / L / L));
+      const d = Math.hypot(a.x + u * (b.x - a.x) - p.x, a.y + u * (b.y - a.y) - p.y); if (d < best) { best = d; out = left + (1 - u) * L; } left += L; }
+    return out;
+  }
+
   // Summon (tap on the map): slide straight toward the spot and turn to face it on the way (swerve), go round things in the
   // way, stop there. Only the way the LiDAR can't see (behind, with one) is turned to first.
   // Then follow whoever is standing at the spot (the person who tapped). Gives up if blocked for SUMMON.giveUpS.
@@ -490,8 +500,15 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         // getting nowhere on the map's route: something stands in it that the map doesn't have (31 Dec: half a gate). Plan round what the LiDARs see now
         // (what stands ON a gate ramp counts always: it then takes the free part of the gate)
         const G0 = guard ? guard() : null, near = G0 && G0.ageS <= GUARD.staleS ? G0.pts.filter(q => Math.hypot(q.x, q.y) < ROUND.seeM && Math.max(Math.abs(q.x), Math.abs(q.y)) > HALF + 0.07).map(q => ({ x: P.x + q.x * c - q.y * sn, y: P.y + q.x * sn + q.y * c, seen: true })).filter(q => summon.live || (ways && ways.slow && ways.slow(q.x, q.y))) : [];
-        const r = plan(summon, { x: P.x, y: P.y }, { x: summon.x, y: summon.y }, hidden.concat(near), false);
+        const r = plan(summon, { x: P.x, y: P.y }, { x: summon.x, y: summon.y }, hidden.concat(near, summon.kept || []), false);
         if (r) summon.planAt = t;
+        // Another way, much longer: something it sees shuts the first one. Remember what it saw, or it turns back as soon as that is out of sight
+        // and swings to and fro between two gates (31 Dec). Changing its mind a third time = it doesn't know: stop and say so.
+        if (r && r.ok && summon.path) {
+          const left = pathLeft(summon.path, P), now2 = pathLeft(r.path, P);
+          if (now2 > left + 3) { summon.kept = near; summon.swaps = (summon.swaps || 0) + 1; say(`Summon: that way looks shut, going another way (${now2.toFixed(0)} m).`); }
+          if (summon.swaps > 2) { stopAll(); cartT = null; say('Summon: I keep changing my mind about the way, giving up. Look if a gate is half shut, or drive it past by hand.'); summon = null; return; }
+        }
         if (!r) { if (!summon.path) { stopAll(); return; } }   // the first route: stand until it is there. A newer one: on along the old one
         else if (!r.ok) {
           if (!summon.path) { stopAll(); say(`Summon: can't find a way there (${r.note}).${bumped.length ? ' If a red bump mark is in the way and the thing is gone, tap the mark on the map.' : ''}`); summon = null; return; }
@@ -527,9 +544,19 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     // straight for the line would touch a corner of what stands there: first beside it (the nearest way that is open), then through
     const beside = () => { const g0 = guard(); let a = b, k = 0; for (const off of [0, 20, -20, 40, -40, 60, -60, 80, -80]) { const q = b + off * Math.PI / 180, kk = guardScale(g0.pts, Math.cos(q), Math.sin(q), 0, { pad: g0.pad || 0, stopM: GATE.stopM, slowM: GATE.slowM }).k; if (kk > k + 0.15) { a = q; k = kk; } if (k >= 0.3) break; } return a; };
     const d = gate ? null : detour(t, b), a = gate ? beside() : d === null ? b : d, v = !sees(a) ? 0 : d === null ? want : 0.7 * want;
-    let vx = v * Math.cos(a), vy = v * Math.sin(a);
+    // Square to the gate before it goes in (31 Dec: 22 deg askew it was 17 cm wider and its corner stuck half way through a 1.05 m gate). The gates
+    // on the map run along x or y, and the frame is square: the nearest quarter turn. No room to turn = on as it is.
+    let square = null, hold = 1;
+    if (summon.path && ways && ways.slow && G && G.allRound && (gate || aheadOf(summon.path, P, 1.2).some(q => ways.slow(q.x, q.y)))) {
+      const e = S.wrapAngle(Math.round(P.h / (Math.PI / 2)) * Math.PI / 2 - P.h);
+      square = Math.abs(e) < 0.04 ? 0 : Math.sign(e) * Math.max(0.15, Math.min(0.5, 1.5 * Math.abs(e)));
+      if (guardScale(G.pts, 0, 0, square, { pad: G.pad || 0 }).kw === 0) square = 0;
+      else if (gate && Math.abs(e) > 0.1) hold = 0.1;   // at the gate: first straight, then on
+    }
+    let vx = hold * v * Math.cos(a), vy = hold * v * Math.sin(a);
     if (v < 1e-6) { const u = slideInstead(t, b, want, true); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
     if (slides()) { const q = gate || d !== null || dist < 1 ? null : leadFront(t, vx, vy, G, null); w = q === null ? keepFacing(Math.hypot(vx, vy)) : q; }
+    if (square !== null) { w = square; faceH = null; lead.reset(); }
     // going round something the route didn't know, or swinging wide: never into an area it must stay out of
     const sp = Math.hypot(vx, vy); let no = null;
     if (stayOut && sp > 1e-6 && !stayOut(P.x, P.y)) no = stayOut(P.x + 0.35 * (vx * c - vy * sn) / sp, P.y + 0.35 * (vx * sn + vy * c) / sp);

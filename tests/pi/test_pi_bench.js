@@ -536,6 +536,24 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     ways.bad(2, 0); assert.ok(trip(0) < 0.5 && ways.runs([{ x: 2, y: 0 }]) <= 1, 'counts from none again after a bump'); day += 8; assert.equal(ways.runs([{ x: 1, y: 0 }]), 0, 'a week later it is new again');
     assert.equal(ways.speed(0.6, [{ x: 50, y: 50 }]), 0.6);
   });
+  // 31 Dec: "why did the bot do a full turn when it could drive normal and why is it driving weird now"
+  for (const deg of [180, 30, 90]) test(`summon: a spot ${deg} deg round, lots of room: front or back first, never more than a quarter turn`, () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad'); let t = 0, bench, most = 0; const lines = [], pad = createRemotePad({ listen: false, now: () => t * 1000 }), bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [] }), followRoll: true, autoFollow: true, needPage: true, guard: () => ({ pts: [], ageS: 0, allRound: true }), planner: (a, b) => ({ ok: true, path: [a, b], note: '' }), poseSource: () => bench && bench.pose(), followSpeed: { get: () => 0.3, set: () => {} } });
+    const orig = pad.takeGoto; pad.takeGoto = () => { const v = orig(); return v ? { ...v, frame: 'map' } : v; }; const a = deg * Math.PI / 180, go = n => { for (let i = 0; i < n; i++) { t += DT; pad.pageSeen(); bus.step(DT); bench.step(); most = Math.max(most, Math.abs(bench.pose().h)); } };
+    go(10); pad.goto(5 * Math.cos(a), 5 * Math.sin(a)); go(Math.round(40 / DT));
+    assert.ok(lines.some(l => l.startsWith('Summon: here')), lines.slice(-3).join(' | ')); assert.ok(most < (deg === 180 ? 0.15 : 1.7), 'turned ' + (most * 57.3).toFixed(0) + ' deg');
+  });
+  test('summon: two gates, the near one shut while it is in sight only: goes to the other one, does not swing to and fro', () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad'); let t = 0, bench, turns = 0, dir = 0, lastX = 0; const lines = [], pad = createRemotePad({ listen: false, now: () => t * 1000 }), bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    // gates at x = 4 and x = -9, the spot behind both; something in the near one, seen within 2.5 m
+    const guard = () => { const P = bench.pose(); return { pts: P.x > 1.5 ? [0, 1, 2].map(k => ({ x: 4 - P.x, y: 0.1 * k - P.y })) : [], ageS: 0, allRound: true }; };
+    bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [] }), followRoll: true, autoFollow: true, needPage: true, guard, ways: { slow: x => Math.abs(x - 4) < 0.5, speed: v => v, runs: () => 0, pass() {}, bad() {}, reload() {}, fast: () => [] },
+      planner: (a, b, extra) => ({ ok: true, note: '', path: (extra || []).some(q => q.seen && Math.abs(q.x - 4) < 0.3) ? (a.x < -8.4 || a.y > 2.4 ? [a, { x: -9, y: 3 }, b].filter((q, k) => k !== 1 || a.y < 2.4) : [a, { x: -9, y: 0 }, { x: -9, y: 3 }, b]) : [a, { x: 4, y: 0 }, { x: 4, y: 3 }, b] }), poseSource: () => bench && bench.pose(), followSpeed: { get: () => 0.4, set: () => {} } });
+    const orig = pad.takeGoto; pad.takeGoto = () => { const v = orig(); return v ? { ...v, frame: 'map' } : v; };
+    const go = n => { for (let i = 0; i < n; i++) { t += DT; pad.pageSeen(); bus.step(DT); bench.step(); const x = bench.pose().x; if (Math.abs(x - lastX) > 0.4) { const d = Math.sign(x - lastX); if (dir && d !== dir) turns++; dir = d; lastX = x; } } };
+    go(10); pad.goto(0, 3); go(Math.round(110 / DT)); assert.ok(turns <= 2 && Math.hypot(bench.pose().x, bench.pose().y - 3) < 0.6, `turned back ${turns} x, at ${JSON.stringify(bench.pose())}: ${lines.slice(-3).join(' | ')}`); assert.equal(lines.filter(l => l.includes('going another way')).length, 1, lines.filter(l => !/to go/.test(l)).slice(-8).join(' | ') + JSON.stringify(bench.pose()) + turns);
+  });
   // 31 Dec: "bot is just driving back and forward trying to get up a ramp": something stood in half the gate, not on the map
   for (const [left, through] of [[-0.95, true], [-0.35, false]]) test('summon: half a gate blocked by something not on the map: ' + (through ? 'takes the free half' : 'too narrow = stops and says so, no rocking'), () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad'), { planRoute } = require('../../robot/pi/map_plan');
@@ -555,7 +573,7 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     assert.ok(hit > 0.216 + 0.03, 'touched something: ' + hit.toFixed(2));
   });
   // 31 Dec, the left gate as measured: rail ends 1.22 m apart, boxes in 40 cm of it, a crate beside the way. "The bot can still go over, it isn't blocked"
-  for (const [deg, slope, boxes] of [[180, 0, 1], [194, 0, 1], [180, 1, 1], [180, 0, 0]]) test(`summon: over the gate ramp ${boxes ? 'past the boxes in half of it' : 'without boxes'}, robot at ${deg} deg${slope ? ', seen boxes 5 cm wider' : ''}`, () => {
+  for (const [deg, slope, boxes] of [[180, 0, 1], [194, 0, 1], [158, 0, 1], [180, 1, 1], [180, 0, 0]]) test(`summon: over the gate ramp ${boxes ? 'past the boxes in half of it' : 'without boxes'}, robot at ${deg} deg${slope ? ', seen boxes 5 cm wider' : ''}`, () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad'), { planRoute } = require('../../robot/pi/map_plan'), { createClearWays } = require('../../robot/pi/clear_ways');
     const ramp = { x0: -16.32, x1: -15.098, y0: -0.731, y1: 0.141, axis: 'y' }, cell = 0.05, W = 180, H = 180, X0 = -20, Y0 = -6, rail = (x, y) => Math.abs(y + 0.2) < 0.06 && (x < ramp.x0 || x > ramp.x1), crate = (x, y) => x > -17.2 && x < -16.55 && y > 0.3 && y < 0.9, edge = (x, y) => x < X0 + 0.1 || x > X0 + 8.9 || y < Y0 + 0.1 || y > Y0 + 8.9;
     let cells = ''; const world = []; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = X0 + (i + 0.5) * cell, y = Y0 + (j + 0.5) * cell, w = rail(x, y) || crate(x, y) || edge(x, y); cells += w ? '2' : '1'; if (w) world.push({ x, y }); }

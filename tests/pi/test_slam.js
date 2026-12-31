@@ -186,6 +186,15 @@ test('a locked (finished) map: it still finds itself, but someone standing in th
   assert.ok(a.same, 'the map is as it was'); assert.ok(a.off < 0.1, 'off by ' + a.off.toFixed(2)); assert.ok(!b.same, 'without the lock it is drawn on');
 });
 
+// 31 Dec, "why is it driving weird now": on a locked map with little that still fits, it went on by its wheels only: 20 deg and 1 m off after one turn on the spot
+test('a locked map where half has moved: a turn the wheels read 11 % short is put right', () => {
+  const at = k => ({ x: 1 + 0.04 * k, y: 0.8, h: 0 }), first = createSlam(); first.setPose(at(0)); for (let k = 0; k <= 60; k++) first.update(scan(at(k)), at(k), k * 0.1);
+  const run = lock => { const m = createSlam({ saved: JSON.parse(JSON.stringify(first.toJSON())), minScore: 0.45 }); m.lock(lock); m.setPose({ x: 2, y: 0.8, h: 0 }, { x: 0, y: 0, h: 0 }); let r;
+    for (let k = 1; k <= 80; k++) { const h = Math.min(k, 60) * Math.PI / 60; r = m.update(scan({ x: 2, y: 0.8, h }).map((q, i) => (i % 5 < 3 ? { x: q.x * 0.6, y: q.y * 0.6 } : q)), { x: 0, y: 0, h: h * 0.89 }, k * 0.1); }
+    return { deg: Math.abs(Math.atan2(Math.sin(r.pose.h - Math.PI), Math.cos(r.pose.h - Math.PI))) * 57.3, m: Math.hypot(r.pose.x - 2, r.pose.y - 0.8) }; };
+  const a = run(true), b = run(false); assert.ok(a.deg < 3 && a.m < 0.15, `off ${a.deg.toFixed(1)} deg, ${a.m.toFixed(2)} m`); assert.ok(b.deg > 10, 'the old way: ' + b.deg.toFixed(1));
+});
+
 // 31 Dec: the right gate opens on a walkway 1.1 m wide, so trips went 25 m round by the other gate
 test('a gate ramp that opens on a narrow walkway: through it, and off the ramp before going sideways', () => {
   const W = 200, H = 120, cell = 0.05, g = new Uint8Array(W * H).fill(49), x0 = -5, y0 = -4;   // 10 x 6 m, all floor
