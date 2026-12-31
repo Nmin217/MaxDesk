@@ -7,6 +7,13 @@ and the full history is in `docs/HANDOFF.md`.
 **Owner preferences:** explain plainly, one step at a time, push straight to `main`, no pull requests unless asked.
 Never paste passwords or tokens into a chat; the owner types them only in a terminal.
 
+## 2026-12-31: Pi mount, Refinery tests
+
+- **Pi stack roof redrawn:** the first print lost all four legs (round tubes with a 0.3 mm wall, thinner than a printed line). Each leg is now a corner with 2.8 mm walls, open on the inner side. Print the new `stack_roof.stl` with supports on, from the bed only. Not printed yet.
+- Owner's plan: robot is at **Refinery** (brought back 30 Dec evening), battery charged overnight; Refinery tests first, MIE another day. Prints go on the X1C (H2D busy): `test_block` + `nut_slot_test`, saddle x3 once the first fits, `under_desk_lidar` x2, `corner_cap_lidar` x1, `lidar_tower` x1 once the nut fits.
+- Pi on its printed mount, in progress: standoffs with the long body and short thread between Pi and terminal HAT, the other kit's four between terminal HAT and CAN HAT.
+- Leg measurements still needed (M8 holes, depth, column depth and place, leg spacing again): no leg plate cutting file until then.
+
 ## 2026-12-30: floor driving, UWB
 
 - **End of 30 Dec. Start here next time:** (1) charge the battery (11.91 V at 17:55); (2) robot on, laptop hotspot on (`robot-hotspot.ps1`), page link on (`robot-page-link.sh`, both in MaxDesk-main), page on STOP; (3) install the stay-out areas: copy `robot-install-mie/` from the owner's MaxDesk-main to the Pi, `sudo bash in.sh` there (checks the copy, wants STOP, puts the old files back if it doesn't start);

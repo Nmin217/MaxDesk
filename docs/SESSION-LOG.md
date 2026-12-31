@@ -3,6 +3,12 @@
 One entry per day worked. Every chat reads the newest entry at the start and adds to today's entry as it works
 (see `CLAUDE.md`). Details live in `docs/NEXT-SESSION.md` and `docs/HANDOFF.md`.
 
+## 2026-12-31
+- **Pi stack roof redrawn:** the first print lost all four legs (round tubes with a 0.3 mm wall, thinner than a printed line). Each leg is now a corner with 2.8 mm walls, open on the inner side. Print the new `stack_roof.stl` with supports on, from the bed only. Not printed yet.
+- Owner's plan: robot is at **Refinery** (brought back 30 Dec evening), battery charged overnight; Refinery tests first, MIE another day. Prints go on the X1C (H2D busy): `test_block` + `nut_slot_test`, saddle x3 once the first fits, `under_desk_lidar` x2, `corner_cap_lidar` x1, `lidar_tower` x1 once the nut fits.
+- Pi on its printed mount, in progress: standoffs with the long body and short thread between Pi and terminal HAT, the other kit's four between terminal HAT and CAN HAT.
+- Leg measurements still needed (M8 holes, depth, column depth and place, leg spacing again): no leg plate cutting file until then.
+
 ## 2026-12-30
 - **First ramp by itself (Follow, 13:48): over it in ~8 s**, 33 A at most, 11.1 V lowest. Before that it stood ~30 s with its front-left corner 10 cm from the rail's end; the owner slid it over by hand. Bench frame only: says nothing about the full desk's weight.
   Right after it the back-right LiDAR's USB dropped out (loose plug, off and on several times): it stopped as it should. Plugged in again.
