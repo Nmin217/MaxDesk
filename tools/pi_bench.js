@@ -108,6 +108,7 @@ const FOLLOW_SPEED = { min: 0.1, max: 0.6, step: 0.05 };
 // Steps in m/s; the last is the wheels' full speed. It speeds up and slows down at most accelMS2 (no jolts with a desk
 // on top), and the wall stop starts braking far enough ahead for that: stop distance = v^2 / (2 a) + v * lagS.
 const DRIVE_SPEED = { steps: [0.67, 1.0, 1.5, 2.0, 3.0, 4.46], accelMS2: 2.0, lagS: 0.2, turnMaxRadS: 3.0 };
+const GATE = { stopM: 0.15, slowM: 0.6, topMS: 0.25 };   // Summon at a gate ramp: posts and boxes close by on both sides, so slower, and up to 15 cm from things (the frame's own 7 cm margin comes on top)
 const GUARD = { stopM: 0.3, slowM: 1.0, staleS: 0.5, turnClearM: 0.12 };
 // Stuck on something the LiDAR can't see: told to move >= minCmdMS for windowS but moved < movedFrac of that.
 const STALL = { windowS: 1.2, minCmdMS: 0.1, movedFrac: 0.25, backS: 1.4, rememberS: 900 };
@@ -487,7 +488,8 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     if (summon.map && planner && dist >= SUMMON.arriveM) {
       if (!summon.path || t - summon.planAt > 2) {
         // getting nowhere on the map's route: something stands in it that the map doesn't have (31 Dec: half a gate). Plan round what the LiDARs see now
-        const G0 = summon.live && guard ? guard() : null, near = G0 && G0.ageS <= GUARD.staleS ? G0.pts.filter(q => Math.hypot(q.x, q.y) < ROUND.seeM && Math.max(Math.abs(q.x), Math.abs(q.y)) > HALF + 0.07).map(q => ({ x: P.x + q.x * c - q.y * sn, y: P.y + q.x * sn + q.y * c })) : [];
+        // (what stands ON a gate ramp counts always: it then takes the free part of the gate)
+        const G0 = guard ? guard() : null, near = G0 && G0.ageS <= GUARD.staleS ? G0.pts.filter(q => Math.hypot(q.x, q.y) < ROUND.seeM && Math.max(Math.abs(q.x), Math.abs(q.y)) > HALF + 0.07).map(q => ({ x: P.x + q.x * c - q.y * sn, y: P.y + q.x * sn + q.y * c, seen: true })).filter(q => summon.live || (ways && ways.slow && ways.slow(q.x, q.y))) : [];
         const r = plan(summon, { x: P.x, y: P.y }, { x: summon.x, y: summon.y }, hidden.concat(near), false);
         if (r) summon.planAt = t;
         if (!r) { if (!summon.path) { stopAll(); return; } }   // the first route: stand until it is there. A newer one: on along the old one
@@ -499,7 +501,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
           summon.path = r.path;
         }
       }
-      aim = lookahead(summon.path, P, 0.8) || aim;
+      aim = lookahead(summon.path, P, ways && ways.slow && ways.slow(P.x, P.y) ? 0.35 : 0.8) || aim;   // at a gate: no cutting corners
     }
     const ax = aim.x - P.x, ay = aim.y - P.y, b = Math.atan2(-ax * sn + ay * c, ax * c + ay * sn);
     if (dist < SUMMON.arriveM) {
@@ -513,17 +515,21 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       else say('Summon: here. Nobody at the spot: looking for someone to follow.');
       summon = null; return;
     }
-    const set = followSpeed ? followSpeed.get() : 0.25;
+    // at a gate the route goes through the part that is free now: keep to it, no swerving (it slid left, right, left there on 31 Dec), no turning
+    const gate = !!(summon.path && ways && ways.slow && ways.slow(P.x, P.y) && guard && (guard() || {}).allRound);
+    const set = Math.min(gate ? GATE.topMS : 9, followSpeed ? followSpeed.get() : 0.25);
     // driven here several times with nothing in the way: faster (robot/pi/clear_ways.js), as long as the next 1.5 m are all like that. Never on a ramp
     const next = ways && summon.map && summon.path ? aheadOf(summon.path, P, 1.5) : null, top = next && !next.some(q => ways.slow && ways.slow(q.x, q.y)) ? ways.speed(set, next) : set;
     if (top > set && !summon.fast) { summon.fast = true; say(`Summon: clear way (${ways.runs(next)} clean trips), going faster (${top.toFixed(2)} m/s).`); }
     const want = Math.max(0.08, Math.min(top, 0.5 * (dist - SUMMON.arriveM + 0.1)));
     let w = Math.abs(b) < 0.05 ? 0 : Math.max(-1, Math.min(1, 1.5 * b)) * L.cartTurnScale * maxOmega;
     const G = guard && guard(), sees = a => (G && G.allRound) || Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) <= SUMMON.seesRad;
-    const d = detour(t, b), a = d === null ? b : d, v = !sees(a) ? 0 : d === null ? want : 0.7 * want;
+    // straight for the line would touch a corner of what stands there: first beside it (the nearest way that is open), then through
+    const beside = () => { const g0 = guard(); let a = b, k = 0; for (const off of [0, 20, -20, 40, -40, 60, -60, 80, -80]) { const q = b + off * Math.PI / 180, kk = guardScale(g0.pts, Math.cos(q), Math.sin(q), 0, { pad: g0.pad || 0, stopM: GATE.stopM, slowM: GATE.slowM }).k; if (kk > k + 0.15) { a = q; k = kk; } if (k >= 0.3) break; } return a; };
+    const d = gate ? null : detour(t, b), a = gate ? beside() : d === null ? b : d, v = !sees(a) ? 0 : d === null ? want : 0.7 * want;
     let vx = v * Math.cos(a), vy = v * Math.sin(a);
     if (v < 1e-6) { const u = slideInstead(t, b, want, true); if (u) { vx = u.vx; vy = u.vy; w = 0; } }
-    if (slides()) { const q = d !== null || dist < 1 ? null : leadFront(t, vx, vy, G, null); w = q === null ? keepFacing(Math.hypot(vx, vy)) : q; }
+    if (slides()) { const q = gate || d !== null || dist < 1 ? null : leadFront(t, vx, vy, G, null); w = q === null ? keepFacing(Math.hypot(vx, vy)) : q; }
     // going round something the route didn't know, or swinging wide: never into an area it must stay out of
     const sp = Math.hypot(vx, vy); let no = null;
     if (stayOut && sp > 1e-6 && !stayOut(P.x, P.y)) no = stayOut(P.x + 0.35 * (vx * c - vy * sn) / sp, P.y + 0.35 * (vx * sn + vy * c) / sp);
@@ -532,7 +538,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     const A = summon.at0; if (!A || Math.hypot(P.x - A.x, P.y - A.y) > SUMMON.nowhereM) summon.at0 = { x: P.x, y: P.y, t };
     else if (t - A.t > SUMMON.nowhereS) { stopAll(); cartT = null; say(`Summon: getting nowhere here for ${SUMMON.nowhereS} s, giving up. Look what stands in the way ahead (a gate half shut?), or drive it past by hand.`); summon = null; return; }
     else if (!summon.live && (boxed || t - A.t > SUMMON.liveS) && summon.map && planner) { summon.live = true; summon.got = null; summon.planAt = -1e9; say('Summon: the way on the map is blocked here, looking for a way round what I see.'); }
-    const g = guarded(t, vx, vy, w);
+    const g = guarded(t, vx, vy, w, undefined, 0, gate ? GATE : GUARD);
     if (ways && summon.map && d === null && g.k >= 1 && !no && Math.hypot(rolling.vx, rolling.vy) > 0.1) ways.pass(P.x, P.y, summon.since);
     ({ x: vx, y: vy, w } = ease(t, { x: vx * g.k, y: vy * g.k, w: w * g.kw }, g.k === 0 || !!no, g.kw === 0));
     const moving = Math.hypot(vx, vy) > 0.02 || (Math.abs(w) > 0.05 && !no);
@@ -550,7 +556,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     mods.forEach((m, i) => setState(m, states[i].speed, states[i].angle));
   }
 
-  function guarded(t, vx, vy, w, top = maxSpeed, vNow = 0) {
+  function guarded(t, vx, vy, w, top = maxSpeed, vNow = 0, by = GUARD) {
     if (!guard) return { k: 1, kw: 1 };
     const ov = pad.connected && pad.button('lb');
     if (ov !== overriding) { overriding = ov; say(ov ? 'WALL STOP OVERRIDDEN (LB held): half speed, nothing stops you.' : 'Wall stop back on.'); }
@@ -563,7 +569,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     // faster = start braking further ahead (the same 0.3 m / 1 m at the normal 0.67 m/s)
     // braking distance for how fast it is going NOW (it eases, so it can't be faster than that soon)
     const v = Math.min(Math.hypot(vx, vy) * top, vNow + DRIVE_SPEED.accelMS2 * DRIVE_SPEED.lagS), extra = v > maxSpeed ? (v * v - maxSpeed * maxSpeed) / (2 * DRIVE_SPEED.accelMS2) + (v - maxSpeed) * DRIVE_SPEED.lagS : 0;
-    const r = guardScale(g.pts, vx, vy, w, { pad: g.pad || 0, stopM: GUARD.stopM + extra, slowM: GUARD.slowM + 2 * extra });
+    const r = guardScale(g.pts, vx, vy, w, { pad: g.pad || 0, stopM: by.stopM + extra, slowM: by.slowM + 2 * extra });
     if ((r.k < 1 && Math.hypot(vx, vy) > 1e-6) || (r.kw === 0 && Math.abs(w) > 1e-6)) {
       if (t - lastGuardSay > 1) {
         lastGuardSay = t;

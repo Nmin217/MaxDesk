@@ -554,6 +554,21 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     else { assert.ok(lines.some(l => /getting nowhere|no way|giving up/.test(l)), said); const a = pose(); step(3); const b = pose(); assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 0.02, 'stands still after that'); assert.ok(pose().x < 4, 'did not squeeze through'); }
     assert.ok(hit > 0.216 + 0.03, 'touched something: ' + hit.toFixed(2));
   });
+  // 31 Dec, the left gate as measured: rail ends 1.22 m apart, boxes in 40 cm of it, a crate beside the way. "The bot can still go over, it isn't blocked"
+  for (const [deg, slope, boxes] of [[180, 0, 1], [194, 0, 1], [180, 1, 1], [180, 0, 0]]) test(`summon: over the gate ramp ${boxes ? 'past the boxes in half of it' : 'without boxes'}, robot at ${deg} deg${slope ? ', seen boxes 5 cm wider' : ''}`, () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad'), { planRoute } = require('../../robot/pi/map_plan'), { createClearWays } = require('../../robot/pi/clear_ways');
+    const ramp = { x0: -16.32, x1: -15.098, y0: -0.731, y1: 0.141, axis: 'y' }, cell = 0.05, W = 180, H = 180, X0 = -20, Y0 = -6, rail = (x, y) => Math.abs(y + 0.2) < 0.06 && (x < ramp.x0 || x > ramp.x1), crate = (x, y) => x > -17.2 && x < -16.55 && y > 0.3 && y < 0.9, edge = (x, y) => x < X0 + 0.1 || x > X0 + 8.9 || y < Y0 + 0.1 || y > Y0 + 8.9;
+    let cells = ''; const world = []; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = X0 + (i + 0.5) * cell, y = Y0 + (j + 0.5) * cell, w = rail(x, y) || crate(x, y) || edge(x, y); cells += w ? '2' : '1'; if (w) world.push({ x, y }); }
+    if (boxes) for (let x = -15.55 - 0.05 * slope; x < -15.15; x += 0.03) for (const y of [-0.12, -0.17]) world.push({ x, y });
+    const im = { cell, x0: X0, y0: Y0, w: W, h: H, cells }, slam = { image: () => im, known: () => true }, h0 = deg * Math.PI / 180; let t = 0, bench, hit = 9;
+    const lines = [], pad = createRemotePad({ listen: false, now: () => t * 1000 }), bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] }), ways = createClearWays(); ways.slow = (x, y) => x > ramp.x0 - 0.5 && x < ramp.x1 + 0.5 && y > ramp.y0 - 0.5 && y < ramp.y1 + 0.5;
+    const pose = () => { const P = bench.pose(), c = Math.cos(h0), s = Math.sin(h0); return { x: -15.67 + P.x * c - P.y * s, y: 0.36 + P.x * s + P.y * c, h: P.h + h0 }; }, seen = () => { const P = pose(), c = Math.cos(P.h), s = Math.sin(P.h); return world.map(q => ({ x: (q.x - P.x) * c + (q.y - P.y) * s, y: -(q.x - P.x) * s + (q.y - P.y) * c })).filter(q => Math.hypot(q.x, q.y) < 4); };
+    bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [] }), followRoll: true, autoFollow: true, needPage: true, ways, poseSource: () => bench && pose(), followSpeed: { get: () => 0.25, set: () => {} },
+      planner: (a, b, extra) => planRoute(slam, a, b, { extra, ramps: [ramp], barriers: [[-20, -0.2, ramp.x0, -0.2], [ramp.x1, -0.2, -11, -0.2]] }), guard: () => ({ pts: seen(), ageS: 0, allRound: true }) });
+    const orig = pad.takeGoto; pad.takeGoto = () => { const v = orig(); return v ? { ...v, frame: 'map' } : v; };
+    let took = 0; pad.goto(-13.57, -4.18); for (let i = 0; i < Math.round(70 / DT); i++) { t += DT; pad.pageSeen(); bus.step(DT); bench.step(); if (i % 5 === 0) for (const q of seen()) hit = Math.min(hit, Math.max(Math.abs(q.x), Math.abs(q.y))); if (!took && lines.some(l => l.startsWith('Summon: here'))) took = t; }
+    const said = lines.filter(l => /Summon|Wall|round/.test(l)).slice(-6).join(' | '), P = pose(); assert.ok(took && P.y < -3.5, JSON.stringify(P) + said); assert.ok(took < 45, 'went straight on: ' + took.toFixed(0) + ' s'); assert.ok(hit > 0.216 + 0.05, 'touched something: ' + hit.toFixed(3));
+  });
   // 31 Dec: "ran into something, backed off, came here fine, but didn't mark the obstacle"
   test('a bump is kept with the map, also after a restart; gone when removed or driven over; never kept on a gate ramp', () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad');

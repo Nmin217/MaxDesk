@@ -43,8 +43,22 @@ function shutDoors(z, from, to) {
   return (by.get(B) || []).join(', then ');
 }
 
+/**
+ * A ramp partly blocked (31 Dec: boxes in half a gate): the part that is free, so "along its middle" is the middle of that. From the extra
+ * points marked `seen` (what the LiDARs see there now). No part wide enough for the robot = the ramp as drawn: the wall stop decides there.
+ */
+const FITS = 0.66;   // m: the frame is 0.57
+function freePart(r, extra) {
+  const X = r.axis === 'x', [a0, a1, w0, w1] = X ? [r.x0, r.x1, r.y0, r.y1] : [r.y0, r.y1, r.x0, r.x1], n = new Array(Math.ceil((w1 - w0) / 0.05)).fill(0);
+  for (const p of extra || []) if (p.seen) { const a = X ? p.x : p.y, w = X ? p.y : p.x; if (a > a0 && a < a1 && w > w0 && w < w1) n[Math.min(n.length - 1, Math.floor((w - w0) / 0.05))]++; }
+  const shut = n.map((v, k) => v > 0 && v + (n[k - 1] || 0) + (n[k + 1] || 0) >= 3); if (!shut.some(Boolean)) return r;   // one or two stray dots are nothing
+  let best = [0, 0]; for (let k = 0, s = 0; k <= n.length; k++) if (k === n.length || shut[k]) { if (k - s > best[1] - best[0]) best = [s, k]; s = k + 1; }
+  const lo = w0 + best[0] * 0.05, hi = Math.min(w1, w0 + best[1] * 0.05); if (hi - lo < FITS) return r;
+  return X ? { ...r, y0: lo, y1: hi } : { ...r, x0: lo, x1: hi };
+}
+
 function bestRoute(slam, from, to, o) {
-  const ramps = o.ramps || [], on = r => from.x > r.x0 && from.x < r.x1 && from.y > r.y0 && from.y < r.y1; let best = null;
+  const ramps = (o.ramps || []).map(r => freePart(r, o.extra)); o = { ...o, ramps }; const on = r => from.x > r.x0 && from.x < r.x1 && from.y > r.y0 && from.y < r.y1; let best = null;
   for (let c = 0; c < 1 << Math.min(ramps.length, 3); c++) {
     const pick = ramps.filter((r, k) => k < 3 && c >> k & 1), past = pick.filter(r => !on(r)), off = pick.filter(on);   // standing on it: straight off it, then away
     if (off.length && best && best.ok) continue;
