@@ -302,6 +302,10 @@ class Helper:
             d = Device(int(msg['id']), msg)
             self.devs[d.dev] = d
             self.configure(d)
+        elif op == 'cap':   # the most power this motor may get from now on (0..1); config sets the first value
+            d, v = self.devs.get(int(msg['id'])), float(msg.get('v', 0))
+            if d is not None and math.isfinite(v):
+                d.cfg['maxDuty'] = max(0.0, min(1.0, v))
         elif op == 'hb':
             self.enabled_at = t if msg.get('on') else -1e9
             if not msg.get('on'):

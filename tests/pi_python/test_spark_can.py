@@ -193,6 +193,13 @@ class TestLoops(unittest.TestCase):
         r.cfg(1, 'drive', maxDuty=0.15)
         r.run(1.0, every=lambda: (r.h.command({'op': 'hb', 'on': True}), r.h.command({'op': 'vel', 'id': 1, 'v': 5000})))
         self.assertLess(r.sim.devs[1]['rpm'], 0.16 * sc.NEO_FREE_RPM)
+        # 'cap' (the page's 100% speed button): lifted while it runs, and back down; nonsense changes nothing
+        fast = lambda: (r.h.command({'op': 'hb', 'on': True}), r.h.command({'op': 'vel', 'id': 1, 'v': 5000}))
+        r.h.command({'op': 'cap', 'id': 1, 'v': 1}); r.run(1.5, every=fast)
+        self.assertGreater(r.sim.devs[1]['rpm'], 4000)
+        r.h.command({'op': 'cap', 'id': 1, 'v': float('nan')}); r.h.command({'op': 'cap', 'id': 99, 'v': 1}); self.assertEqual(r.h.devs[1].cfg['maxDuty'], 1.0)
+        r.h.command({'op': 'cap', 'id': 1, 'v': 0.15}); r.run(1.5, every=fast)
+        self.assertLess(r.sim.devs[1]['rpm'], 0.16 * sc.NEO_FREE_RPM)
 
     def test_backwards_encoder_trips_the_guard_instead_of_spinning(self):
         for start in (60, 150):

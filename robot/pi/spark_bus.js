@@ -64,6 +64,7 @@ function createSparkBus({ iface = 'can0', sim = false, simIds = [1, 2, 3, 4, 5, 
   if (child.stdin.on) child.stdin.on('error', () => { alive = false; });
 
   return {
+    setCap(id, v) { send({ op: 'cap', id, v }); return alive; },   // the most power it may get, 0..1
     configure(id, cfg) { kinds.set(id, cfg.kind); send({ op: 'config', id, ...cfg }); return alive; },
     setVelocity(id, rpm) { send({ op: 'vel', id, v: Number.isFinite(+rpm) ? +rpm : 0 }); },
     setPosition(id, rot) { send({ op: 'pos', id, v: Number.isFinite(+rot) ? +rot : 0 }); },

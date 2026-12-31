@@ -62,6 +62,7 @@
 
 const path = require('path');
 const { lookahead } = require('../robot/pi/map_plan');
+const { aheadOf } = require('../robot/pi/clear_ways');
 const { createThrough } = require('../robot/pi/opening');
 const { createLead, BENCH } = require('../robot/pi/lead_side');
 const S = require(path.join(__dirname, '..', 'robot', 'pi', 'swerve.js'));
@@ -101,7 +102,7 @@ function phoneCode() {
 }
 // Summon (tap a spot on the map): at most 5 m away, 'here' within 0.45 m, then follow whoever is within 1.2 m of the
 // spot; gives up after 6 s unable to move.
-const SUMMON = { maxM: 5, maxMapM: 25, arriveM: 0.45, pickM: 1.2, giveUpS: 6, seesRad: 1.75 };   // seesRad: one LiDAR facing forward sees this far to each side; two see all round
+const SUMMON = { maxM: 5, maxMapM: 25, arriveM: 0.45, pickM: 1.2, giveUpS: 6, nowhereM: 0.6, liveS: 5, nowhereS: 20, seesRad: 1.75 };   // seesRad: one LiDAR facing forward sees this far to each side; two see all round
 const FOLLOW_SPEED = { min: 0.1, max: 0.6, step: 0.05 };
 // Driving by hand (Cart: controller, arrow keys, page buttons): top speed from the page's Drive slower / faster.
 // Steps in m/s; the last is the wheels' full speed. It speeds up and slows down at most accelMS2 (no jolts with a desk
@@ -194,15 +195,28 @@ const TAU = 2 * Math.PI;
 // guard: () => ({ pts: [{x, y}] robot frame from the centre, ageS, pad }) or null = no LiDAR wall stop.
 function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, print = console.log, follow = null,
   gates = null, followRoll = false, autoFollow = false, guard = null, followReset = null, needPage = false, followPick = null, followSpeed = null,
-  poseSource = null, planner = null, stayOut = null, uwb = null }) {   // uwb: robot/pi/uwb_tag.js, the tracker or phone someone carries
+  poseSource = null, planner = null, planLater = null, stayOut = null, uwb = null, bumps = null, ways = null }) {   // uwb: robot/pi/uwb_tag.js, the tracker or phone someone carries
   // poseSource: the office-map pose (map frame) when --map is on; else the wheel odometry below is the pose.
   // planner(from, to, more walls, follow?) -> { ok, path, note }: a route across the office map (robot/pi/map_plan.js).
+  // planLater(from, to, more walls, follow?, done): the same on another core, done(answer) comes later (robot/pi/route_worker.js). Without it: planner.
+  const plan = (o, ...a) => {   // o: the summon or way round it is for. Null = still working on it
+    if (!planLater) return planner(...a);
+    if (o.got) { const r = o.got; o.got = null; return r; }
+    if (!o.asked) { o.asked = true; planLater(...a, r => { o.got = r; o.asked = false; }); if (o.got) return plan(o); }
+    return null;
+  };
   // stayOut(x, y) -> the name of the stay-out area or furniture drawn there, or null (robot/pi/office_plan.js). Holds back trips only.
   if (autoFollow && !follow) throw new Error('hands-free Follow needs the LiDAR');
   // Things the LiDAR can't see (2026-12-23: gym weights ~5 cm high; it pushed into them until stopped by hand). If the
   // robot is told to move but hardly moves, something low is in the way: stop, say so, back off, remember the spot
   // (as LiDAR-like points the wall stop, the detour and the route planner all avoid) and try another way.
   const hidden = [];   // { x, y, until } in the pose frame
+  // On the office map a mark stays, also after switching off (31 Dec: it hit something low, backed off, and nothing showed on the map).
+  // bumps: { load() -> [{ x, y, a }], save(list), keep(x, y) }: kept with the map. Gone when removed on the page, or when it is driven over.
+  let bumped = []; const MAX_BUMPS = 25;
+  const markBump = (b, until) => { for (let k = -7; k <= 7; k++) hidden.push({ x: b.x - k * 0.07 * Math.sin(b.a), y: b.y + k * 0.07 * Math.cos(b.a), until, b }); };
+  const dropBumps = gone => { const n = bumped.length; bumped = bumped.filter(b => !gone(b)); if (bumped.length === n) return 0; for (let i = hidden.length - 1; i >= 0; i--) if (gone(hidden[i].b)) hidden.splice(i, 1); bumps.save(bumped); return n - bumped.length; };
+  const loadBumps = () => { hidden.length = 0; if (ways) ways.reload(); bumped = bumps ? bumps.load().slice(-MAX_BUMPS) : []; for (const b of bumped) markBump(b, Infinity); };
   const guardRaw = guard;
   if (guardRaw) guard = () => {
     const g = guardRaw(); if (!g || !hidden.length) return g;
@@ -239,9 +253,16 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
   }
   const maxOmega = maxSpeed / Math.max(0.05, ...mods.map(m => Math.hypot(m.x, m.y)));
   // Helper-side power cap, a little above the speed cap. It holds the wheels to ~0.8 m/s whatever the page's Drive speed says, so the page
-  // must not promise more (2026-12-30: it said 4.46). --full-power lifts it for hand driving.
-  const maxDuty = L.fullPower ? 1 : Math.min(1, L.maxDrivePercent * 1.2), capSpeed = maxDuty * S.WHEEL_FREE_SPEED;
-  const driveTop = () => Math.min(capSpeed, DRIVE_SPEED.steps[driveStep]);
+  // must not promise more (2026-12-30: it said 4.46). --full-power lifts it for hand driving,
+  // and so does the page's "100% speed" button: off again after STOP or a restart, and only while driving by hand.
+  const maxDuty = L.fullPower ? 1 : Math.min(1, L.maxDrivePercent * 1.2);
+  let full = false, capNow = maxDuty; const capSpeed = () => (full ? 1 : maxDuty) * S.WHEEL_FREE_SPEED;
+  const setFull = on => { if (on === full || (on && pad.stopped)) return; full = on; driveStep = on ? DRIVE_SPEED.steps.length - 1 : 0;
+    say(on ? `100% speed ON for driving by hand: up to ${driveTop().toFixed(2)} m/s. Needs a long clear way. STOP switches it off.` : '100% speed off: normal speed again.'); };
+  // lifted only in hand driving; back down once it is slow (sooner would brake it with a jolt)
+  const keepCap = () => { const want = full && MODES[mode] === 'Cart' ? 1 : maxDuty; if (want === capNow || (want < capNow && Math.hypot(rolling.vx, rolling.vy) > 0.5)) return;
+    capNow = want; for (const m of mods) if (bus.setCap) bus.setCap(m.driveId, want); };
+  const driveTop = () => Math.min(capSpeed(), DRIVE_SPEED.steps[driveStep]);
   for (const m of mods) {
     bus.configure(m.driveId, { kind: 'drive', currentLimitA: L.benchDriveCurrentA, idleMode: 'brake', maxDuty });
     bus.configure(m.turnId, { kind: 'turn', currentLimitA: L.turnCurrentA, idleMode: 'brake' });
@@ -297,8 +318,9 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     if (t - round.bestAt > ROUND.stuckS) return giveUp('the way round is blocked');
     if (t - round.planAt > ROUND.planS) {
       const near = g0.pts.filter(q => Math.hypot(q.x, q.y) < ROUND.seeM).map(room).filter(q => Math.hypot(q.x - round.goal.x, q.y - round.goal.y) > 0.6);
-      const r = planner({ x: P.x, y: P.y }, round.goal, hidden.concat(near), true), first = !round.path; round.planAt = t;
-      if (!r.ok) { if (first) return giveUp('no way round on the map'); }
+      const first = !round.path, r = plan(round, { x: P.x, y: P.y }, { ...round.goal }, hidden.concat(near), true); if (r) round.planAt = t;
+      if (!r) { if (first) return null; }   // still planning: a newer one = on along the old one
+      else if (!r.ok) { if (first) return giveUp('no way round on the map'); }
       else {
         if (!first && r.path.length <= 2 && f && f.target) { round = null; swaps = []; say('Follow: round it, straight to you again.'); return null; }
         if (first) say('Follow: boxed in, taking the way round.');
@@ -347,10 +369,13 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     // stuck: mark a short wall just ahead in the direction it was pushing (room frame), back off the other way
     const a = moveLog[moveLog.length - 1].a, ga = P.h + a, ex = HALF + 0.12;
     const cx = P.x + ex * Math.cos(ga), cy = P.y + ex * Math.sin(ga);
-    for (let k = -7; k <= 7; k++) hidden.push({ x: cx - k * 0.07 * Math.sin(ga), y: cy + k * 0.07 * Math.cos(ga), until: t + STALL.rememberS });
+    const b = { x: +cx.toFixed(2), y: +cy.toFixed(2), a: +ga.toFixed(3) || 0 }, keep = !!(bumps && bumps.keep(cx, cy));   // not on a gate ramp: a slip there must not shut the gate for good
+    markBump(b, keep ? Infinity : t + STALL.rememberS);
+    if (ways) ways.bad(cx, cy);
+    if (keep) { bumped.push(b); if (bumped.length > MAX_BUMPS) { const old = bumped[0]; dropBumps(q => q === old); } else bumps.save(bumped); }
     while (hidden.length > 400) hidden.shift();
     stalls = stalls.filter(s0 => s0 > t - 30); stalls.push(t);
-    say(`Something I can't see is in the way (${SIDE(Math.cos(a), Math.sin(a))}, low?): backing off and trying another way.`);
+    say(`Something I can't see is in the way (${SIDE(Math.cos(a), Math.sin(a))}, low?): backing off and trying another way.${keep ? ' Marked red on the map.' : ''}`);
     backoff = { until: t + STALL.backS, dir: a + Math.PI };
     if (summon) summon.path = null;   // re-plan round it
     if (round) round.planAt = -1e9;
@@ -461,10 +486,13 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     let aim = { x: summon.x, y: summon.y };
     if (summon.map && planner && dist >= SUMMON.arriveM) {
       if (!summon.path || t - summon.planAt > 2) {
-        const r = planner({ x: P.x, y: P.y }, { x: summon.x, y: summon.y }, hidden);
-        summon.planAt = t;
-        if (!r.ok) {
-          if (!summon.path) { stopAll(); say(`Summon: can't find a way there (${r.note}).`); summon = null; return; }
+        // getting nowhere on the map's route: something stands in it that the map doesn't have (31 Dec: half a gate). Plan round what the LiDARs see now
+        const G0 = summon.live && guard ? guard() : null, near = G0 && G0.ageS <= GUARD.staleS ? G0.pts.filter(q => Math.hypot(q.x, q.y) < ROUND.seeM && Math.max(Math.abs(q.x), Math.abs(q.y)) > HALF + 0.07).map(q => ({ x: P.x + q.x * c - q.y * sn, y: P.y + q.x * sn + q.y * c })) : [];
+        const r = plan(summon, { x: P.x, y: P.y }, { x: summon.x, y: summon.y }, hidden.concat(near), false);
+        if (r) summon.planAt = t;
+        if (!r) { if (!summon.path) { stopAll(); return; } }   // the first route: stand until it is there. A newer one: on along the old one
+        else if (!r.ok) {
+          if (!summon.path) { stopAll(); say(`Summon: can't find a way there (${r.note}).${bumped.length ? ' If a red bump mark is in the way and the thing is gone, tap the mark on the map.' : ''}`); summon = null; return; }
         } else {
           if (r.note && !summon.path) say('Summon: ' + r.note + '.');
           if (r.near) { const e = r.path[r.path.length - 1]; summon.x = e.x; summon.y = e.y; }   // that is where it ends: aiming on at a spot it can't reach, it never arrived
@@ -485,7 +513,10 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
       else say('Summon: here. Nobody at the spot: looking for someone to follow.');
       summon = null; return;
     }
-    const top = followSpeed ? followSpeed.get() : 0.25;
+    const set = followSpeed ? followSpeed.get() : 0.25;
+    // driven here several times with nothing in the way: faster (robot/pi/clear_ways.js), as long as the next 1.5 m are all like that. Never on a ramp
+    const next = ways && summon.map && summon.path ? aheadOf(summon.path, P, 1.5) : null, top = next && !next.some(q => ways.slow && ways.slow(q.x, q.y)) ? ways.speed(set, next) : set;
+    if (top > set && !summon.fast) { summon.fast = true; say(`Summon: clear way (${ways.runs(next)} clean trips), going faster (${top.toFixed(2)} m/s).`); }
     const want = Math.max(0.08, Math.min(top, 0.5 * (dist - SUMMON.arriveM + 0.1)));
     let w = Math.abs(b) < 0.05 ? 0 : Math.max(-1, Math.min(1, 1.5 * b)) * L.cartTurnScale * maxOmega;
     const G = guard && guard(), sees = a => (G && G.allRound) || Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) <= SUMMON.seesRad;
@@ -497,7 +528,12 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     const sp = Math.hypot(vx, vy); let no = null;
     if (stayOut && sp > 1e-6 && !stayOut(P.x, P.y)) no = stayOut(P.x + 0.35 * (vx * c - vy * sn) / sp, P.y + 0.35 * (vx * sn + vy * c) / sp);
     if (no) { vx = vy = 0; if (t - lastStaySay > 2) { lastStaySay = t; say(`Summon: not that way, stay-out area (${no}).`); } if (t - summon.planAt > 0.5) summon.planAt = -1e9; }
+    // rocking to and fro counts as getting nowhere (31 Dec: over a minute in front of a gate). First another route, then it stops and says so
+    const A = summon.at0; if (!A || Math.hypot(P.x - A.x, P.y - A.y) > SUMMON.nowhereM) summon.at0 = { x: P.x, y: P.y, t };
+    else if (t - A.t > SUMMON.nowhereS) { stopAll(); cartT = null; say(`Summon: getting nowhere here for ${SUMMON.nowhereS} s, giving up. Look what stands in the way ahead (a gate half shut?), or drive it past by hand.`); summon = null; return; }
+    else if (!summon.live && (boxed || t - A.t > SUMMON.liveS) && summon.map && planner) { summon.live = true; summon.got = null; summon.planAt = -1e9; say('Summon: the way on the map is blocked here, looking for a way round what I see.'); }
     const g = guarded(t, vx, vy, w);
+    if (ways && summon.map && d === null && g.k >= 1 && !no && Math.hypot(rolling.vx, rolling.vy) > 0.1) ways.pass(P.x, P.y, summon.since);
     ({ x: vx, y: vy, w } = ease(t, { x: vx * g.k, y: vy * g.k, w: w * g.kw }, g.k === 0 || !!no, g.kw === 0));
     const moving = Math.hypot(vx, vy) > 0.02 || (Math.abs(w) > 0.05 && !no);
     if (moving) summon.blockedSince = null;
@@ -670,6 +706,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
 
   return {
     step() {
+      if (bumped.length) { const P = curPose(); if (dropBumps(b => Math.hypot(b.x - P.x, b.y - P.y) < 0.2)) say('Drove over a marked bump: it is gone, mark removed.'); }
       const t = now();
       odometry(t);
       // Arrow keys on the laptop page = drive in Cart for as long as they're held, from any mode (hands-free too),
@@ -718,11 +755,13 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
           if (Math.hypot(x - summon.x, y - summon.y) > 0.8) Object.assign(summon, { x, y, path: null, planAt: -1e9 }); }
       }
       if (summon && (MODES[mode] !== 'Follow' || pad.stopped)) { summon = null; say('Summon cancelled.'); }
+      const fs = pad.takeFull ? pad.takeFull() : null; if (fs !== null) setFull(fs); if (full && pad.stopped) setFull(false);
+      keepCap();
       const dd = pad.takeDriveStep ? pad.takeDriveStep() : 0;   // Drive slower / faster on the page (hand driving)
       if (dd) {
-        const most = DRIVE_SPEED.steps.findIndex(v => v >= capSpeed - 1e-6);
+        const most = DRIVE_SPEED.steps.findIndex(v => v >= capSpeed() - 1e-6);
         driveStep = Math.max(0, Math.min(most < 0 ? DRIVE_SPEED.steps.length - 1 : most, driveStep + dd));
-        say(`Drive speed ${driveTop().toFixed(2)} m/s${DRIVE_SPEED.steps[driveStep] > capSpeed ? ' (the most it can do: the motors are held to low power)' : driveStep === DRIVE_SPEED.steps.length - 1 ? ' (FULL speed: the wall stop brakes from far away; mind people)' : driveStep === 0 ? ' (normal)' : ''}.`);
+        say(`Drive speed ${driveTop().toFixed(2)} m/s${DRIVE_SPEED.steps[driveStep] > capSpeed() ? ' (the most it can do on low power: "100% speed" on the page lifts that)' : driveStep === DRIVE_SPEED.steps.length - 1 ? ' (FULL speed: the wall stop brakes from far away; mind people)' : driveStep === 0 ? ' (normal)' : ''}.`);
       }
       const sd = pad.takeSpeedStep ? pad.takeSpeedStep() : 0;   // Slower / Faster on the page: 0.05 m/s a press
       if (sd && followSpeed) {
@@ -913,11 +952,15 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     get mode() { return MODES[mode]; },
     tell: m => say(m),
     /** The office map was changed for another one: forget everything kept in the old map's metres. */
-    mapMoved() { hidden.length = 0; moveLog = []; summon = round = backoff = null; faceH = qe = holdH = null; lead.reset(); going = false; swaps = []; through.reset(); if (followReset) followReset(); followAngles = null; },
+    mapMoved() { loadBumps(); moveLog = []; summon = round = backoff = null; faceH = qe = holdH = null; lead.reset(); going = false; swaps = []; through.reset(); if (followReset) followReset(); followAngles = null; },
+    loadBumps, bumps: () => bumped.slice(),
+    /** The page: take away the mark nearest to (x, y), or all of them (no x). */
+    clearBumps(x, y) { if (!bumped.length) return 0; if (x === undefined) return dropBumps(() => true);
+      const near = bumped.reduce((a, b) => (Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a)); return Math.hypot(near.x - x, near.y - y) < 1 ? dropBumps(b => b === near) : 0; },
     // For the laptop page: what mode, enabled or not, what the sticks do, the last few messages, the wheel angles.
     status() {
       return { mode: MODES[mode], modeNum: mode + 1, modes: MODES.length, enabled, help: MODE_HELP[MODES[mode]] || '',
-        followSpeed: followSpeed ? followSpeed.get() : null, driveSpeed: +driveTop().toFixed(2),
+        followSpeed: followSpeed ? followSpeed.get() : null, driveSpeed: +driveTop().toFixed(2), full,
         summon: summon ? (() => { const P = curPose(), c = Math.cos(P.h), sn = Math.sin(P.h), dx = summon.x - P.x, dy = summon.y - P.y;
           return { x: +(dx * c + dy * sn).toFixed(2), y: +(-dx * sn + dy * c).toFixed(2) }; })() : null,
         summonMap: summon ? { x: summon.x, y: summon.y, path: summon.path } : null,
@@ -971,7 +1014,7 @@ function main() {
   // Where is it? (--space-guess): where = the place's name, null while it works it out
   const find = require(path.join(__dirname, '..', 'robot', 'pi', 'find_self.js')), gateList = []; let guessing = false, where = null, finder = null, guessM = 0, guessFrom = null, toldLost = false, benchRef = () => null, say0 = m => console.log(m);
   let mapPic = { key: 0, at: -1e9, image: null };
-  let odomFn = () => null, slam = null, rampList = [], wallList = [], zoneList = null, zonesBad = '', planShapes = null, eyes = null, plannerFn = null, saveMap = () => {}, savedTurns = -1, mapFile = null;
+  let odomFn = () => null, slam = null, rampList = [], wallList = [], zoneList = null, zonesBad = '', planShapes = null, eyes = null, plannerFn = null, laterFn = null, saveMap = () => {}, savedTurns = -1, mapFile = null;
   const mapPoseNow = () => (eyes ? eyes.mapPose() : null);
   const lidarPort = opt('--follow-lidar', '') || opt('--lidar', '');
   if (lidarPort) {
@@ -1041,7 +1084,7 @@ function main() {
         finder = find.startFinder({ maps, log: m => console.log(m), onFound: r => {
           const m = maps.find(q => q.name === r.name), dir = S0.dir(r.name); loadPlan(dir, m.saved);
           const p = find.arrive({ slam, eyes, bench: benchRef(), saved: m.saved, shift: r.shift, slamOpts, ramps: rampList, barriers: wallList.filter(w => w[4]) });
-          mapFile = path.join(dir, 'office-map.json'); savedTurns = slam.turns; where = r.name; guessing = false; mapPic.at = -1e9;
+          mapFile = path.join(dir, 'office-map.json'); savedTurns = slam.turns; where = r.name; guessing = false; mapPic.at = -1e9; benchRef().loadBumps();
           say0(`Found myself: ${r.name}, at ${p.x.toFixed(1)}, ${p.y.toFixed(1)} m (fit ${Math.round(r.fit * 100)} %${r.still ? ', where I was left' : ''}). Follow starts again: walk past me.`);
         } });
       };
@@ -1063,7 +1106,11 @@ function main() {
         if (finder) finder.stop(); finder = null; guessing = false; where = name; mapFile = path.join(root, name, 'office-map.json'); savedTurns = -1; saveMap(); say0(`New place: ${name}. Drive or lead me round all of it, the map saves itself.`); return { ok: true };
       });
       // Follow's way round: furniture yes, stay-out areas and doors no (you may lead it through a door you hold open)
-      plannerFn = (from, to, extra, follow) => zonesBad && !follow ? { ok: false, path: [], note: `the floor plan with the stay-out areas can't be used: ${zonesBad}` } : planRoute(slam, from, to, { extra, barriers: wallList, ramps: rampList, zones: zoneList && follow ? { areas: zoneList.areas.filter(a => a.solid), doors: [], floors: null } : zoneList });
+      const planOpts = (extra, follow) => ({ extra, barriers: wallList, ramps: rampList, zones: zoneList && follow ? { areas: zoneList.areas.filter(a => a.solid), doors: [], floors: null } : zoneList });
+      plannerFn = (from, to, extra, follow) => zonesBad && !follow ? { ok: false, path: [], note: `the floor plan with the stay-out areas can't be used: ${zonesBad}` } : planRoute(slam, from, to, planOpts(extra, follow));
+      // on a core of its own: planning here held up the motors and the wall stop for up to 0.6 s every 2 s (31 Dec)
+      const routes = require(path.join(__dirname, '..', 'robot', 'pi', 'route_worker.js')).createRouteWorker({ log: m => say0(m) });
+      laterFn = (from, to, extra, follow, done) => (zonesBad && !follow ? done(plannerFn(from, to, extra, follow)) : routes(slam, from, to, planOpts(extra, follow), done));
       let saveNo = 0;
       saveMap = () => {
         if (!slam || !mapFile || slam.turns === savedTurns) return;
@@ -1125,8 +1172,19 @@ function main() {
   const autoS = argv.includes('--follow-auto') ? (untilStop ? Infinity : Math.min(600, Math.max(5, +opt('--follow-auto', '120') || 120))) : 0;
   if (autoS && !follow) { console.error('--follow-auto needs --follow-lidar <port>'); process.exit(2); }
 
-  const bench = createBench({ bus, pad, now, modules: mods, limits: { fullPower: argv.includes('--full-power') }, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, gates: gateList, guard: guardFn, followReset: followResetFn, needPage: untilStop, followPick: followPickFn, followSpeed: followSpeedFn,
-    poseSource: slam ? mapPoseNow : null, planner: plannerFn, stayOut: (x, y) => zoneList && require('../robot/pi/office_plan').stayOut(zoneList, x, y), uwb });
+  // clean trips over the office map, kept with it (clear-ways.json)
+  const mapJson = name => (mapFile ? path.join(path.dirname(mapFile), name) : ''), ways = slam ? require(path.join(__dirname, '..', 'robot', 'pi', 'clear_ways.js')).createClearWays({
+    load: () => { try { return JSON.parse(require('fs').readFileSync(mapJson('clear-ways.json'), 'utf8')); } catch (_) { return {}; } },
+    save: c => { const pf = mapJson('clear-ways.json'), fs = require('fs'); if (pf) try { fs.writeFileSync(pf + '.tmp', JSON.stringify(c)); fs.renameSync(pf + '.tmp', pf); } catch (e) { console.log('Clean trips not saved: ' + e.message); } } }) : null;
+  if (ways) setInterval(() => ways.flush(), 10000).unref();
+  const bench = createBench({ bus, pad, now, modules: mods, ways, limits: { fullPower: argv.includes('--full-power') }, follow, followRoll: argv.includes('--follow-roll'), autoFollow: autoS > 0, gates: gateList, guard: guardFn, followReset: followResetFn, needPage: untilStop, followPick: followPickFn, followSpeed: followSpeedFn,
+    poseSource: slam ? mapPoseNow : null, planner: plannerFn, planLater: laterFn, stayOut: (x, y) => zoneList && require('../robot/pi/office_plan').stayOut(zoneList, x, y), uwb,
+    bumps: slam ? { load: () => { try { return JSON.parse(require('fs').readFileSync(bumpFile(), 'utf8')).filter(b => [b.x, b.y, b.a].every(Number.isFinite)); } catch (_) { return []; } },
+      save: L => { const pf = bumpFile(), fs = require('fs'); if (pf) try { fs.writeFileSync(pf + '.tmp', JSON.stringify(L)); fs.renameSync(pf + '.tmp', pf); } catch (e) { console.log('Bump marks not saved: ' + e.message); } },
+      keep: (x, y) => !!mapFile && !rampList.some(r => x > r.x0 - 0.5 && x < r.x1 + 0.5 && y > r.y0 - 0.5 && y < r.y1 + 0.5) } : null });
+  if (ways) ways.slow = (x, y) => rampList.some(r => x > r.x0 - 0.5 && x < r.x1 + 0.5 && y > r.y0 - 0.5 && y < r.y1 + 0.5);
+  if (mapFile) bench.loadBumps();
+  if (pad.setBumps) pad.setBumps((x, y) => { const n = bench.clearBumps(x, y); if (n) say0(n > 1 ? `${n} bump marks removed.` : 'Bump mark removed.'); return n; });
   odomFn = () => bench.pose(); benchRef = () => bench; say0 = m => bench.tell(m);
   poseFn = () => (slam ? mapPoseNow() : null) || bench.pose();
   // the map picture: rebuilt at most every 5 s, run-length coded (~300 KB -> a few tens), sent only when new
@@ -1142,10 +1200,11 @@ function main() {
     return { imageKey: pic.key, image: have === pic.key ? null : pic.image, plan: have === pic.key ? undefined : planShapes, pose: P, summon: st.summonMap, targetId: st.targetId,
       // people come robot-relative; put them on the map
       people: (st.people || []).map(p => ({ id: p.id, x: +(P.x + p.x * Math.cos(P.h) - p.y * Math.sin(P.h)).toFixed(2), y: +(P.y + p.x * Math.sin(P.h) + p.y * Math.cos(P.h)).toFixed(2) })),
-      fit: eyes && eyes.fit ? +eyes.fit.score.toFixed(2) : null, following: !!(f && f.target), where, looking: guessing ? +guessM.toFixed(1) : null, stopped: !!pad.stopped, places: placeList(), zones: zoneList && { areas: zoneList.areas, doors: zoneList.doors } };
+      fit: eyes && eyes.fit ? +eyes.fit.score.toFixed(2) : null, following: !!(f && f.target), where, looking: guessing ? +guessM.toFixed(1) : null, stopped: !!pad.stopped, bumps: bench.bumps(), fast: have === pic.key ? undefined : ways.fast(), places: placeList(), zones: zoneList && { areas: zoneList.areas, doors: zoneList.doors } };
   });
   // Named places on the office map ("My desk"): ~/.maxdesk/places.json, kept with the map.
   function placeList() { try { return JSON.parse(require('fs').readFileSync(placesFile(), 'utf8')); } catch (_) { return []; } }
+  function bumpFile() { return mapFile ? path.join(path.dirname(mapFile), 'bumps.json') : ''; }
   const placesFile = () => (mapFile ? path.join(path.dirname(mapFile), 'places.json') : '');
   const writePlaces = L => { const fs = require('fs'); const pf = placesFile(); if (!pf) return false; fs.writeFileSync(pf + '.tmp', JSON.stringify(L, null, 1)); fs.renameSync(pf + '.tmp', pf); return true; };
   if (slam && pad.setPlaces) pad.setPlaces({

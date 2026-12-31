@@ -39,6 +39,7 @@ function createFakeSparkBus({ ids = [], busVolts = 12.6, logLimit = Infinity } =
     setVelocity(id, rpm) { const d = get(id); record({ t, id, op: 'velocity', value: rpm }); if (!d.faults.unplugged && d.cfg) d.target = Math.max(-DRIVE_MAX_RPM, Math.min(DRIVE_MAX_RPM, +rpm || 0)); },
     setPosition(id, rotations) { const d = get(id); record({ t, id, op: 'position', value: rotations }); if (!d.faults.unplugged && d.cfg) { d.target = +rotations || 0; d.duty = null; } },
     setDuty(id, duty) { const d = get(id); record({ t, id, op: 'duty', value: duty }); if (!d.faults.unplugged && d.cfg) { d.duty = Math.max(-1, Math.min(1, +duty || 0)); d.target = null; } },   // open loop (bench direction check)
+    setCap(id, v) { const d = get(id); if (d.cfg) d.cfg.maxDuty = v; },
     resetFaults() {},
     heartbeat(enabled) { if (enabled) enabledUntil = t + HEARTBEAT_TIMEOUT_S; else enabledUntil = -1; },
     status(id) {

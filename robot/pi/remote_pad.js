@@ -23,7 +23,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
   // nothing; anything else needs the 6-digit code shown on the laptop page, once (a cookie). STOP never needs it.
   const lanCode = lan ? (code || String(require('crypto').randomInt(0, 1e6)).padStart(6, '0')) : null;
   let badTries = 0, lockedUntil = 0;
-  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null, speedStep = 0, driveStep = 0, gotoReq = null, mapProvider = null, whereFn = null, places = null, uwbReq = null, uwbSink = null;
+  let state = null, at = -Infinity, prev = {}, status = null, stopped = false, pageAt = -Infinity, lookReq = false, modeStep = 0, pickReq = null, speedStep = 0, driveStep = 0, fullReq = null, gotoReq = null, mapProvider = null, whereFn = null, bumpFn = null, places = null, uwbReq = null, uwbSink = null;
   const edges = new Set();
   let wasConnected = false;
 
@@ -59,11 +59,14 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     modeKey(d) { modeStep = d; },
     takeSpeedStep() { const v = speedStep; speedStep = 0; return v; },   // Slower / Faster on the page
     takeDriveStep() { const v = driveStep; driveStep = 0; return v; },   // Drive slower / faster (hand driving)
+    takeFull() { const v = fullReq; fullReq = null; return v; },   // the 100% speed button: true / false (once)
+    full(on) { fullReq = !!on; },
     driveKey(d) { driveStep += d; },
     speedKey(d) { speedStep += d; },
     setMapProvider(fn) { mapProvider = fn; },
     setWhere(fn) { whereFn = fn; },   // (act, name) -> { ok, why }: 'guess' = work out where it is, 'new' = call this place <name>, 'free' = just driving, keep nothing
     setPlaces(p) { places = p; },   // { list() -> [{name,x,y}], save(name), remove(name) }: named spots on the office map
+    setBumps(fn) { bumpFn = fn; },   // (x, y) or (): take away the bump mark there, or all
     takeGoto() { const v = gotoReq; gotoReq = null; return v; },   // a tap on an empty spot of the map (once)
     goto(x, y) { gotoReq = { x, y }; },
     takeUwb() { const v = uwbReq; uwbReq = null; return v; },   // follow: 'tracker' | 'phone' | 'off' (once)
@@ -143,6 +146,10 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
           else if (act === 'go') { const p = places.list().find(v => v.name === name); if (p) { gotoReq = { x: p.x, y: p.y, frame: 'map', place: p.name }; out = { ok: true }; } }
         }
         res.writeHead(out.ok ? 200 : 400, { 'content-type': 'application/json' }); res.end(JSON.stringify(out));
+      } else if (req.method === 'POST' && (req.url === '/bumps/clear' || req.url.startsWith('/bumps/clear?'))) {   // ?x=&y= = that one only
+        const q = new URL(req.url, 'http://x').searchParams, x = parseFloat(q.get('x')), y = parseFloat(q.get('y')), one = q.has('x') || q.has('y');
+        if (bumpFn && (!one || (Number.isFinite(x) && Number.isFinite(y)))) { if (one) bumpFn(x, y); else bumpFn(); }
+        res.writeHead(204); res.end();
       } else if (req.method === 'POST' && req.url.startsWith('/follow?who=')) {
         const w = req.url.slice(12); if (['tracker', 'phone', 'off'].includes(w)) uwbReq = w; res.writeHead(204); res.end();
       } else if (req.method === 'POST' && req.url === '/come') {
@@ -156,6 +163,8 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
         const id = parseInt(req.url.slice(9), 10);
         if (Number.isFinite(id)) pickReq = id;
         res.writeHead(204); res.end();
+      } else if (req.method === 'POST' && (req.url === '/full?on=1' || req.url === '/full?on=0')) {
+        fullReq = req.url.endsWith('1'); res.writeHead(204); res.end();
       } else if (req.method === 'POST' && (req.url === '/dfaster' || req.url === '/dslower')) {
         driveStep += req.url === '/dfaster' ? 1 : -1; res.writeHead(204); res.end();
       } else if (req.method === 'POST' && (req.url === '/faster' || req.url === '/slower')) {
@@ -217,6 +226,7 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
  <div style="margin-top:12px"><button id="summon" style="font-size:26px;font-weight:700;padding:12px 34px;background:#ff8a2a;color:#000;border:0;border-radius:12px;cursor:pointer">SUMMON</button>
  <button id="view" style="font-size:18px;padding:10px 16px;margin-left:8px;border-radius:10px;display:none">Office map</button>
  <button id="dots" style="font-size:18px;padding:10px 16px;margin-left:8px;border-radius:10px;display:none">Show LiDAR dots</button>
+ <button id="nobump" style="font-size:18px;padding:10px 16px;margin-left:8px;border-radius:10px;display:none">Clear bump marks</button>
  <div id="uwb" style="margin-top:10px;display:none;font-size:18px"><button id="come" style="font-size:24px;font-weight:700;padding:12px 28px;background:#3ddc84;color:#000;border:0;border-radius:12px">COME TO ME</button>
  <span style="color:#9ecbff;margin-left:10px">Follow:</span> <button data-w="tracker" style="font-size:18px;padding:10px 14px;border-radius:10px">Tracker</button>
  <button data-w="phone" style="font-size:18px;padding:10px 14px;border-radius:10px">iPhone</button> <button data-w="off" style="font-size:18px;padding:10px 14px;border-radius:10px">Anyone</button>
@@ -234,7 +244,8 @@ const PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta n
 <div id="pad" style="margin-top:12px;user-select:none;-webkit-user-select:none">
  <div style="margin-bottom:8px"><span style="font-size:18px">Drive speed:</span> <button id="dslower" style="font-size:18px;padding:8px 14px;border-radius:10px">Slower</button>
  <b id="dspd" style="font-size:20px;margin:0 8px">?</b><button id="dfaster" style="font-size:18px;padding:8px 14px;border-radius:10px">Faster</button>
- <span style="color:#aaa;font-size:14px">for driving by hand (arrows, buttons, controller); up to full speed 4.46 m/s. Follow speed is separate.</span></div>
+ <button id="full" style="font-size:18px;padding:8px 14px;border-radius:10px;margin-left:6px">100% speed</button>
+ <span style="color:#aaa;font-size:14px">for driving by hand (arrows, buttons, controller). Follow and Summon are not changed by this.</span></div>
  <div id="stick" style="position:relative;width:200px;height:200px;border-radius:50%;background:#1b1b1b;border:2px solid #555;touch-action:none;display:inline-block;vertical-align:middle;margin:4px 18px 10px 0"><div id="knob" style="position:absolute;width:64px;height:64px;border-radius:50%;background:#ff8a2a;left:68px;top:68px;pointer-events:none"></div></div>
  <div style="display:inline-block;vertical-align:middle"><button data-d="tl" style="font-size:26px;padding:26px 24px;border-radius:14px">&#8634; Turn</button>
  <button data-d="tr" style="font-size:26px;padding:26px 24px;border-radius:14px">Turn &#8635;</button><br>
@@ -262,7 +273,7 @@ function showBat(b){const e=$('bat');if(!b){e.textContent='';return}const [x,y]=
 function showUwb(u){$('uwb').style.display=u?'':'none';tagAt=u&&u.at;if(!u)return;$('come').disabled=!u.at;$('come').style.opacity=u.at?1:0.4;
  document.querySelectorAll('#uwb button[data-w]').forEach(b=>{b.style.outline=b.dataset.w===u.who?'4px solid #3ddc84':''});const h=u.heard[u.who]||[];
  $('uwbs').textContent=u.who==='off'?'Follows whoever walks past.':u.at?'Heard '+Math.hypot(u.at.x,u.at.y).toFixed(1)+' m away (green ring).':'Not found: '+h.length+' of '+u.boards.length+' boards hear it.'}
-function show(st){if(!st||!st.mode)return;goal=st.summon||null;showUwb(st.uwb);showBat(st.battery);if(st.followSpeed)$('spd').textContent='Follow '+st.followSpeed.toFixed(2)+' m/s';if(st.driveSpeed){$('dspd').textContent=st.driveSpeed.toFixed(2)+' m/s'+(st.driveSpeed>=4.4?' FULL':'');$('dspd').style.color=st.driveSpeed>1.6?'#ff6b6b':''};if(st.lanCode)$('lan').textContent='Phone page: open '+(st.lanUrls||[]).join(' or ')+' on your phone (same WiFi), code '+st.lanCode;people=st.people||[];tid=st.targetId;drawMap();$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
+function show(st){if(!st||!st.mode)return;goal=st.summon||null;showUwb(st.uwb);showBat(st.battery);if(st.followSpeed)$('spd').textContent='Follow '+st.followSpeed.toFixed(2)+' m/s';fullOn=!!st.full;$('full').textContent=fullOn?'100% speed: ON':'100% speed';$('full').style.background=fullOn?'#d1242f':'';$('full').style.color=fullOn?'#fff':'';if(st.driveSpeed){$('dspd').textContent=st.driveSpeed.toFixed(2)+' m/s'+(st.driveSpeed>=4.4?' FULL':'');$('dspd').style.color=st.driveSpeed>1.6?'#ff6b6b':''};if(st.lanCode)$('lan').textContent='Phone page: open '+(st.lanUrls||[]).join(' or ')+' on your phone (same WiFi), code '+st.lanCode;people=st.people||[];tid=st.targetId;drawMap();$('mode').textContent='Mode '+st.modeNum+'/'+st.modes+': '+st.mode+(st.handsFree?' (hands-free)':'');
  $('en').textContent=st.stopped?'STOPPED from this page: press Resume to allow moving again':st.enabled?'ENABLED: wheels can move':'Disabled (hold RB to run; Start / Back = change mode with RB released)';$('en').style.color=st.enabled?'#ff8a2a':'#aaa';
  $('help').textContent=st.help+(st.wallStop?(st.override?'':'  Wall stop is ON.'):'');if(st.override){$('en').textContent='OVERRIDE: wall stop OFF, half speed (let go of LB to end)';$('en').style.color='#ff3b3b'}$('msgs').textContent=(st.messages||[]).slice(-3).join('\\n');
  $('wh').textContent='Wheels: '+(st.wheels||[]).map(w=>w.name+' '+(w.deg===null?'--':w.deg+'°')).join('   ')}
@@ -272,6 +283,7 @@ function drawMap(){if(office)return drawOffice();mapSize();MX.clearRect(0,0,420,
  MX.fillStyle='#666';MX.font='12px system-ui';for(let r=1;r<=3;r++)MX.fillText(r+' m',214,210-r*SC-3);
  MX.fillStyle='#ff8a2a';MX.fillRect(210-15,210-15,30,30);MX.fillStyle='#000';MX.fillRect(210-4,210-15,8,6);
  if(goal){const [gx,gy]=toPx(goal);MX.strokeStyle='#ff8a2a';MX.lineWidth=4;MX.beginPath();MX.moveTo(gx-10,gy-10);MX.lineTo(gx+10,gy+10);MX.moveTo(gx+10,gy-10);MX.lineTo(gx-10,gy+10);MX.stroke();MX.lineWidth=1}
+ if(M&&M.pose&&M.bumps){const P=M.pose,c=Math.cos(P.h),s=Math.sin(P.h);drawBumps(b=>toPx({x:(b.x-P.x)*c+(b.y-P.y)*s,y:-(b.x-P.x)*s+(b.y-P.y)*c}))}
  if(tagAt){const [x,y]=toPx(tagAt);MX.strokeStyle='#3ddc84';MX.lineWidth=3;MX.beginPath();MX.arc(x,y,20,0,7);MX.stroke();MX.lineWidth=1}
  for(const p of people){const [x,y]=toPx(p);MX.beginPath();MX.arc(x,y,p.id===tid?13:10,0,7);MX.fillStyle=p.id===tid?'#3ddc84':'#9ecbff';MX.fill();
   MX.fillStyle='#000';MX.font='bold 11px system-ui';MX.textAlign='center';MX.fillText(p.id,x,y+4);MX.textAlign='start'}}
@@ -285,11 +297,14 @@ $('pdel').onclick=()=>{const n=prompt('Name of the place to remove:');if(n&&n.tr
 const whereTo=async(a,n)=>{const r=await fetch('/where/'+a+(n?'?name='+encodeURIComponent(n):''),{method:'POST'}),o=await r.json().catch(()=>({}));$('wmsg').textContent=o.ok?'':(o.why||'Did not work');mapKey='';pollMap()};
 $('wguess').onclick=()=>whereTo('guess');$('wfree').onclick=()=>whereTo('free');$('wnew').onclick=()=>{const n=prompt('Name of this place (e.g. MIE):');if(n&&n.trim())whereTo('new',n.trim())};
 $('view').onclick=()=>{office=!office;$('dots').style.display=office&&PLAN?'':'none';$('view').textContent=office?'Near me':'Office map';drawMap()};
-let IM=null,PLAN=null,dots=false,shown=false;   // shown: it knows where it is = the drawn map comes up by itself, once
+let IM=null,FAST=[],PLAN=null,dots=false,shown=false;   // shown: it knows where it is = the drawn map comes up by itself, once
 $('dots').onclick=()=>{dots=!dots;$('dots').textContent=dots?'Hide LiDAR dots':'Show LiDAR dots';drawMap()};
+$('nobump').onclick=()=>{if(confirm('Remove all red bump marks? The robot will drive there again.'))fetch('/bumps/clear',{method:'POST'})};
+// red bar = it bumped into something there that the LiDAR can't see
+function drawBumps(px){for(const b of M&&M.bumps||[]){const u=-Math.sin(b.a)*0.49,v=Math.cos(b.a)*0.49,[x0,y0]=px({x:b.x-u,y:b.y-v}),[x1,y1]=px({x:b.x+u,y:b.y+v}),[x,y]=px(b);MX.strokeStyle='#ff3b3b';MX.lineWidth=5;MX.beginPath();MX.moveTo(x0,y0);MX.lineTo(x1,y1);MX.stroke();MX.lineWidth=1;MX.fillStyle='#ff3b3b';MX.beginPath();MX.arc(x,y,6,0,7);MX.fill();MX.font='bold 13px system-ui';MX.fillText('bump',x+9,y-7)}}
 async function pollMap(){try{const r=await fetch('/map?have='+(mapKey||0),{cache:'no-store'});if(!r.ok)return;const m=await r.json();
  if(m.image&&m.image.rle!==undefined){let cells='';for(const run of m.image.rle.split(',')){if(run)cells+=run[0].repeat(+run.slice(1))}m.image.cells=cells}
- if(m.image){IM=m.image;PLAN=m.plan||null;if(!PLAN)shown=false;else if(!shown){shown=true;if(!office)$('view').click()}}$('dots').style.display=office&&PLAN?'':'none';M=m;M.image=IM;$('view').style.display='';$('where').style.display='';$('wname').textContent=m.where?m.where:m.looking!==null&&m.looking!==undefined?(m.stopped?'not known yet. Press Resume, then drive it around: it has to move to find out':'working it out, drive or lead it around')+' ('+m.looking+' m so far)':'just driving, no map saved';drawPlaces();
+ if(m.fast)FAST=m.fast;if(m.image){IM=m.image;PLAN=m.plan||null;if(!PLAN)shown=false;else if(!shown){shown=true;if(!office)$('view').click()}}$('dots').style.display=office&&PLAN?'':'none';M=m;M.image=IM;$('nobump').style.display=(m.bumps||[]).length?'':'none';$('view').style.display='';$('where').style.display='';$('wname').textContent=m.where?m.where:m.looking!==null&&m.looking!==undefined?(m.stopped?'not known yet. Press Resume, then drive it around: it has to move to find out':'working it out, drive or lead it around')+' ('+m.looking+' m so far)':'just driving, no map saved';drawPlaces();
  if(M.image&&M.image.w){const k=m.imageKey;
   if(m.image&&k!==mapKey){mapKey=k;const c=document.createElement('canvas');c.width=M.image.w;c.height=M.image.h;const g=c.getContext('2d'),d=g.createImageData(M.image.w,M.image.h);
    for(let j=0;j<M.image.h;j++)for(let i=0;i<M.image.w;i++){const v=M.image.cells[j*M.image.w+i],o=((M.image.h-1-j)*M.image.w+i)*4;
@@ -316,6 +331,8 @@ function drawOffice(){mapSize();MX.clearRect(0,0,MAP.width,MAP.height);if(!M||!M
  if(M.zones){for(const a of M.zones.areas){MX.beginPath();a.pts.forEach((q,k)=>{const [x,y]=oPx({x:q[0],y:q[1]},F);k?MX.lineTo(x,y):MX.moveTo(x,y)});MX.closePath();MX.fillStyle=a.solid?'rgba(255,150,40,.45)':'rgba(255,70,70,.45)';MX.fill()}
   MX.strokeStyle='#ff4646';MX.lineWidth=3;for(const d of M.zones.doors){MX.beginPath();d.pts.forEach((q,k)=>{const [x,y]=oPx({x:q[0],y:q[1]},F);k?MX.lineTo(x,y):MX.moveTo(x,y)});MX.stroke()}MX.lineWidth=1}
  if(PLAN)planNames(F);
+ MX.fillStyle='rgba(61,220,132,.35)';for(const q of FAST){const [x,y]=oPx({x:q[0]-0.2,y:q[1]+0.2},F);MX.fillRect(x,y,0.4*F.s,0.4*F.s)}   // green = driven clean 3 times or more: faster there
+ drawBumps(p=>oPx(p,F));
  MX.font='bold 13px system-ui';for(const p of M.places||[]){const [x,y]=oPx(p,F);MX.fillStyle='#ffd34d';MX.beginPath();MX.arc(x,y,5,0,7);MX.fill();MX.fillText(p.name,x+7,y-6)}
  if(M.summon&&M.summon.path){MX.strokeStyle='#ff8a2a';MX.lineWidth=2;MX.beginPath();M.summon.path.forEach((p,k)=>{const [x,y]=oPx(p,F);k?MX.lineTo(x,y):MX.moveTo(x,y)});MX.stroke();MX.lineWidth=1}
  if(M.summon){const [gx,gy]=oPx(M.summon,F);MX.strokeStyle='#ff8a2a';MX.lineWidth=4;MX.beginPath();MX.moveTo(gx-9,gy-9);MX.lineTo(gx+9,gy+9);MX.moveTo(gx+9,gy-9);MX.lineTo(gx-9,gy+9);MX.stroke();MX.lineWidth=1}
@@ -325,7 +342,8 @@ function drawOffice(){mapSize();MX.clearRect(0,0,MAP.width,MAP.height);if(!M||!M
 $('summon').onclick=()=>{armed=!armed;$('sumhint').textContent=armed?'Now tap the map where you want it to go (next to your dot).':'';$('summon').style.outline=armed?'4px solid #fff':''};
 MAP.onclick=e=>{const b=MAP.getBoundingClientRect(),cx=(e.clientX-b.left)*MAP.width/b.width,cy=(e.clientY-b.top)*MAP.height/b.height;
  let best=null,bd=30;if(!armed)for(const p of people){const [x,y]=toPx(p),dd=Math.hypot(x-cx,y-cy);if(dd<bd){bd=dd;best=p}}
- if(office){if(!armed||!M||!M.image||!M.image.w)return;const F=ofit(),mx=(cx-F.ox)/F.s,my=(F.oy-cy)/F.s;
+ if(office){if(!M||!M.image||!M.image.w)return;const F=ofit(),mx=(cx-F.ox)/F.s,my=(F.oy-cy)/F.s;
+  if(!armed){for(const b of M.bumps||[]){const [x,y]=oPx(b,F);if(Math.hypot(x-cx,y-cy)<22){if(confirm('Remove this bump mark? The robot will drive there again.'))fetch('/bumps/clear?x='+b.x+'&y='+b.y,{method:'POST'});return}}return}
   armed=false;$('sumhint').textContent='';$('summon').style.outline='';fetch('/goto?mx='+mx.toFixed(2)+'&my='+my.toFixed(2),{method:'POST'});return}
  armed=false;$('sumhint').textContent='';$('summon').style.outline='';
  if(best)fetch('/pick?id='+best.id,{method:'POST'});
@@ -347,6 +365,7 @@ $('stick').addEventListener('pointerdown',e=>{e.preventDefault();if(stickId!==nu
 $('stick').addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickAt(e)});for(const n of ['pointerup','pointercancel','lostpointercapture'])$('stick').addEventListener(n,stickOff);
 document.querySelectorAll('#pad button[data-d]').forEach(b=>{const on=e=>{e.preventDefault();held[b.dataset.d]=true},off=e=>{e.preventDefault();held[b.dataset.d]=false};
  b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointerleave',off);b.addEventListener('pointercancel',off);b.addEventListener('contextmenu',e=>e.preventDefault())});
+let fullOn=false;$('full').onclick=()=>{if(fullOn||confirm('100% speed: up to 4.46 m/s (10 mph) when you drive by hand. It needs a long, clear way and nobody near it. Slower brings it down, STOP switches it off.'))fetch('/full?on='+(fullOn?0:1),{method:'POST'})};
 $('dslower').onclick=()=>fetch('/dslower',{method:'POST'});$('dfaster').onclick=()=>fetch('/dfaster',{method:'POST'});
 $('prevm').onclick=()=>fetch('/prev',{method:'POST'});$('nextm').onclick=()=>fetch('/next',{method:'POST'});
 document.getElementById('look').onclick=()=>fetch('/look',{method:'POST'});
