@@ -111,6 +111,7 @@ const DRIVE_SPEED = { steps: [0.67, 1.0, 1.5, 2.0, 3.0, 4.46], accelMS2: 2.0, la
 const GATE = { stopM: 0.15, slowM: 0.6, topMS: 0.25 };   // Summon at a gate ramp: posts and boxes close by on both sides, so slower, and up to 15 cm from things (the frame's own 7 cm margin comes on top)
 const GUARD = { stopM: 0.3, slowM: 1.0, staleS: 0.5, turnClearM: 0.12 };
 // Stuck on something the LiDAR can't see: told to move >= minCmdMS for windowS but moved < movedFrac of that.
+const { createDragStop } = require(path.join(__dirname, '..', 'robot', 'pi', 'drag_stop.js'));
 const STALL = { windowS: 1.2, minCmdMS: 0.1, movedFrac: 0.25, backS: 1.4, rememberS: 900 };
 const MODE_HELP = {
   'Readout': 'Never moves. Shows each wheel\'s angle.',
@@ -343,6 +344,7 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
     return r.kw === 0 ? r.turnPt : null;
   }
   // Call with the robot-frame velocity about to be sent. Returns true when it took over (backing off) this step.
+  const drag = createDragStop();
   function stallCheck(t, vx, vy) {
     const P = curPose();
     if (backoff) {
@@ -844,6 +846,20 @@ function createBench({ bus, pad, modules = BENCH_MODULES, limits = LIMITS, now, 
         cartV = { x: 0, y: 0, w: 0 };
         if (t - lastOffSay > 2) { lastOffSay = t; say(`${off.name} wheel: ${bus.status(off.turnId).faults.find(f => /^steering /.test(f))}. Stopped. Let go and press again to retry.`); }
         return { enabled, mode: MODES[mode] };
+      }
+      // Something caught in the wheels while it drives by itself: stop and stay stopped (drag_stop.js). By hand the driver lets go.
+      const e = moveLog[moveLog.length - 1];
+      if (MODES[mode] === 'Follow' && autoFollow && pad.stop && !backoff && e && t - e.t < 0.3) {
+        const hard = drag.step(t, e.v, e.a, mods.map(m => (bus.status(m.driveId) || {}).currentA));
+        // only while it still rolls on: standing against something is stallCheck's (back off, another way)
+        const w = moveLog.filter(q => q.t >= t - 0.4), rolls = w.length > 1 && Math.hypot(e.x - w[0].x, e.y - w[0].y) > 0.5 * e.v * (e.t - w[0].t);
+        if (hard && rolls) {
+          for (const m of mods) bus.setVelocity(m.driveId, 0);
+          drag.reset(); moveLog = []; if (ways) { const P = curPose(); ways.bad(P.x, P.y); }
+          pad.stop(`Motors pull hard at ${hard.map(i => mods[i].name).join(', ')}: stopped.`);
+          say(`STOPPED: something is caught in the wheels or holding me back (${hard.map(i => mods[i].name).join(', ')}). Switch the power off before you reach in, then press Resume.`);
+          return { enabled, mode: MODES[mode] };
+        }
       }
       if (MODES[mode] === 'Self test') {
         for (const x of tests) runTest(x, t);

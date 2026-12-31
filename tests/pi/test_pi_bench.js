@@ -536,6 +536,17 @@ test('xbox: buttons, axes, single press edges, and everything released when unpl
     ways.bad(2, 0); assert.ok(trip(0) < 0.5 && ways.runs([{ x: 2, y: 0 }]) <= 1, 'counts from none again after a bump'); day += 8; assert.equal(ways.runs([{ x: 1, y: 0 }]), 0, 'a week later it is new again');
     assert.equal(ways.speed(0.6, [{ x: 50, y: 50 }]), 0.6);
   });
+  // 31 Dec: "pool noodle got stuck in wheels and kept going"
+  for (const [what, amps, stops] of [['caught in three wheels', [14, 11, 1, 11], true], ['a gate ramp (23 A)', [8, 5, 6, 4], false], ['nothing', [0, 0, 0, 0], false]]) test(`summon, ${what}: ${stops ? 'stops within 1.3 s and stays stopped' : 'drives on'}`, () => {
+    const { createRemotePad } = require('../../robot/pi/remote_pad'); let t = 0, bench, on = false; const lines = [], pad = createRemotePad({ listen: false, now: () => t * 1000 }), bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });
+    const st = bus.status; bus.status = id => { const s = st.call(bus, id); return s && id % 2 ? { ...s, currentA: on ? amps[(id - 1) / 2] : 0 } : s; };
+    bench = createBench({ bus, pad, now: () => t, print: l => lines.push(l), follow: () => ({ state: 'looking', target: null, people: [] }), followRoll: true, autoFollow: true, needPage: true, guard: () => ({ pts: [], ageS: 0, allRound: true }), planner: (a, b) => ({ ok: true, path: [a, b], note: '' }), poseSource: () => bench && bench.pose(), followSpeed: { get: () => 0.4, set: () => {} } });
+    const orig = pad.takeGoto; pad.takeGoto = () => { const v = orig(); return v ? { ...v, frame: 'map' } : v; };
+    const go = s => { for (let i = 0; i < s / DT; i++) { t += DT; pad.pageSeen(); bus.step(DT); bench.step(); } };
+    go(0.4); pad.goto(9, 0); go(6); assert.ok(bench.pose().x > 1 && !pad.stopped); on = true; go(1.3); assert.equal(!!pad.stopped, stops);
+    if (stops) { on = false; go(0.5); const x = bench.pose().x; go(4); assert.ok(Math.abs(bench.pose().x - x) < 0.02); assert.ok(lines.some(l => /caught in the wheels.*FL, FR, BR/.test(l)), lines.slice(-4).join(' | ')); }
+    else { const x = bench.pose().x; go(3); assert.ok(bench.pose().x > x + 0.8); }
+  });
   // 31 Dec: "why did the bot do a full turn when it could drive normal and why is it driving weird now"
   for (const deg of [180, 30, 90]) test(`summon: a spot ${deg} deg round, lots of room: front or back first, never more than a quarter turn`, () => {
     const { createRemotePad } = require('../../robot/pi/remote_pad'); let t = 0, bench, most = 0; const lines = [], pad = createRemotePad({ listen: false, now: () => t * 1000 }), bus = createFakeSparkBus({ ids: [1, 2, 3, 4, 5, 6, 7, 8] });

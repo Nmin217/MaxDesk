@@ -77,7 +77,7 @@ function createRemotePad({ port = 8792, host = '127.0.0.1', timeoutMs = 300, now
     look() { lookReq = true; },
     pageSeen() { pageAt = now(); },                               // (tests) as if the page asked
     get pageAlive() { return now() - pageAt <= 2000; },           // the page polls every 0.5 s   // the page's STOP button: nothing moves until Resume
-    stop() { stopped = true; log('STOP pressed on the laptop page.'); },
+    stop(why) { stopped = true; log(typeof why === 'string' ? why : 'STOP pressed on the laptop page.'); },
     resume() { stopped = false; log('Resumed from the laptop page.'); },   // shown on the laptop page (pi_bench: mode, enabled, messages)
     close() { if (server) server.close(); }
   };
